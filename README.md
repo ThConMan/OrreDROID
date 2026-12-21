@@ -14,7 +14,9 @@ Pokémon Colosseum and Pokémon XD: Gale of Darkness on Android, with everything
 - The real Orre Launcher pages: Play, Settings, Saves, Pokédex, the randomizer, and the extra Pokémon from generations 4 through 7.
 - Touch controls you can rearrange however you like, including the size and place of the game screen. Upright and sideways each keep their own layout.
 - Auto saves in slots of their own that never write over yours.
-- MENU goes back to the launcher without quitting the game.
+- MENU goes back to the launcher without quitting the game. Android's Back button pauses the game too.
+- Controllers work. With one connected, or on a handheld with its own controls (AYN Thor and Odin, Retroid, AYANEO, Anbernic), the game starts without the touch controls. Touch the screen to bring them back.
+- Your discs and saves can live on an SD card. Pick where in the launcher's Storage page, and OrreDROID moves them for you.
 - 30, 60 or 120 fps, or Unlimited.
 
 ## What you need
@@ -40,7 +42,8 @@ Use Export game log in the launcher and attach the file to an issue, with what y
 
 ## Good to know
 
-- This is the first Android release. If something doesn't work on your phone, an issue with the game log helps a lot.
+- OrreDROID is new. If something doesn't work on your phone, an issue with the game log helps a lot.
+- If you move your games to an SD card, keep the card in. Without it, OrreDROID waits for you to put it back (or lets you switch to phone storage).
 - Unlimited frame rate makes the phone warm and drains the battery faster.
 - Uninstalling the app deletes your saves.
 
