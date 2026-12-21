@@ -106,8 +106,18 @@ static void record_game_exit(void)
     if (state) fclose(state);
 }
 
+/* The game ends by exit, from more than one place. Registered before any of the game's own, this runs after them all (the
+ * saves, the shaders kept): what would come next is the end of the system's own graphics threads' locks, under those
+ * threads, which stopped the app with an abort (AYN Thor) */
+static void last(void)
+{
+    fflush(NULL);
+    _exit(end_code);
+}
+
 int SDL_main(int argc, char** argv)
 {
+    atexit(last);
     extern int colo_main(int argc, char** argv);
     if (argc < 5 || chdir(argv[2]) != 0) {
         __android_log_print(ANDROID_LOG_ERROR, "OrreDROID", "Cannot open game data folder: %s", strerror(errno));

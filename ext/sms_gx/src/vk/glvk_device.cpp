@@ -471,6 +471,21 @@ bool createSwapchain() {
     return true;
 }
 
+// VK_SUBOPTIMAL_KHR: the picture is shown, though not in the best way. Android says so of every present while the
+// screen is turned from the way its panel is built (a phone held sideways, an AYN Thor always), since the swapchain
+// leaves the turning to the compositor (preTransform). Making the swapchain again changes nothing then, and doing it
+// for every frame waited for the GPU each time and halved the frame rate. So only when the window's size has changed.
+void suboptimal() {
+#ifdef __ANDROID__
+    VkSurfaceCapabilitiesKHR caps;
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(D.phys, s_sc.surface, &caps) == VK_SUCCESS &&
+        (caps.currentExtent.width == 0xFFFFFFFFu ||
+         (caps.currentExtent.width == s_sc.extent.width && caps.currentExtent.height == s_sc.extent.height)))
+        return;
+#endif
+    s_sc.dirty = true;
+}
+
 void recreateSwapchain() {
     Busy busy("making the swapchain again");
     waitSerial(D.submitted);
@@ -1776,7 +1791,7 @@ bool presentFrame() {
         submit();
         return false;
     }
-    if (r == VK_SUBOPTIMAL_KHR) s_sc.dirty = true;
+    if (r == VK_SUBOPTIMAL_KHR) suboptimal();
     if (renderingActive()) endRendering();
     VkCommandBuffer cb = mainCmd();
     VkImage sci = s_sc.images[idx];
@@ -1837,7 +1852,8 @@ bool presentFrame() {
     }
     s_sc.unshown++;
     s_sc.lastPresent = now();
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) s_sc.dirty = true;
+    if (r == VK_ERROR_OUT_OF_DATE_KHR) s_sc.dirty = true;
+    else if (r == VK_SUBOPTIMAL_KHR) suboptimal();
     else if (r != VK_SUCCESS) logmsg("Vulkan: vkQueuePresentKHR failed (%d)", int(r));
     if (r == VK_ERROR_DEVICE_LOST) deviceLost("vkQueuePresentKHR");
     s_sc.frameSerial[f] = D.submitted;

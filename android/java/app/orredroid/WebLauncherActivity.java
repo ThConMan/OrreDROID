@@ -165,6 +165,13 @@ public final class WebLauncherActivity extends Activity {
             // real path, and the launcher's hooks (autosaves.js, unlimited.js, kept.js) match the files by name
             File assets = new File(getCodeCacheDir(), "launcher-" + version).getCanonicalFile();
             unpackLauncher(assets.toPath());
+            // some systems start an app with its standard error closed: the pipe would take its number, and the launcher's
+            // log then closes that
+            for (int number = 0; number <= 2; ) {
+                ParcelFileDescriptor none = ParcelFileDescriptor.open(new File("/dev/null"), ParcelFileDescriptor.MODE_READ_WRITE);
+                number = none.getFd();
+                if (number <= 2) none.detachFd(); else none.close();
+            }
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createSocketPair();
             channel = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[0].dup());
             new Thread(() -> receive(pipe[0]), "OrreDROID launcher messages").start();
@@ -344,11 +351,9 @@ public final class WebLauncherActivity extends Activity {
     }
 
     private void sendEnded(int code) {
-        try {
-            synchronized (this) { channel.write(("{\"event\":\"ended\",\"code\":" + code + "}\n").getBytes(StandardCharsets.UTF_8)); }
-        } catch (IOException error) {
-            showFailure("Could not report the game exit. " + error.getMessage());
-        }
+        // Android may have ended the launcher while the game was in front: a new one, with no game to end, may not be
+        // listening yet
+        send("{\"event\":\"ended\",\"code\":" + code + "}");
     }
 
     private boolean reporting;
