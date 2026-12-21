@@ -224,7 +224,8 @@ fs.renameSync(`${preferences}.tmp`, preferences);
 
 // --- No build tools and no builds: the games come with the app
 const buildTools = require(path.join(SRC, 'build-tools.js')), version = require(path.join(SRC, 'game-version.js'));
-const toolsReady = () => ({ ready: true, mode: 'own', checked: true, requirements: [] });
+// (appleReady: the launcher believes it is on a Mac, and a Mac's tools must have Apple's part before HD setup goes on)
+const toolsReady = () => ({ ready: true, mode: 'own', checked: true, appleReady: true, requirements: [] });
 Object.assign(buildTools, { check: async () => toolsReady(), status: toolsReady, missingTools: () => [], environment: (_data, base = process.env) => ({ ...base }),
   environmentAtRoot: (_root, base = process.env) => ({ ...base }) });
 const release = id => games.get(id).release;

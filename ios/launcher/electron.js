@@ -210,7 +210,7 @@ function page() {
 const preload = () => `(function (require, module, exports, process) {${fs.readFileSync(path.join(STATIC.src, 'preload.js'), 'utf8')}\n})(window.OrreRequire, { exports: {} }, {}, { platform: 'darwin' });`;
 
 // What can take a minute: the phone's screen stays on meanwhile, as an app stops when the phone locks itself
-const LONG = new Set(['launch-game', 'orre:bring-models']);
+const LONG = new Set(['launch-game', 'orre:bring-models', 'install-textures', 'install-model-textures']);   // (the HD packs are 2 to 4 GB)
 
 async function serve(request, response) {
   const url = new URL(request.url, 'http://localhost');
