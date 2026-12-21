@@ -4,6 +4,7 @@
 #include "glvk_impl.h"
 #include "sms_gx/gx_pc.h"
 
+#include <mutex>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -331,7 +332,10 @@ std::atomic<uint32_t> s_pipelinesBuilt{0};
 uint32_t s_pipelinesSaved = 0;
 std::atomic<bool> s_saveSoon{false};
 
+std::mutex s_cacheSaveMu;
+
 void savePipelineCache(bool force) {
+    std::lock_guard<std::mutex> lk(s_cacheSaveMu);
     if (D.pipelineCachePath.empty() || !D.pipelineCache) return;
     const uint32_t built = s_pipelinesBuilt.load();
     if (!force && built == s_pipelinesSaved) return;
@@ -481,6 +485,22 @@ void recreateSwapchain() {
 
 void pipelineBuilt() { s_pipelinesBuilt++; }
 void savePipelineCacheSoon() { s_saveSoon = true; }
+
+// Without pipeline libraries a pipeline is a whole compile (tens of
+// milliseconds on a phone), and a phone's games are mostly ended by the system
+// or a swipe, not by shutdown(): so the cache is also saved in play, on a
+// compile thread, once nothing was built for some seconds.
+void savePipelineCacheWhenQuiet() {
+    static uint32_t seen = 0;
+    static double builtAt = 0, savedAt = -1e9;
+    if (D.gpl) return;
+    const uint32_t built = s_pipelinesBuilt.load();
+    const double t = now();
+    if (built != seen) seen = built, builtAt = t;
+    static uint32_t asked = 0;
+    if (built == asked || t - builtAt < 2.0 || t - savedAt < 8.0 || !compileThreadsIdle()) return;
+    if (postCompileTask([] { savePipelineCache(false); }, false)) asked = built, savedAt = t;
+}
 
 // ------------------------------------------------------------------ serials
 uint64_t pollCompleted() {
@@ -1713,6 +1733,7 @@ bool presentFrame() {
     realizePending();
     pipelineFrameEnd(s_presents);
     if (s_saveSoon.exchange(false)) savePipelineCache(false);
+    savePipelineCacheWhenQuiet();
     if (!s_sc.surface) {  // headless: submit, keeping as many frames in flight as with a window
         submit();
         s_headlessFrames[s_headlessFrame] = D.submitted;

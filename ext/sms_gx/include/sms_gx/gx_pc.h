@@ -229,6 +229,10 @@ void GXPC_PrepareShaders(int stage);
  * kWarmKeySize, kWarmFormat and kWarmKeys). The data is kept, not copied.
  * Without one the warm-up is off. */
 void GXPC_SetShaderKeys(uint32_t layout, uint32_t keySize, uint32_t format, const void* data, size_t size);
+/* Before GXPC_Init: the pipelines those programs are known to be drawn with, for Vulkan drivers without pipeline
+ * libraries (glvk_draw.cpp, "pipeline recipes"), as tools/gx/pipe_recipes.py writes them. `game` names the file of
+ * the ones this device adds. The data is kept, not copied. */
+void GXPC_SetPipelineRecipes(const char* game, const void* data, size_t size);
 
 /* 32-bit "physical" addresses appear inside command streams: display lists
  * built by GD/J3D carry texture, TLUT, vertex-array and EFB-copy addresses.

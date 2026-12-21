@@ -297,6 +297,7 @@ void destroyProgramObjects(Program* p) {
     std::vector<VkPipeline> pipes;
     for (auto& kv : p->pipelines) pipes.push_back(kv.second);
     p->pipelines.clear();
+    takePipeJobs(p, pipes);
     for (VkPipeline& l : p->libPre) pipes.push_back(l), l = VK_NULL_HANDLE;
     for (VkPipeline& l : p->libFrag) pipes.push_back(l), l = VK_NULL_HANDLE;
     VkShaderModule mods[3] = {p->modules[0], p->modules[1], p->modules[2]};
@@ -514,6 +515,8 @@ void compileLink(const LinkInputs& in, LinkOutput& o) {
 std::mutex s_queueMu;
 std::condition_variable s_queueCv;
 std::deque<std::shared_ptr<LinkJob>> s_queue;
+std::deque<std::function<void()>> s_tasks;  // after the links
+int s_tasksRunning = 0;
 std::vector<std::thread> s_workers;
 bool s_quit = false;
 int s_threads = -1;  // compile threads; -1: not chosen yet, 0: compile at glLinkProgram
@@ -560,8 +563,19 @@ void worker() {
         std::shared_ptr<LinkJob> j;
         {
             std::unique_lock<std::mutex> lk(s_queueMu);
-            s_queueCv.wait(lk, [] { return s_quit || !s_queue.empty(); });
+            s_queueCv.wait(lk, [] { return s_quit || !s_queue.empty() || !s_tasks.empty(); });
             if (s_quit) return;
+            if (s_queue.empty()) {
+                std::function<void()> task = std::move(s_tasks.front());
+                s_tasks.pop_front();
+                s_tasksRunning++;
+                lk.unlock();
+                task();
+                task = nullptr;
+                lk.lock();
+                s_tasksRunning--;
+                continue;
+            }
             j = s_queue.front();
             s_queue.pop_front();
         }
@@ -645,6 +659,23 @@ bool linkProgram(Program* p) {
     runJob(*job, false);
     apply(p, job->out);
     return p->linked;
+}
+
+bool postCompileTask(std::function<void()> fn, bool first) {
+    if (s_threads < 0) setCompileThreads(0xFFFFFFFFu);
+    if (s_threads == 0) return false;
+    {
+        std::lock_guard<std::mutex> lk(s_queueMu);
+        if (first) s_tasks.push_front(std::move(fn));
+        else s_tasks.push_back(std::move(fn));
+    }
+    s_queueCv.notify_one();
+    return true;
+}
+
+bool compileThreadsIdle() {
+    std::lock_guard<std::mutex> lk(s_queueMu);
+    return s_queue.empty() && s_tasks.empty() && s_tasksRunning == 0;
 }
 
 bool linkDone(const Program* p) { return !p->job || p->job->state.load() == 2; }
@@ -871,6 +902,7 @@ void shaderShutdown() {
         std::lock_guard<std::mutex> lk(s_queueMu);
         s_quit = true;
         s_queue.clear();
+        s_tasks.clear();
     }
     s_queueCv.notify_all();
     for (std::thread& t : s_workers) t.join();

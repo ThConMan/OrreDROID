@@ -2,12 +2,24 @@
 #include "glvk.h"
 #include "glvk_impl.h"
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
+#include <stddef.h>
+#include <unordered_set>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
 #include <atomic>
+
+namespace gx {
+std::string userCacheDir();
+}
 
 namespace glvk {
 
@@ -143,6 +155,7 @@ struct LayoutKeyHash {
                       k.inputInteger);
     }
 };
+}  // namespace
 struct VertexLayout {
     uint64_t hash = 0;  // of what pipelines depend on
     uint32_t nbind = 0, nattr = 0;
@@ -154,6 +167,7 @@ struct VertexLayout {
     bool hasConst = false;
     uint32_t constMask = 0, constInteger = 0;
 };
+namespace {
 std::unordered_map<LayoutKey, VertexLayout*, LayoutKeyHash> s_layouts;
 
 uint32_t typeBytes(GLenum t) {
@@ -194,6 +208,12 @@ uint64_t fnv(const void* data, size_t n, uint64_t h = 1469598103934665603ull) {
     return h;
 }
 
+uint64_t layoutHash(const Program* p, const VertexLayout& vl) {
+    uint64_t h = fnv(&p->inputMask, 4);
+    h = fnv(vl.binds, sizeof(VkVertexInputBindingDescription) * vl.nbind, h);
+    return fnv(vl.attrs, sizeof(VkVertexInputAttributeDescription) * vl.nattr, h);
+}
+
 const VertexLayout* vertexLayout(const Program* p) {
     static const VertexArray s_none;
     const VertexArray* va = g_vertexArrays.get(S.vao);
@@ -208,7 +228,6 @@ const VertexLayout* vertexLayout(const Program* p) {
         return last = it->second;
     }
     VertexLayout* L = new VertexLayout;
-    uint64_t h = fnv(&p->inputMask, 4);
     for (uint32_t loc = 0; loc < kMaxAttribs; loc++) {
         if (!(p->inputMask & (1u << loc))) continue;
         const VertexAttrib& a = va->attribs[loc];
@@ -248,9 +267,7 @@ const VertexLayout* vertexLayout(const Program* p) {
                     loc, cb, (L->constInteger & (1u << loc)) ? VK_FORMAT_R32G32B32A32_UINT : VK_FORMAT_R32G32B32A32_SFLOAT, loc * 16};
     }
     L->nbind = L->narray + (L->hasConst ? 1 : 0);
-    h = fnv(L->binds, sizeof(VkVertexInputBindingDescription) * L->nbind, h);
-    h = fnv(L->attrs, sizeof(VkVertexInputAttributeDescription) * L->nattr, h);
-    L->hash = h;
+    L->hash = layoutHash(p, *L);
     s_layouts[key] = L;
     lastKey = key;
     return last = L;
@@ -356,15 +373,16 @@ PipeKey pipeKey(const VertexLayout* vl, VkPrimitiveTopology topo) {
     return k;
 }
 
-VkPipeline createPipeline(Program* p, const VertexLayout* vl, const PipeKey& k) {
+// Thread-safe (compile threads make pipelines ahead of the draws).
+VkPipeline buildPipeline(const VkShaderModule modules[3], const VertexLayout* vl, const PipeKey& k, VkResult* result) {
     VkPipelineShaderStageCreateInfo stages[3];
     uint32_t ns = 0;
     const VkShaderStageFlagBits kStage[3] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_GEOMETRY_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
     for (int s = 0; s < 3; s++) {
-        if (!p->modules[s]) continue;
+        if (!modules[s]) continue;
         stages[ns] = VkPipelineShaderStageCreateInfo{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
         stages[ns].stage = kStage[s];
-        stages[ns].module = p->modules[s];
+        stages[ns].module = modules[s];
         stages[ns].pName = "main";
         ns++;
     }
@@ -431,9 +449,19 @@ VkPipeline createPipeline(Program* p, const VertexLayout* vl, const PipeKey& k) 
     ci.pDynamicState = &dy;
     ci.layout = D.pipeLayout;
     VkPipeline pipe = VK_NULL_HANDLE;
-    const double t0 = now();
-    VkResult r = vkCreateGraphicsPipelines(D.dev, D.pipelineCache, 1, &ci, nullptr, &pipe);
+    // Test aid: SMS_VK_SLOW_PIPELINES=ms makes each take that much longer, as on a phone (a PC's driver keeps a cache
+    // of its own, which hides what the first visit to a place costs)
+    static const int slow = [] { const char* e = getenv("SMS_VK_SLOW_PIPELINES"); return e ? atoi(e) : 0; }();
+    if (slow > 0) std::this_thread::sleep_for(std::chrono::milliseconds(slow));
+    *result = vkCreateGraphicsPipelines(D.dev, D.pipelineCache, 1, &ci, nullptr, &pipe);
     pipelineBuilt();
+    return *result == VK_SUCCESS ? pipe : VK_NULL_HANDLE;
+}
+
+VkPipeline createPipeline(Program* p, const VertexLayout* vl, const PipeKey& k) {
+    const double t0 = now();
+    VkResult r;
+    VkPipeline pipe = buildPipeline(p->modules, vl, k, &r);
     g_stats.pipelineSeconds += now() - t0;
     s_framePipelines++;
     s_framePipelineSeconds += now() - t0;
@@ -561,12 +589,266 @@ VkPipeline linkPipeline(Program* p, const VertexLayout* vl, const PipeKey& k) {
     return pipe;
 }
 
+// ------------------------------------------------------------------ pipeline recipes
+// Without pipeline libraries (Qualcomm's driver, where extended dynamic state
+// is off: glvk_device.cpp) each pipeline is a whole compile at the draw that
+// first needs it, and a place's arrival needs dozens: the picture stood still
+// for a second or two in each new place on an AYN Thor. A recipe is what a
+// pipeline is made from, less its program's code: the program's tag (the
+// renderer's key for it, hashed), its vertex layout and its fixed state. The
+// game comes with the recipes it is known to draw with (setRecipes), and the
+// ones a device adds are kept in a file. As programs link, compile threads make
+// their pipelines; a stage's own are finished as it loads (preparePipelines);
+// a draw that needs one still waiting makes it itself.
+//
+// A recipe's bytes, little-endian: their count (8 bits), the tag (64), the
+// colour format (16; 0 none), whether there is depth (8), PipeKey's bytes from
+// topology to depthCmp (18), the counts of bindings and attributes (8 each),
+// each binding's stride (16) and rate (8), each attribute's location, binding
+// (8 each), format and offset (16 each), and a sum of it all (16).
+constexpr size_t kRecipeKeyBytes = 18;
+static_assert(offsetof(PipeKey, pad0) - offsetof(PipeKey, topology) == kRecipeKeyBytes, "PipeKey changed: change the recipes too");
+
+std::string s_recipeGame;
+const uint8_t* s_recipeTable = nullptr;
+size_t s_recipeTableSize = 0;
+bool s_recipesLoaded = false;
+FILE* s_recipeOut = nullptr;
+std::unordered_map<uint64_t, std::vector<std::string>> s_recipes;  // by tag
+std::unordered_set<std::string> s_recipesHad;
+std::unordered_map<uint64_t, GLuint> s_tagged;
+std::deque<uint64_t> s_warmTags;       // whose pipelines the background has still to make
+std::atomic<int> s_pipeJobsQueued{0};
+
+uint16_t recipeSum(const std::string& b) {
+    const uint64_t h = fnv(b.data(), b.size());
+    return uint16_t(h ^ (h >> 16) ^ (h >> 32) ^ (h >> 48));
+}
+
+bool addRecipe(const std::string& b) {
+    if (b.size() < 31 || !s_recipesHad.insert(b).second) return false;
+    uint64_t tag;
+    memcpy(&tag, b.data(), 8);
+    s_recipes[tag].push_back(b);
+    return true;
+}
+
+// The recipes in `data`: how many bytes of it were whole ones.
+size_t readRecipes(const uint8_t* data, size_t size) {
+    size_t at = 0;
+    while (at < size) {
+        const size_t n = data[at];
+        if (at + 1 + n + 2 > size) break;
+        const std::string b(reinterpret_cast<const char*>(data + at + 1), n);
+        uint16_t sum;
+        memcpy(&sum, data + at + 1 + n, 2);
+        if (sum != recipeSum(b)) break;
+        addRecipe(b);
+        at += 1 + n + 2;
+    }
+    return at;
+}
+
+void loadRecipes() {
+    if (s_recipesLoaded) return;
+    s_recipesLoaded = true;
+    const char* e = getenv("SMS_VK_RECIPES");  // =file: kept there (tools/gx/pipe_recipes.py reads it); =0: none
+    if (e && !strcmp(e, "0")) return;
+    readRecipes(s_recipeTable, s_recipeTableSize);
+    const size_t known = s_recipesHad.size();
+    std::string path = e && *e ? std::string(e) : gx::userCacheDir();
+    if (path.empty()) return;
+    if (!(e && *e)) path += "/vk-recipes-" + (s_recipeGame.empty() ? std::string("game") : s_recipeGame) + ".bin";
+    std::vector<uint8_t> data;
+    if (FILE* f = fopen(path.c_str(), "rb")) {
+        uint8_t buf[4096];
+        while (size_t n = fread(buf, 1, sizeof buf, f)) data.insert(data.end(), buf, buf + n);
+        fclose(f);
+    }
+    const size_t whole = data.empty() ? 0 : readRecipes(data.data(), data.size());
+    // one cut short (the game was ended as it wrote): the whole ones before it again
+    s_recipeOut = fopen(path.c_str(), whole == data.size() ? "ab" : "wb");
+    if (s_recipeOut) {
+        setvbuf(s_recipeOut, nullptr, _IONBF, 0);
+        if (whole != data.size() && whole) fwrite(data.data(), whole, 1, s_recipeOut);
+    }
+    logmsg("Vulkan: %zu pipelines known, %zu more from this device", known, s_recipesHad.size() - known);
+}
+
+void recordRecipe(const Program* p, const VertexLayout* vl, const PipeKey& k) {
+    if (!p->tag || !s_recipesLoaded || s_recipesHad.size() > 20000) return;
+    std::string b(reinterpret_cast<const char*>(&p->tag), 8);
+    auto u8 = [&](uint32_t v) { b.push_back(char(v)); };
+    auto u16 = [&](uint32_t v) { u8(v & 0xFF), u8(v >> 8 & 0xFF); };
+    if (k.colorFormat > 0xFFFF) return;
+    u16(k.colorFormat);
+    u8(k.depthFormat != 0);
+    b.append(reinterpret_cast<const char*>(&k.topology), kRecipeKeyBytes);
+    u8(vl->nbind), u8(vl->nattr);
+    for (uint32_t i = 0; i < vl->nbind; i++) {
+        if (vl->binds[i].stride > 0xFFFF) return;
+        u16(vl->binds[i].stride), u8(vl->binds[i].inputRate);
+    }
+    for (uint32_t i = 0; i < vl->nattr; i++) {
+        const VkVertexInputAttributeDescription& a = vl->attrs[i];
+        if (a.offset > 0xFFFF || uint32_t(a.format) > 0xFFFF) return;
+        u8(a.location), u8(a.binding), u16(a.format), u16(a.offset);
+    }
+    if (b.size() > 255 || !addRecipe(b) || !s_recipeOut) return;
+    std::string rec(1, char(b.size()));
+    rec += b;
+    const uint16_t sum = recipeSum(b);
+    rec.append(reinterpret_cast<const char*>(&sum), 2);
+    fwrite(rec.data(), rec.size(), 1, s_recipeOut);
+}
+
+// The recipe's layout and key for this program on this device; false if it is not one for them.
+bool readRecipe(const Program* p, const std::string& b, VertexLayout& vl, PipeKey& k) {
+    const uint8_t* q = reinterpret_cast<const uint8_t*>(b.data()) + 8;
+    const uint8_t* const end = reinterpret_cast<const uint8_t*>(b.data()) + b.size();
+    auto u16 = [&] { const uint32_t v = q[0] | uint32_t(q[1]) << 8; q += 2; return v; };
+    memset(&k, 0, sizeof k);
+    k.colorFormat = u16();
+    const bool depth = *q++ != 0;
+    k.depthFormat = depth ? uint32_t(D.depthFormat) : 0;
+    memcpy(&k.topology, q, kRecipeKeyBytes);
+    q += kRecipeKeyBytes;
+    vl.nbind = *q++, vl.nattr = *q++;
+    if (vl.nbind > kMaxAttribs + 1 || vl.nattr > kMaxAttribs || size_t(end - q) != vl.nbind * 3u + vl.nattr * 6u) return false;
+    for (uint32_t i = 0; i < vl.nbind; i++) {
+        const uint32_t stride = u16();
+        vl.binds[i] = VkVertexInputBindingDescription{i, stride, VkVertexInputRate(*q++)};
+    }
+    uint32_t inputs = 0;
+    for (uint32_t i = 0; i < vl.nattr; i++) {
+        VkVertexInputAttributeDescription& a = vl.attrs[i];
+        a.location = *q++, a.binding = *q++;
+        a.format = VkFormat(u16());
+        a.offset = u16();
+        if (a.location >= kMaxAttribs || a.binding >= vl.nbind) return false;
+        inputs |= 1u << a.location;
+    }
+    if (inputs != p->inputMask) return false;
+    static const int msaa = [] {
+        const char* e = getenv("SMS_MSAA");
+        const int n = e ? atoi(e) : 0;
+        return n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 1;
+    }();
+    if (k.colorFormat && depth) k.samples = uint8_t(msaa);  // the EFB's
+    if (k.logic && !D.features.logicOp) return false;
+    k.depthClamp = k.depthClamp && D.features.depthClamp;
+    if (D.eds) k.cull = k.front = k.depthTest = k.depthWrite = k.depthCmp = 0;
+    vl.hash = layoutHash(p, vl);
+    k.layout = vl.hash;
+    return true;
+}
+
+}  // namespace
+
+// A pipeline made ahead: by whichever thread gets to it first.
+struct PipeJob {
+    std::atomic<int> state{0};  // 0 waiting, 1 being made, 2 done, 3 not wanted any more
+    std::mutex m;
+    std::condition_variable cv;
+    VkShaderModule modules[3] = {};  // the program's, which waits for this before it lets go of them (takePipeJobs)
+    VertexLayout layout;
+    PipeKey key;
+    VkPipeline pipe = VK_NULL_HANDLE;
+
+    void run() {
+        int waiting = 0;
+        if (!state.compare_exchange_strong(waiting, 1)) return;
+        VkResult r;
+        VkPipeline made = buildPipeline(modules, &layout, key, &r);
+        {
+            std::lock_guard<std::mutex> lk(m);
+            pipe = made;
+            state.store(2);
+        }
+        cv.notify_all();
+    }
+    VkPipeline wait() {
+        std::unique_lock<std::mutex> lk(m);
+        cv.wait(lk, [&] { return state.load() == 2; });
+        return pipe;
+    }
+};
+
+namespace {
+
+Program* taggedProgram(uint64_t tag) {
+    auto it = s_tagged.find(tag);
+    if (it == s_tagged.end()) return nullptr;
+    Program* p = g_programs.get(it->second);
+    if (!p || p->tag != tag) return nullptr;
+    if (p->job && linkDone(p)) finishLink(p);  // (one nothing has asked for yet)
+    return p->linked ? p : nullptr;
+}
+
+// Hands the program's known pipelines not made yet to the compile threads.
+void queueRecipes(Program* p, bool first) {
+    auto it = s_recipes.find(p->tag);
+    if (it == s_recipes.end() || !p->modules[0] || !p->modules[2]) return;
+    for (const std::string& b : it->second) {
+        auto j = std::make_shared<PipeJob>();
+        if (!readRecipe(p, b, j->layout, j->key)) continue;
+        const uint64_t h = fnv(&j->key, sizeof j->key);
+        if (p->pipelines.count(h)) continue;
+        auto had = p->pipeJobs.find(h);
+        if (had != p->pipeJobs.end()) {
+            if (!first || had->second->state.load() != 0) continue;
+            j = had->second;  // waiting its turn: now to the front (whoever is second finds it done)
+        } else {
+            for (int s = 0; s < 3; s++) j->modules[s] = p->modules[s];
+        }
+        s_pipeJobsQueued++;
+        if (!postCompileTask([j] { j->run(); s_pipeJobsQueued--; }, first)) {
+            s_pipeJobsQueued--;
+            return;  // no compile threads: left to the draws
+        }
+        p->pipeJobs[h] = j;
+    }
+}
+
+// Each present: a few more of the known pipelines, of programs that have linked.
+void pumpRecipes() {
+    if (D.gpl || s_warmTags.empty()) return;
+    for (size_t n = std::min<size_t>(s_warmTags.size(), 64); n > 0 && s_pipeJobsQueued.load() < 16; n--) {
+        const uint64_t tag = s_warmTags.front();
+        s_warmTags.pop_front();
+        if (Program* p = taggedProgram(tag)) queueRecipes(p, false);
+        else s_warmTags.push_back(tag);
+    }
+}
+
+// The pipeline a compile thread made, or is making, for this draw.
+bool takeMadePipeline(Program* p, uint64_t h, VkPipeline* pipe) {
+    auto it = p->pipeJobs.find(h);
+    if (it == p->pipeJobs.end()) return false;
+    std::shared_ptr<PipeJob> j = std::move(it->second);
+    p->pipeJobs.erase(it);
+    if (j->state.load() != 2) {
+        const double t0 = now();
+        j->run();
+        j->wait();
+        s_framePipelines++;
+        s_framePipelineSeconds += now() - t0;
+    }
+    *pipe = j->pipe;
+    return j->pipe != VK_NULL_HANDLE;
+}
+
 VkPipeline pipelineFor(Program* p, const VertexLayout* vl, VkPrimitiveTopology topo) {
     const PipeKey k = pipeKey(vl, topo);
     const uint64_t h = fnv(&k, sizeof k);
     auto it = p->pipelines.find(h);
     if (it != p->pipelines.end()) return it->second;
-    VkPipeline pipe = D.gpl ? linkPipeline(p, vl, k) : createPipeline(p, vl, k);
+    VkPipeline pipe = VK_NULL_HANDLE;
+    if (D.gpl) pipe = linkPipeline(p, vl, k);
+    else if (!takeMadePipeline(p, h, &pipe)) {
+        pipe = createPipeline(p, vl, k);
+        if (pipe) recordRecipe(p, vl, k);
+    }
     p->pipelines[h] = pipe;
     return pipe;
 }
@@ -1033,6 +1315,13 @@ void beforeSubmit() {
 }
 
 void destroyDrawObjects() {
+    if (s_recipeOut) fclose(s_recipeOut);
+    s_recipeOut = nullptr;
+    s_recipesLoaded = false;
+    s_recipes.clear();
+    s_recipesHad.clear();
+    s_tagged.clear();
+    s_warmTags.clear();
     for (auto* m : {&s_vertexLibs, &s_outputLibs}) {
         for (auto& kv : *m)
             if (kv.second) vkDestroyPipeline(D.dev, kv.second, nullptr);
@@ -1061,8 +1350,81 @@ void pipelineFrameEnd(uint32_t frame) {
     }
     if (limit > 0 && s_framePipelineSeconds > limit)
         logmsg("Vulkan: present %u made %u pipelines in %.1f ms", frame, s_framePipelines, s_framePipelineSeconds * 1000.0);
+    // without the hitch log too, so a player's game log says where the time went
+    static int told = 0;
+    if (!D.gpl && s_framePipelineSeconds > 0.05 && told < 60) {
+        told++;
+        logmsg("Vulkan: frame %u waited %.0f ms for %u pipelines", frame, s_framePipelineSeconds * 1000.0, s_framePipelines);
+    }
     s_framePipelines = 0;
     s_framePipelineSeconds = 0;
+    pumpRecipes();
+}
+
+// ------------------------------------------------------------------ pipeline recipes, for the renderer
+void takePipeJobs(Program* p, std::vector<VkPipeline>& pipes) {
+    for (auto& kv : p->pipeJobs) {
+        PipeJob& j = *kv.second;
+        int waiting = 0;
+        if (j.state.compare_exchange_strong(waiting, 3)) continue;  // not begun: never made
+        if (VkPipeline pipe = j.wait()) pipes.push_back(pipe);
+    }
+    p->pipeJobs.clear();
+}
+
+void setRecipes(const char* game, const void* data, size_t size) {
+    s_recipeGame = game ? game : "";
+    s_recipeTable = static_cast<const uint8_t*>(data);
+    s_recipeTableSize = size;
+}
+
+uint64_t programTag(const void* key, size_t size) {
+    const uint64_t h = fnv(key, size);
+    return h ? h : 1;
+}
+
+void tagProgram(unsigned program, uint64_t tag, bool replace) {
+    if (D.gpl) return;
+    Program* p = g_programs.get(program);
+    if (!p) return;
+    p->tag = tag;
+    if (replace || !taggedProgram(tag)) s_tagged[tag] = program;
+}
+
+void warmPipelines(const uint64_t* tags, size_t n) {
+    if (D.gpl) return;
+    loadRecipes();
+    std::unordered_set<uint64_t> had;
+    s_warmTags.clear();
+    for (size_t i = 0; i < n; i++)
+        if (s_recipes.count(tags[i]) && had.insert(tags[i]).second) s_warmTags.push_back(tags[i]);
+    for (auto& kv : s_recipes)
+        if (had.insert(kv.first).second) s_warmTags.push_back(kv.first);
+}
+
+void preparePipelines(const uint64_t* tags, size_t n, double ms) {
+    if (D.gpl) return;
+    loadRecipes();
+    const double t0 = now(), until = t0 + ms / 1000.0;
+    std::vector<std::shared_ptr<PipeJob>> jobs;
+    for (size_t i = 0; i < n; i++)
+        if (Program* p = taggedProgram(tags[i])) {
+            queueRecipes(p, true);
+            for (auto& kv : p->pipeJobs)
+                if (kv.second->state.load() < 2) jobs.push_back(kv.second);
+        }
+    size_t left = 0;
+    for (auto& j : jobs) {  // this thread helps, then waits for the ones under way
+        if (now() >= until) break;
+        j->run();
+    }
+    for (auto& j : jobs) {
+        std::unique_lock<std::mutex> lk(j->m);
+        if (!j->cv.wait_for(lk, std::chrono::duration<double>(std::max(0.0, until - now())), [&] { return j->state.load() >= 2; })) left++;
+    }
+    if (!jobs.empty())
+        logmsg("Vulkan: %zu pipelines made ahead for this place in %.0f ms%s", jobs.size() - left, (now() - t0) * 1000.0,
+               left ? ", the rest go on in the background" : "");
 }
 
 // ------------------------------------------------------------------ GL entry points

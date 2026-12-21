@@ -9,8 +9,10 @@
 #include <sms_gx/gx_pc.h>
 #if COLO_XD
 #include "xd/shader_keys.inc"
+#include "xd/pipe_recipes.inc"
 #else
 #include "shader_keys.inc"
+#include "pipe_recipes.inc"
 #endif
 
 extern "C" {
@@ -73,6 +75,7 @@ void colo_platform_init(void)
     GXPC_SkipPackTexture("tex1_16x16_0593ec5492254be8_14");
     /* The shader programs this game is known to draw with, for the shader warm-up (colo_shader_warmup_frame) */
     GXPC_SetShaderKeys(kWarmLayout, kWarmKeySize, kWarmFormat, kWarmKeys, sizeof kWarmKeys);
+    GXPC_SetPipelineRecipes(COLO_XD ? "xd" : "colosseum", kPipeRecipes, sizeof kPipeRecipes);
 }
 /* The shader warm-up: sms_gx compiles the programs a floor is known to draw with as it loads, instead of each the
  * first time a draw needs it (the stutter of a place's first seconds, on a computer's first run). On Vulkan and Metal

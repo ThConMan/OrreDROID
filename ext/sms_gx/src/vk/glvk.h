@@ -11,6 +11,7 @@
 #ifndef SMS_GX_GLVK_H
 #define SMS_GX_GLVK_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 namespace glvk {
@@ -40,6 +41,16 @@ void setSwapInterval(int vsync);
 // it was last saved (it is saved at shutdown too). Any thread: for moments
 // when a few milliseconds go unseen (a pause menu, a stage loading).
 void savePipelineCacheSoon();
+
+// Pipeline recipes (glvk_draw.cpp): the game's own list, before init; a
+// program's name for them, from the renderer's key for it; the order to make
+// them in; and a stage's, made now, waiting `ms` at most. All but the first
+// on the GL thread.
+void setRecipes(const char* game, const void* data, size_t size);
+uint64_t programTag(const void* key, size_t size);
+void tagProgram(unsigned program, uint64_t tag, bool replace);
+void warmPipelines(const uint64_t* tags, size_t n);
+void preparePipelines(const uint64_t* tags, size_t n, double ms);
 
 // "NVIDIA GeForce GTX 1060 6GB" and similar, for logs.
 const char* deviceName();

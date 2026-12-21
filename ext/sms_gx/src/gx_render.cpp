@@ -2,6 +2,9 @@
 // derived from the BP/XF registers, EFB copies (display and texture) and XFB
 // presentation.
 #include "gx_internal.h"
+#ifdef SMS_GX_HAVE_VULKAN
+#include "vk/glvk.h"
+#endif
 #include "gl_funcs.h"
 #include "gx_glcache.h"
 #include "gx_glthread.h"
@@ -438,6 +441,12 @@ static GLuint compileProgram(const char* vs, const char* fs) {
     glLinkProgram(p);
     glDeleteShader(v);
     glDeleteShader(f);
+#ifdef SMS_GX_HAVE_VULKAN
+    if (glvk::active()) {
+        const std::string src = std::string(vs) + fs;
+        glvk::tagProgram(p, glvk::programTag(src.data(), src.size()), true);
+    }
+#endif
     return p;
 }
 unsigned compileInternalProgram(const char* vs, const char* fs) { return compileProgram(vs, fs); }
@@ -3817,6 +3826,14 @@ void GXPC_PreloadTextures(void) {
 
 void GXPC_SetShaderKeys(uint32_t layout, uint32_t keySize, uint32_t format, const void* data, size_t size) {
     shaderSetKeys(layout, keySize, format, data, size);
+}
+
+void GXPC_SetPipelineRecipes(const char* game, const void* data, size_t size) {
+#ifdef SMS_GX_HAVE_VULKAN
+    glvk::setRecipes(game, data, size);
+#else
+    (void)game; (void)data; (void)size;
+#endif
 }
 
 void GXPC_PrepareShaders(int stage) {

@@ -7,6 +7,9 @@
 #include "gx_glthread.h"
 #include "gl_funcs.h"
 #include "gx_glcache.h"
+#ifdef SMS_GX_HAVE_VULKAN
+#include "vk/glvk.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -596,7 +599,12 @@ static void bindAttributes(GLuint p) {
 // A linked program's fixed bindings and uniform locations (on the GL thread).
 // `aside`: while the game's thread runs on, which expects the bound program
 // to be the one it bound (g_glc), so it is bound back afterwards.
-static void setupProgram(GLuint p, ShaderProgram& sp, bool aside = false) {
+static void setupProgram(GLuint p, ShaderProgram& sp, bool aside = false, const ProgramKey* key = nullptr) {
+#ifdef SMS_GX_HAVE_VULKAN
+    if (key && glvk::active()) glvk::tagProgram(p, glvk::programTag(key, sizeof *key), !aside);
+#else
+    (void)key;
+#endif
     sp.prog = p;
     sp.uc.init = false;
     GLint bound = 0;
@@ -763,7 +771,7 @@ static void programCacheLoad() {
                 }
                 ShaderProgram& sp = s_programs[key];
                 sp.id = 0;
-                setupProgram(p, sp);
+                setupProgram(p, sp, false, &key);
                 loaded++;
             }
         }
@@ -903,7 +911,7 @@ static void warmFinish(WarmJob* j) {  // GL thread
     glDeleteShader(j->f);
     Warmed w{j->key, ShaderProgram(), ok != 0};
     if (ok) {
-        setupProgram(j->prog, w.sp, true);
+        setupProgram(j->prog, w.sp, true, &j->key);
         w.sp.id = 0;
         programCacheStore(j->key, sourceHash(j->vs, j->fs), j->prog);
     }
@@ -1073,9 +1081,21 @@ static void recordKey(const ProgramKey& key) {
     fflush(out);
 }
 
+#ifdef SMS_GX_HAVE_VULKAN
+static uint64_t warmTag(size_t i) { return glvk::programTag(&s_warmKeys[i], sizeof s_warmKeys[i]); }
+#endif
+
 static void shaderSetup() {
     glt::sync([] { programCacheLoad(); });
     warmSetup();
+#ifdef SMS_GX_HAVE_VULKAN
+    if (s_warmState == 1 && s_warmWanted) glt::sync([] {
+        if (!glvk::active()) return;
+        std::vector<uint64_t> tags;
+        for (size_t i = 0; i < s_warmKeys.size(); i++) tags.push_back(warmTag(i));
+        glvk::warmPipelines(tags.data(), tags.size());
+    });
+#endif
 }
 
 static void warmTellDone(double ms) {
@@ -1114,6 +1134,15 @@ void shaderPrepareStage(int stage) {
     // none of the stage's own to make, the background goes on as it was
     if (mine || !s_background) finish();
     const uint32_t own = s_warmMade - before;
+#ifdef SMS_GX_HAVE_VULKAN
+    // and their pipelines, where each is a compile of its own (glvk_draw.cpp, "pipeline recipes")
+    if (it != s_stageKeys.end()) glt::sync([&] {
+        if (!glvk::active()) return;
+        std::vector<uint64_t> tags;
+        for (size_t i : it->second) tags.push_back(warmTag(i));
+        glvk::preparePipelines(tags.data(), tags.size(), 1500);
+    });
+#endif
     if (!s_background) {
         const double budget = s_parallel ? 1000 : 250;
         const int batch = s_parallel ? 32 : 1;
@@ -1299,7 +1328,7 @@ const ShaderProgram* shaderForCurrentState(bool depthOnly, bool lines) {
             snprintf(path, sizeof path, "%s/prog%d.fs", dir, sp.id);
             if (FILE* f = fopen(path, "w")) { fputs(fs.c_str(), f); fclose(f); }
         }
-        setupProgram(p, sp);
+        setupProgram(p, sp, false, &key);
         if (ok) programCacheStore(key, sourceHash(vs, fs), p);
     });
     s_lastKey = key;

@@ -127,6 +127,7 @@ VmaAllocationCreateInfo hostBufferAllocInfo(bool readback);
 // After each vkCreateGraphicsPipelines (any thread): the pipeline cache is
 // saved only when something was built since it was last (savePipelineCache).
 void pipelineBuilt();
+void savePipelineCacheWhenQuiet();  // each present, without pipeline libraries
 
 // The serial the commands being recorded now will signal.
 inline uint64_t currentSerial() { return D.submitted + 1; }
@@ -356,6 +357,7 @@ struct UniformInfo {
 
 struct VertexLayout;
 struct LinkJob;
+struct PipeJob;
 struct Program {
     std::vector<GLuint> shaders;
     std::unordered_map<std::string, int> attribLocations;  // glBindAttribLocation
@@ -382,6 +384,8 @@ struct Program {
     uint32_t id = 0;
     std::shared_ptr<LinkJob> job;     // a link still compiling on a worker thread
     std::shared_ptr<LinkJob> libJob;  // a link whose pipeline library parts are still being made
+    uint64_t tag = 0;  // the renderer's name for it (tagProgram), 0: none
+    std::unordered_map<uint64_t, std::shared_ptr<PipeJob>> pipeJobs;  // pipelines made ahead of the draws, not taken yet
 };
 
 struct Query {
@@ -497,6 +501,9 @@ bool programBinary(Program* p, std::vector<uint8_t>& out);
 bool loadProgramBinary(Program* p, const void* data, size_t len);
 void destroyProgramObjects(Program* p);
 void shaderShutdown();
+// Runs fn on a compile thread, after any links waiting there. False without compile threads.
+bool postCompileTask(std::function<void()> fn, bool first);
+bool compileThreadsIdle();
 
 // ------------------------------------------------------------------ objects (glvk_objects.cpp)
 void bufferData(GLenum target, GLsizeiptr size, const void* data, GLenum usage);
@@ -550,6 +557,7 @@ VkPipeline makeFragmentLibrary(VkShaderModule fs, VkSampleCountFlagBits samples)
 const VkDynamicState* pipelineDynamicStates(uint32_t* count);
 uint32_t pipelineCreates();
 void pipelineFrameEnd(uint32_t frame);
+void takePipeJobs(Program* p, std::vector<VkPipeline>& pipes);  // ends the ones being made; those made are the caller's
 // Every GL object's Vulkan objects (at shutdown).
 void destroyAllObjects();
 
