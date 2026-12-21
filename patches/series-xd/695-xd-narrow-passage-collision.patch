@@ -1,0 +1,62 @@
+# Same narrow-passage fix for Pokemon XD as patches/series/695-narrow-passage-collision.patch for Colosseum:
+# when checkHitCollision bounces between both sides of a passage slightly narrower than 2 * radius for all 10 passes,
+# retry once with a 0.92x radius and use it only if it clears cleanly without bouncing.
+diff --git a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Hit.cpp b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Hit.cpp
+--- a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Hit.cpp
++++ b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Hit.cpp
+@@ -326,7 +326,8 @@
+     return false;
+ }
+ 
+-static bool checkHitCollision(GSvec* start, GSvec* end, f32 radius, GSvec* hitOut, bool alt) {
++/* Port: 10-pass wall push-out, returning how many passes collided (10: still pinched). */
++static s32 checkHitCollisionResolve(GSvec* end, f32 radius, GSvec* hitOut, bool alt) {
+     CCD_OBJ* obj;
+     CCD_FILEHEAD* head;
+     CCD_HITMDL_HEAD* group;
+@@ -377,7 +378,7 @@
+             }
+             if (result) {
+                 if (hitOut == 0) {
+-                    return true;
++                    return 1;
+                 }
+                 hitCount++;
+                 if (tmpPtr != 0) {
+@@ -391,8 +392,36 @@
+     }
+ 
+     if (iter <= 0) {
++        return 0;
++    }
++    *hitOut = cur;
++    return iter;
++}
++
++static bool checkHitCollision(GSvec* start, GSvec* end, f32 radius, GSvec* hitOut, bool alt) {
++    GSvec cur;
++    s32 iters;
++
++    (void)start;
++    iters = checkHitCollisionResolve(end, radius, hitOut == 0 ? 0 : &cur, alt);
++    if (iters <= 0) {
+         return false;
+     }
++    if (hitOut == 0) {
++        return true;
++    }
++    /* Port: a pinch slightly narrower than 2 * radius bounces all 10 passes and traps short high-fps steps */
++    if (iters >= 10 && !alt) {
++        GSvec pinched;
++        s32 narrowIters = checkHitCollisionResolve(end, radius * 0.92f, &pinched, alt);
++        if (narrowIters <= 0) {
++            return false;
++        }
++        if (narrowIters < 10) {
++            *hitOut = pinched;
++            return true;
++        }
++    }
+     *hitOut = cur;
+     return true;
+ }

@@ -1,0 +1,24 @@
+# Infinite TMs (host/gameplay.c, a feature: COLO_INFINITE_TMS=1 turns it on): once a Pokemon has learned a TM's move,
+# menuUseItemSkill says 0 are to be taken from the bag, as it does for an HM, rather than 1.
+diff --git a/src/game/menuUseItem.cpp b/src/game/menuUseItem.cpp
+index 8e4f0c7..c197541 100644
+--- a/src/game/menuUseItem.cpp
++++ b/src/game/menuUseItem.cpp
+@@ -634,6 +634,7 @@ static f32 unusedZero(f32 x) {
+     return x > 0.0f ? x : 0.0f;
+ }
+ 
++extern "C" int colo_infinite_tms(void);   /* host/gameplay.c */
+ s32 menuUseItemSkill(u32 item, s32* consume) {
+     u8* data;
+     s32 yn;
+@@ -674,7 +675,8 @@ s32 menuUseItemSkill(u32 item, s32* consume) {
+         if ((u8)hiden != 0xFF) {
+             *consume = 0;
+         } else {
+-            *consume = 1;
++            /* Infinite TMs (host/gameplay.c): the TM stays in the bag, as an HM does */
++            *consume = colo_infinite_tms() ? 0 : 1;
+         }
+         return 0;
+     }

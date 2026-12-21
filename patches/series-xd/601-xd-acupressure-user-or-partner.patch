@@ -1,0 +1,69 @@
+# Acupressure (Platinum's RANGE_USER_OR_ALLY) is aimed at the user or its partner, an aim XD's moves don't have: the
+# launcher's row aims it at the user (as Focus Energy's), and in a double battle the GC hero's move menu opens the target
+# menu with the user and its partner in it, where the game would choose the user without asking (host/gen4.c
+# colo_gen4_aim_user_or_ally says which moves). Any other move, and a single battle, go on as before.
+diff --git a/src/game/pxdvs/app/fight/fightMenu.cpp b/src/game/pxdvs/app/fight/fightMenu.cpp
+index f21aaff..0d111b0 100644
+--- a/src/game/pxdvs/app/fight/fightMenu.cpp
++++ b/src/game/pxdvs/app/fight/fightMenu.cpp
+@@ -534,6 +534,46 @@ static FightOutPokemon* _fightMenuFightTrainerGcHeroOpenMenuSubWazaSelectDefense
+ }
+ }
+ 
++/* port: a move aimed at its user or the user's partner (Acupressure: Platinum's RANGE_USER_OR_ALLY), which XD's moves
++ * don't have. Its row is aimed at the user (the launcher's), so the game would choose the user without asking; in a
++ * double battle this target menu offers the user and its partner instead, as the one above offers the foes and the
++ * partner. 0 when backed out of. */
++extern "C" int colo_gen4_aim_user_or_ally(u32 move);   /* host/gen4.c */
++extern "C++" {
++static FightOutPokemon* _fightMenuSelectUserOrPartner(FightOutPokemon* p, u16 id)
++{
++    MenuTargetArg arg;
++    FightOutPokemon* partner;
++    s32 sel;
++
++    while (true) {
++        arg.entry[0].menuId = fightMenuGetFightOutPokemonPtrToStatusMenuId(p, id, false);
++        arg.entry[0].name = fightOutPokemonGetNicknamePtr(p);
++        partner = (FightOutPokemon*)fightTargetGetPtr(0xE, p, id);
++        arg.entry[1].menuId = fightOutPokemonCheckFightOut(partner) == 1 ? fightMenuGetFightOutPokemonPtrToStatusMenuId(partner, id, false) : 0;
++        arg.entry[1].name = fightOutPokemonGetNicknamePtr(partner);
++        arg.entry[2].menuId = 0;
++        arg.entry[3].menuId = 0;
++        arg.count = 2;
++        arg.tuusin = fightMenuIsSecret();
++        arg.user = (u32)p;
++        sel = menuFightOpenTarget(&arg, 0, 1);
++        if (sel < 0) {
++            menuFightCloseTarget(1);
++            return 0;
++        }
++        if (sel == 0) {
++            menuFightCloseTarget(1);
++            return p;
++        }
++        if (sel == 1 && fightOutPokemonCheckFightOut(partner)) {
++            menuFightCloseTarget(1);
++            return partner;
++        }
++    }
++}
++}
++
+ extern "C++" {
+ static u8 _fightMenuFightTrainerGcHeroOpenMenuSubWaza(FIGHT_TRAINER* trainer, FightOutPokemon* p, u16 id)
+ {
+@@ -607,6 +647,13 @@ static u8 _fightMenuFightTrainerGcHeroOpenMenuSubWaza(FIGHT_TRAINER* trainer, Fi
+             continue;
+         }
+         _fightMenuGcHeroDefenseFlag = 0;
++        if (num >= 2 && colo_gen4_aim_user_or_ally(waza)) {   /* port: the user or its partner (above) */
++            target = _fightMenuSelectUserOrPartner(p, id);
++            if (target == 0) {
++                continue;
++            }
++            goto ok;
++        }
+         target = fightSeqSelectDefensePokemonPtr(p, waza, id, _fightMenuFightTrainerGcHeroOpenMenuSubWazaSelectDefensePokemon, 1, 0, -1);
+         if ((fightMenuIsSecret() == 1) == 0 && !fightKind_CheckFightKind(0xA) && !fightKind_CheckFightKind(0x11)) {
+         } else if (!_fightMenuGcHeroDefenseFlag) {

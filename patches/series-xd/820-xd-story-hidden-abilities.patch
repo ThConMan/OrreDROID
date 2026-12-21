@@ -1,0 +1,23 @@
+# Story editor: a trainer's Pokemon whose DeckPokemon row has 0x40 in its last byte (unused on the disc) is given its
+# species' hidden ability, where the rules have one: host/species.c colo_trainer_hidden_row, once the Pokemon is made
+# (the launcher's src/story-edits.js writes the bit; XD's row keeps only one bit for the ability).
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+index 9091b1f..59978d5 100644
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -2,6 +2,7 @@ extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadow
+ /* port: the lock on a Shadow Pokemon's first roll (host/shiny.c, COLO_SHINY_SHADOW) */
+ extern "C" signed char colo_xd_shadow_rare(void);
+ extern "C" void colo_found_pokemon(void* pokemon);   /* port: one in ten has its hidden ability (host/species.c) */
++extern "C" void colo_trainer_hidden_row(void* pokemon, const void* row);   /* port: the Story editor's hidden ability (host/species.c) */
+ #include <dolphin/types.h>
+ #include <game/fightfloor.h>
+ #include <game/gcptr.h>
+@@ -1363,6 +1364,7 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon
+     if (darkId != 0) {
+         colo_found_pokemon(pokemon);   /* port: a Shadow Pokemon, by its personality (host/species.c) */
+     }
++    colo_trainer_hidden_row(pokemon, deck);   /* port: a row that asks for its hidden ability (host/species.c) */
+     pokemonResetBasisStatus(pokemon);
+     return 1;
+ }

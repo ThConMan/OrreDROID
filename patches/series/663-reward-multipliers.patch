@@ -1,0 +1,24 @@
+# Prize money and Poke Coupons (host/rewards.c): a won battle's prize money, as the battle script's prize command
+# works it out (the trainer kind's prize factor x the highest level x the player's factor x 1, 2 or 4), goes through
+# colo_prize_money, which is the amount itself unless COLO_PRIZE_MONEY is set; the "got $" message and a Colosseum's
+# prize pool (scriptAddPremium) take what it says.
+diff --git a/src/game/fight_range_exact_8021D9C0.c b/src/game/fight_range_exact_8021D9C0.c
+index 78d11c5..caa5be0 100644
+--- a/src/game/fight_range_exact_8021D9C0.c
++++ b/src/game/fight_range_exact_8021D9C0.c
+@@ -473,6 +473,7 @@ u8* wsCmd5E(void) {
+     return pc;
+ }
+ 
++u32 colo_prize_money(u32 amount);   /* port: host/rewards.c */
+ void wsCmd5D(void) {
+     extern s32 fightFloorGetStatus();
+     extern u32 fightFloorGetGcHeroFightTrainerPtr();
+@@ -548,6 +549,7 @@ void wsCmd5D(void) {
+         mult = 4;
+     }
+     amount = mult * (fieldVal * ((best & 0xFF) * field48));
++    amount = colo_prize_money(amount);   /* port: Prize money (host/rewards.c) */
+     if ((u8)fightFloorGetStatus(0, 0, 0x26, 0) == 1) {
+         scriptAddPremium(amount);
+         lbl_8047B610 = *(u8**)(lbl_8047B610 + 1);

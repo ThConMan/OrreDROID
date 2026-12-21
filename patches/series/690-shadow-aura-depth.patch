@@ -1,0 +1,62 @@
+# A Shadow Pokemon's always-on aura (COLO_SHADOW_AURA, 300) draws the Pokemon in the second pass (model flag 0x200, as 0x3A's flag 2 does when Rui sees it), so it stands in front of its aura's particles. But GSgfxDrawScene clears the depth before the second pass, so the Pokemon was drawn over everything for the whole battle, a trainer standing in front of it too. While only the aura's Pokemon are drawn there and no sequence of the game's plays, the quad leaves the depth alone (colo_shadow_aura_keeps_depth, port_src/shadowaura.c): what stands in front of the Pokemon still hides it, and it is still drawn after its aura's particles. gs_model_main.c: colo_models_in_slot.
+diff --git a/src/game/gs_gfx_range_800D3FA4.c b/src/game/gs_gfx_range_800D3FA4.c
+index 30eebe4..be865a5 100644
+--- a/src/game/gs_gfx_range_800D3FA4.c
++++ b/src/game/gs_gfx_range_800D3FA4.c
+@@ -469,6 +469,8 @@ extern u32 lbl_8047AB3C;
+  * configure.py). The 0.0f/640.0f/480.0f literals are the TU's own pool
+  * (.sdata2 0x8047CA20-0x8047CA30).
+  * ================================================================== */
++extern s32 colo_shadow_aura_keeps_depth(void);   /* Port: port_src/shadowaura.c */
++
+ static inline void gfxSetupLayerCamera(u32 layer, u8 pass) {
+     u32 camera = GScameraGetActiveCamera();
+ 
+@@ -562,7 +564,10 @@ void GSgfxDrawScene(u32 flags, u8 setupCamera, u8 resetQueue) {
+     ((GSgfxState*)lbl_8047AA80)->frameCounter = -1;
+     oldAlpha = ((u8*)lbl_8047AA80)[0x1A];
+     ((u8*)lbl_8047AA80)[0x1A] = ((u8*)lbl_8047AA80)[0x1B];
+-    gfxSetUpdates(((u8*)lbl_8047AA80)[0x49C], 0, 1);
++    /* Port: this quad clears the depth before the second pass, so what it draws is drawn over everything: a Pokemon
++     * the game draws there to stand in front of its own particles too (0x3A's flag 2). While only the Shadow aura has
++     * Pokemon there, the depth stays (port_src/shadowaura.c): what stands in front of the Pokemon still hides it */
++    gfxSetUpdates(((u8*)lbl_8047AA80)[0x49C], 0, colo_shadow_aura_keeps_depth() ? 0 : 1);
+     gfxSetZMode(1, 7, 2);
+     gfxSetAlphaCompare(0, 7, 0, 1, 7, 0);
+     gfxSetFlags(1);
+diff --git a/src/game/gs_model_main.c b/src/game/gs_model_main.c
+index dd3dde4..d073259 100644
+--- a/src/game/gs_model_main.c
++++ b/src/game/gs_model_main.c
+@@ -286,6 +286,31 @@ void GSmodelDrawAll(s32 flags, u8 slot)
+     _gfxSetFlagsImm(-1);
+ }
+ 
++/* Port: for the Shadow aura (port_src/shadowaura.c): whether a model GSmodelDrawAll draws in this slot is one of the
++ * `count` in `models` (mine), and whether one that isn't is (others) */
++void colo_models_in_slot(u8 slot, GSmodel** models, u32 count, s32* mine, s32* others)
++{
++    u32 i;
++    *mine = 0;
++    *others = 0;
++    for (i = 0; i < lbl_8047AB78; i++) {
++        GSmodel* model = &lbl_8047AB74[i];
++        s32 modelFlags = model->flags.raw;
++        u32 k;
++        if ((modelFlags & 1) == 0 || (modelFlags & 2) == 0 || (modelFlags & 0x400400) == 0 ||
++            ((modelFlags >> 9) & 1) != slot) {
++            continue;
++        }
++        for (k = 0; k < count && models[k] != model; k++) {
++        }
++        if (k < count) {
++            *mine = 1;
++        } else {
++            *others = 1;
++        }
++    }
++}
++
+ void GSmodelDrawModel(GSmodel* model, u32 flags)
+ {
+     void* camera;

@@ -1,0 +1,220 @@
+Gen 5-6 battle gaps: +3/-3 stat messages, item consumption (Symbiosis/Pickup),
+Ally Switch slot remapping, Wish, Future Sight/Doom Desire, Beat Up, Sky Drop.
+
+diff --git a/src/game/pxdvs/app/fight/fightPokemon.cpp b/src/game/pxdvs/app/fight/fightPokemon.cpp
+index 3c99abf..f62ee71 100644
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -9,6 +9,7 @@ int colo_gen4_choice(void* pokemon);
+ unsigned int colo_gen4_move_unusable(void* pokemon, unsigned short move, unsigned int game, unsigned int mask);
+ unsigned int colo_gen4_vanished(void* pokemon);
+ void colo_gen4_joutai_written(void* pokemon, unsigned int joutai);
++void colo_gen6_item_consumed(unsigned int out, unsigned int item);   /* port: Symbiosis and Pickup (host/gen6_abilities.inc) */
+ }
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+@@ -2771,6 +2772,7 @@ u16 fightOutPokemonDoItemSoubi(FightOutPokemon* fop, u16 item, u8 mode, u8 updat
+     if (update == 1) {
+         if (mode == 0 && result != 0) {
+             fightOutPokemon_SetUsedItemDataId(fop, result);
++            colo_gen6_item_consumed((u32)fop, result);   /* port: Symbiosis and Pickup (host/gen6_abilities.inc) */
+         }
+         if (mode == 1 && item != 0) {
+             fightOutPokemon_SetUsedItemDataId(fop, 0);
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index 28e1966..a5fc756 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -18,6 +18,7 @@ unsigned int colo_gen4_type_ability(void* attacker, unsigned int ability);
+ void colo_gen4_turn_end_sides(void);
+ void* colo_gen4_weather_script(void* script);
+ int colo_gen4_hail_lasts(void);
++void* colo_gen6_future_land(void* target, void* waza, unsigned int move, void* default_script);   /* port: Gen 5+ Future Sight & Doom Desire (host/gen6_moves.inc) */
+ void colo_gen4_turn_end_field(void);
+ void* colo_gen4_wish(void* pokemon, void* script);
+ }
+@@ -2463,7 +2464,7 @@ static s32 _SideConditionCheck2SubMiraiyoti(void* arg, u16 id, void* userData) {
+             fightWaza_SetDamage(waza, damage);
+             fightOutPokemon_SetKaigaraDamageValue(p, 0xFFFF);
+             fightOutPokemonInitJoutaiDataId(p, 0x34);
+-            fightSeq_CallWazaSeq(WAZA_Miraiyochi);
++            fightSeq_CallWazaSeq((u8*)colo_gen6_future_land(p, waza, wazaId, WAZA_Miraiyochi));   /* port: Gen 5+ Future Sight & Doom Desire (host/gen6_moves.inc) */
+             fightWazaBiosCopy(waza, buf);
+             fightSeqGetExpCheck();
+         } else {
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index ece0dbf..6e08b11 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -4262,6 +4262,9 @@ u8 fightSeqWazaFloorJoutaiCheck(void* side, FightOutPokemon* target, u16 waza) {
+     {
+         /* port: No Guard, on either side, hits as Lock-On does; a target gone with Shadow Force is missed (host/gen4.c) */
+         int gen4 = colo_gen4_special_accuracy(side, target, waza);
++        if (gen4 == 3) {
++            return 0;   /* port: Hurricane/Smack Down/Thousand Arrows hit airborne targets with normal accuracy */
++        }
+         if (gen4 == 2) {
+             fightFloor_SetAttackPokemonFightWazaJoutaiDataId(0, 0x40);
+         }
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+index a8fcdbb..e45ec12 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+@@ -15,6 +15,11 @@ int colo_gen6_stat_delta(unsigned int target, int delta, unsigned int stat, unsi
+ void colo_gen6_stat_changed(unsigned int target, int delta, unsigned int flags, unsigned int result);
+ void colo_gen6_switch_out(unsigned int out);
+ unsigned int colo_gen6_terrain_kind(unsigned int building, unsigned int what);   /* port: generation 6's terrains (host/gen6_moves.inc) */
++unsigned int colo_gen6_stat_word(int delta);
++void colo_gen6_wish_set(unsigned int out);
++int colo_gen6_wish_heal(unsigned int out, int game_heal);
++int colo_gen6_beat_up_member_ok(void* attacker, void* pokemon, int game_ok);
++int colo_gen6_beat_up_damage(void* attacker, void* defender, void* waza, unsigned int member_species, int game_damage);
+ int colo_gen4_mold_breaker(void* attacker);
+ }
+ /* port: Generation 4 (host/gen4.c) */
+@@ -1067,13 +1072,14 @@ void WS_NEGAIGOTO(void) {
+         }
+         fightOutPokemonWriteJoutaiDataId(atk, 0x35, 0);
+         fightOutPokemonSetBuffJoutaiDataId(atk, 0x35, (GCsptr)nick);
++        colo_gen6_wish_set((u32)atk);   /* port: Gen 5+ Wish (half of wisher's max HP) */
+         fightSeq_NextWazaSeq(6);
+         return;
+     case 1:
+         fw = fightOutPokemon_GetFightWazaPtr(fightTargetGetPtrAsNowFightType(0x11, 0));
+         def = fightTargetGetPtrAsNowFightType(0x12, 0);
+         fightMsgctrlSetValue(0xD, fightOutPokemonGetBuffJoutaiDataId(def, 0x35));
+-        fightWaza_SetDamage(fw, -(u16)fightOutPokemonMaxHpWaruValue(def, 2));
++        fightWaza_SetDamage(fw, colo_gen6_wish_heal((u32)def, -(u16)fightOutPokemonMaxHpWaruValue(def, 2)));
+         if (fightOutPokemonIsHpMantan(def) == 1) {
+             fightSeq_JumpWazaSeq(WS_RDPTR(cmd + 2));
+             return;
+@@ -1444,8 +1450,12 @@ void WS_HUKURODATAKI(void) {
+     while (ServerWork[0] < 6) {
+         pk = (void*)heroGetStatus(hero, 3, ServerWork[0]);
+         fp = fightTrainerCheckTemotiPokemonFightEntry(trainer, pk);
+-        if (fp != 0 && fightPokemonCheckValid(fp) != 0 && (pk = fightPokemonGetPokemonPtr(fp), pokemonCheckFightOut(pk) == 1) && pokemonIsJoutaiNormal(pk) == 1) {
+-            break;
++        if (fp != 0 && fightPokemonCheckValid(fp) != 0) {
++            pk = fightPokemonGetPokemonPtr(fp);
++            int ok = (pokemonCheckFightOut(pk) == 1 && pokemonIsJoutaiNormal(pk) == 1);
++            if (colo_gen6_beat_up_member_ok(atk, pk, ok)) {
++                break;
++            }
+         }
+         ServerWork[0]++;
+     }
+@@ -1459,6 +1469,7 @@ void WS_HUKURODATAKI(void) {
+         if (fightOutPokemonIsJoutaiDataId(atk, 0x32) == 1 && !colo_gen4_rules()) {   /* port: Generation 4's after the critical hit (host/gen4.c) */
+             dmg = (dmg * 15) / 10;
+         }
++        dmg = colo_gen6_beat_up_damage(atk, def, fw, pid, dmg);   /* port: Gen 5+ Beat Up (host/gen6_moves.inc) */
+         fightWaza_SetDamage(fw, dmg);
+         ServerWork[0]++;
+         fightSeq_NextWazaSeq(9);
+@@ -3495,24 +3506,40 @@ u8 fightSeqCondChgAct(u8 paraId, u8 type, s32 flags, void* jump) {
+         if ((u16)tokusei == 0x13 && !(fl & 0x1f)) {
+             return 1;
+         }
+-        if (delta <= -2) {
+-            fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f11));
+-        } else {
+-            fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f9c));
++        {
++            u32 word = colo_gen6_stat_word(delta);   /* port: +/-3 ("rose drastically" / "severely fell") */
++            if (word) {
++                fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f9c));
++                fightMsgctrlSetValue(0x41, (GCuptr)GSmsgGetGSchar((void*)(GCuptr)word));
++            } else {
++                if (delta <= -2) {
++                    fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f11));
++                } else {
++                    fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f9c));
++                }
++                fightMsgctrlSetValue(0x41, (GCuptr)GSmsgGetGSchar((void*)0x4f12));
++            }
+         }
+-        fightMsgctrlSetValue(0x41, (GCuptr)GSmsgGetGSchar((void*)0x4f12));
+         if (cur <= 0) {
+             ServerWork[5] = 2;
+         } else {
+             ServerWork[5] = side;
+         }
+     } else {
+-        if (delta >= 2) {
+-            fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f0f));
+-        } else {
+-            fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f9c));
++        {
++            u32 word = colo_gen6_stat_word(delta);
++            if (word) {
++                fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f9c));
++                fightMsgctrlSetValue(0x41, (GCuptr)GSmsgGetGSchar((void*)(GCuptr)word));
++            } else {
++                if (delta >= 2) {
++                    fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f0f));
++                } else {
++                    fightMsgctrlSetValue(0xe, (GCuptr)GSmsgGetGSchar((void*)0x4f9c));
++                }
++                fightMsgctrlSetValue(0x41, (GCuptr)GSmsgGetGSchar((void*)0x4f10));
++            }
+         }
+-        fightMsgctrlSetValue(0x41, (GCuptr)GSmsgGetGSchar((void*)0x4f10));
+         if (cur >= 0xc) {
+             ServerWork[5] = 2;
+         } else {
+@@ -3545,10 +3572,14 @@ s8 fightSeqCondChgActParaIdToValue(u8 para_id) {
+         return 1;
+     case 0x20:
+         return 2;
++    case 0x30:
++        return 3;
+     case 0x90:
+         return -1;
+     case 0xA0:
+         return -2;
++    case 0xB0:
++        return -3;
+     default:
+         return 0;
+     }
+diff --git a/src/game/pxdvs/app/fight/fightTarget.cpp b/src/game/pxdvs/app/fight/fightTarget.cpp
+index 0b9c235..b0d7d9d 100644
+--- a/src/game/pxdvs/app/fight/fightTarget.cpp
++++ b/src/game/pxdvs/app/fight/fightTarget.cpp
+@@ -17,6 +17,7 @@ struct FightTargetData {
+ extern "C" {
+ extern FightTargetData fight_target_data[];
+ extern u32 fight_target_data_number;
++unsigned int colo_gen6_ally_slot(unsigned int side, unsigned int j);   /* port: Ally Switch (host/gen6_moves.inc) */
+ 
+ FIGHT_FLOOR* fightFloorGetNowPtr(void);
+ StatusU32 fightFloorGetStatus(FIGHT_FLOOR*, u16, u16, u16);
+@@ -251,12 +252,13 @@ void* fightTargetGetPtr(u16 slotType, void* ptr, u16 type) {
+                 }
+             }
+             for (k = 0; k < pokemonNum; k++) {
++                u16 slot = (u16)colo_gen6_ally_slot(i, j);   /* port: Ally Switch (host/gen6_moves.inc) */
+                 pokemon[m] = fightTrainer_GetFightoutPokemonPtr((FIGHT_TRAINER*)trainers[n], k);
+                 if (flag == 1) {
+-                    if (slotType == 0xc && j == 0) {
++                    if (slotType == 0xc && slot == 0) {
+                         return pokemon[m];
+                     }
+-                    if (slotType == 0xd && j == 1) {
++                    if (slotType == 0xd && slot == 1) {
+                         return pokemon[m];
+                     }
+                     if (slotType == 0xe) {
+@@ -265,10 +267,10 @@ void* fightTargetGetPtr(u16 slotType, void* ptr, u16 type) {
+                         }
+                     }
+                 } else {
+-                    if (slotType == 0xf && j == 0) {
++                    if (slotType == 0xf && slot == 0) {
+                         return pokemon[m];
+                     }
+-                    if (slotType == 0x10 && j == 1) {
++                    if (slotType == 0x10 && slot == 1) {
+                         return pokemon[m];
+                     }
+                 }

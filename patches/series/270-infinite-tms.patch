@@ -1,0 +1,24 @@
+# Infinite TMs (host/gameplay.c, a feature: COLO_INFINITE_TMS=1 turns it on): once a Pokemon has learned a TM's move,
+# the TM's field use says 0 are to be taken from the bag, as it does for an HM, rather than 1.
+diff --git a/src/game/gs_title.c b/src/game/gs_title.c
+index 0c52129..c47a475 100644
+--- a/src/game/gs_title.c
++++ b/src/game/gs_title.c
+@@ -3694,6 +3694,7 @@ static inline s32 gsTitleTeachWazaMachine(s32 c, u32 status) { u16 colo_r3_1 = 0
+     return tmp;
+ }
+ 
++extern int colo_infinite_tms(void);   /* host/gameplay.c */
+ s32 itemFieldUseTM(u32 arg0, u32* arg1) {
+     extern void* itemDataBiosGetPtr__c2194(u32);
+     extern u32 itemDataBiosGetWazaMachineNo__c2196(void*);
+@@ -3758,7 +3759,8 @@ s32 itemFieldUseTM(u32 arg0, u32* arg1) {
+         if ((u8)type_byte != 0xFF) {
+             *arg1 = 0;
+         } else {
+-            *arg1 = 1;
++            /* Infinite TMs (host/gameplay.c): the TM stays in the bag, as an HM does */
++            *arg1 = colo_infinite_tms() ? 0 : 1;
+         }
+         return 0;
+     }

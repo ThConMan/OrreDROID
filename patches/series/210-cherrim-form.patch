@@ -1,0 +1,62 @@
+# Cherrim changes form in strong sunlight (GitHub issue 210).
+# 
+# Generation 4's Cherrim is Overcast Form, and Sunshine Form while the sun is strong (Platinum's
+# BattleSystem_TriggerFormChange: by its species, while it has HP and no Cloud Nine or Air Lock is out). The game
+# checks Castform's form where Ruby and Sapphire do: after each move and each end-of-turn script, as the weather
+# comes and goes, and as a Pokemon comes out (_fightCheckForecastSub, fightOutPokemonTokuseiCheckAppear), through
+# fightGetForecastForm, which says what Castform changes into; when it changes, the game runs Castform's change
+# script ("... transformed!"), whose animation makes the Pokemon's model again (fightOutPokemonCreateSequence).
+# 
+# - fightGetForecastForm asks host/gen4.c first (colo_gen4_cherrim_form): for Cherrim it says whether it changes, and
+# the game runs the same script for it.
+# - fightOutPokemonCreateSequence asks for the model of the form a Pokemon is in (colo_gen4_form_model): Sunshine
+# Form's, the second model the launcher's Battle Revolution conversion makes for Cherrim.
+# - fightOutPokemonTokuseiCheckAppear has a Cherrim coming out check its form at once (colo_gen4_cherrim_appear), as
+# Castform's Forecast does there; under Generation 4's rules host/gen4.c's switch-in pass does it in its form-change step.
+diff --git a/src/game/fight_out_pokemon_suffix_80207C6C.c b/src/game/fight_out_pokemon_suffix_80207C6C.c
+index f9d69d8..9124271 100644
+--- a/src/game/fight_out_pokemon_suffix_80207C6C.c
++++ b/src/game/fight_out_pokemon_suffix_80207C6C.c
+@@ -158,6 +158,11 @@ u32 fightOutPokemonCreateSequence(void* r3, u16 r4)
+     form = r4;
+     seqNo = fightOutPokemonGetUnknownSeqInline(form);
+   }
++  {
++    /* port: a Pokemon in a form of its own in battle has that form's model (Cherrim's Sunshine Form: host/gen4.c) */
++    extern u32 colo_gen4_form_model(void* pokemon, u32 species, u32 model);
++    seqNo = colo_gen4_form_model(r3, monsNo, seqNo);
++  }
+   if (fightOutPokemonCheckJoutaiInline(r3,0x14) == 1) {
+     seqNo = 0x19d;
+   }
+diff --git a/src/game/fight_range_exact_8022DCB8.c b/src/game/fight_range_exact_8022DCB8.c
+index f082140..c23ad03 100644
+--- a/src/game/fight_range_exact_8022DCB8.c
++++ b/src/game/fight_range_exact_8022DCB8.c
+@@ -605,6 +605,11 @@ void fightOutPokemonTokuseiCheckAppear(int r3)
+       return;
+     }
+   }
++  {
++    /* port: a Cherrim coming out into strong sunlight changes form (host/gen4.c) */
++    extern void colo_gen4_cherrim_appear(u32 pokemon);
++    colo_gen4_cherrim_appear((u32)r3);
++  }
+   if ((r3 != 0) && (cVar3 = fn_802062FC(r3), cVar3 != 0)) {
+     uVar2 = (int)(u16)fn_80207BF4(r3);
+     switch (uVar2) {
+@@ -954,6 +959,14 @@ u8 fightGetForecastForm(void* ctx) {
+     if ((u8)fn_802062FC(ctx) == 0) {
+         return 0;
+     }
++    {
++        /* port: Cherrim's form follows the sunlight as Castform's follows the weather (host/gen4.c) */
++        extern u32 colo_gen4_cherrim_form(void* pokemon);
++        u32 form = colo_gen4_cherrim_form(ctx);
++        if (form) {
++            return (u8)form;
++        }
++    }
+     x = fn_80203D3C(ctx);
+     y = fn_80207BF4(ctx);
+     if (x != 0x181 || y != 0x3b) {

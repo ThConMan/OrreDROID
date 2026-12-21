@@ -1,0 +1,52 @@
+# Values the console and Windows pass on, which Linux and macOS lost: the seen and caught flags and the fade hook take what
+# their callers leave in registers, and the capture formula gives the host's float __cvt_fp2unsigned a float.
+diff --git a/src/game/effect/fade_effect.c b/src/game/effect/fade_effect.c
+index fc90350..8e4418f 100644
+--- a/src/game/effect/fade_effect.c
++++ b/src/game/effect/fade_effect.c
+@@ -290,7 +290,7 @@ u8 fadeEffectHookFunction_Doku(u8 pending, f32 elapsed, f32 duration,
+  */
+ f32 fadeEffectHookFunction_carde(u32 pending, void* texture, f32 a, f32 b, f32 c, f32 d) {
+     extern f32 fn_801C5F6C__c415(u32, void*, f32, f32, f32, f32);
+-    return fn_801C5F6C__c415(COLO_WIN64_ONLY(pending), (void*)COLO_WIN64_ONLY((u32)texture), COLO_WIN64_ONLY_F(a), COLO_WIN64_ONLY_F(b), COLO_WIN64_ONLY_F(c), COLO_WIN64_ONLY_F(d));
++    return fn_801C5F6C__c415(pending, texture, a, b, c, d);
+ }
+ 
+ /*
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index ffa2e28..9823ab0 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -10940,12 +10940,7 @@ void wsCmdEF(void)
+ 
+ {
+     extern s32 itemGetStatus(u8* record, u16 id, u16 field, u16 arg);
+-#ifdef COLO_WIN64
+     extern u32 __cvt_fp2unsigned(f32);
+-#else
+-    /* the host's takes a float: Linux and macOS hand it a double, and it reads the wrong half (docs/DEVELOPMENT.md) */
+-    extern u32 __cvt_fp2unsigned(double);
+-#endif
+     extern double sqrt(double);
+     extern u32 GSrand__c631();
+     extern u8 pokemonIsDarkPokemon();
+diff --git a/src/game/pokemon_data.c b/src/game/pokemon_data.c
+index 80cc741..75cf290 100644
+--- a/src/game/pokemon_data.c
++++ b/src/game/pokemon_data.c
+@@ -1751,13 +1751,13 @@ void pokemonDataBiosSetNumZukan(u8* ptr, u16 val) {
+ void pokemonDataBiosSetTukamaetaFlag(u8* ptr, u32 value) {
+     PokemonData* p = (PokemonData*)ptr;
+     if (ptr == NULL) { return; }
+-    _flagSet(p->tukamaetaFlag, COLO_WIN64_ONLY(value));
++    _flagSet(p->tukamaetaFlag, value);
+ }
+ 
+ void pokemonDataBiosSetMitaFlag(u8* ptr, u32 value) {
+     PokemonData* p = (PokemonData*)ptr;
+     if (ptr == NULL) { return; }
+-    _flagSet(p->mitaFlag, COLO_WIN64_ONLY(value));
++    _flagSet(p->mitaFlag, value);
+ }
+ 
+ void pokemonDataBiosSetVoice(u8* ptr, u16 val) {

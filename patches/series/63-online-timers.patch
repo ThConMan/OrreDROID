@@ -1,0 +1,118 @@
+# Online battle timers (host/online.c). Online, the game's timers are kept by host/online.c, in real time:
+# - Each player's choice time: the game's countdown thread stops while the party screen or the bag is open, so
+# fightTimerCommandIsOver and fightTimerCommandGetNokoriTime ask colo_online_choice_over and colo_online_choice_left,
+# and fightTimerCommandInit begins a new countdown (colo_online_choice_timer_init).
+# - The battle's time, a clock both games share, as the two games keep different time: fightTimerAllIsOver asks
+# colo_online_battle_time_up, fightTimerAllGetNokoriTime shows colo_online_battle_time_left, and fightTimerAllStart
+# starts that clock.
+# When the battle's time runs out with both sides the same (as many Pokemon, the same share of HP left), the game gives
+# the win to the second side: online, it's a draw.
+diff --git a/src/game/fight_floor.c b/src/game/fight_floor.c
+index ae4098d..e292b6e 100644
+--- a/src/game/fight_floor.c
++++ b/src/game/fight_floor.c
+@@ -106,6 +106,7 @@ void fightFloorSetTimeOutAllFightResult(void* param) {
+     extern u32 fightSideGetFightPokemonNum(u32, u16, u16);
+     extern u32 fightSideGetFightPokemonMaxHp__c490(u32, u16, u16);
+     extern u32 fightSideGetFightPokemonNokoriHp__c559(u32, u16, u16);
++    extern s32 colo_online_time_out_draw(void);
+     void* obj;
+     u32 pct1;
+     u16 slot1;
+@@ -146,6 +147,9 @@ void fightFloorSetTimeOutAllFightResult(void* param) {
+             fightFloorSetFightResultId(obj, 3);
+         }
+     }
++    if ((u16)base1 == (u16)base2 && pct1 == pct2 && colo_online_time_out_draw()) {
++        fightFloorSetFightResultId(obj, 7);
++    }
+ }
+ 
+ 
+diff --git a/src/game/fight_timer.c b/src/game/fight_timer.c
+index d52587c..c266431 100644
+--- a/src/game/fight_timer.c
++++ b/src/game/fight_timer.c
+@@ -111,8 +111,14 @@ void fightTimerCommandTerminate(void)
+ u32 fightTimerCommandIsOver(void)
+ {
+     extern ColosseumBattleTimerState lbl_80478800;
++    extern s32 colo_online_choice_over(void);
+     ColosseumBattleTimerState *state;
++    s32 online;
+ 
++    online = colo_online_choice_over();
++    if (online >= 0) {
++        return online;
++    }
+     state = &lbl_80478800;
+     if (state->forceDone == 1) {
+         return 0;
+@@ -138,8 +144,14 @@ f32 fightTimerFramesToSeconds(u32 frames)
+ f32 fightTimerCommandGetNokoriTime(void)
+ {
+     extern ColosseumBattleTimerState lbl_80478800;
++    extern s32 colo_online_choice_left(void);
+     ColosseumBattleTimerState *state;
++    s32 online;
+ 
++    online = colo_online_choice_left();
++    if (online >= 0) {
++        return (f32)online;
++    }
+     state = &lbl_80478800;
+     if (state->forceDone == 1) {
+         return -3600.0f;
+@@ -194,9 +206,11 @@ void fightTimerCommandInit(void)
+     extern ColosseumBattleTimerState lbl_80478800;
+     extern s32 menuCBRule_GetCommandTimeLimit(void);
+     extern void GSthreadTerminate(u32);
++    extern void colo_online_choice_timer_init(void);
+     ColosseumBattleTimerState *state;
+     f32 limit;
+ 
++    colo_online_choice_timer_init();
+     limit = (f32)menuCBRule_GetCommandTimeLimit();
+     state = &lbl_80478800;
+     if (state->thread != 0) {
+@@ -227,8 +241,14 @@ void fightTimerCommandInit(void)
+ u32 fightTimerAllIsOver(void)
+ {
+     extern ColosseumBattleTimerState lbl_80478810;
++    extern s32 colo_online_battle_time_up(void);
+     ColosseumBattleTimerState *state;
++    s32 online;
+ 
++    online = colo_online_battle_time_up();
++    if (online >= 0) {
++        return online;
++    }
+     state = &lbl_80478810;
+     if (state->forceDone == 1) {
+         return 0;
+@@ -243,8 +263,14 @@ u32 fightTimerAllIsOver(void)
+ f32 fightTimerAllGetNokoriTime(void)
+ {
+     extern ColosseumBattleTimerState lbl_80478810;
++    extern s32 colo_online_battle_time_left(void);
+     ColosseumBattleTimerState *state;
++    s32 online;
+ 
++    online = colo_online_battle_time_left();
++    if (online >= 0) {
++        return (f32)online;
++    }
+     state = &lbl_80478810;
+     if (state->forceDone == 1) {
+         return -3600.0f;
+@@ -281,8 +307,10 @@ void fightTimerAllStart(void)
+     extern u32 GSthreadCreate(u32, u32, u32, u32, u32, u32);
+     extern void GSthreadSetArgs(u32, u32, ...);
+     extern void fightTimerThreadFunc__c168(u8 *);
++    extern void colo_online_battle_timer_start(void);
+     u32 thread;
+ 
++    colo_online_battle_timer_start();
+     if (lbl_80478810.forceDone != 1) {
+         thread = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 0, (u32)fightTimerThreadFunc__c168);
+         if (thread != 0) {

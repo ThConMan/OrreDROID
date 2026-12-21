@@ -1,0 +1,45 @@
+# Save slots (host/saveslots.c), as Colosseum's (patches/series/680-save-slots.patch): the title's New Game first asks
+# where the new game goes, and Continue which save to go on with, when there is more than one. Either may change the
+# memory card in use and load its save, as pressing START at the title does (memory card task 1). Going back from New
+# Game returns to the menu as answering no does; from Continue, as when there is no save.
+diff --git a/src/game/menuTop.cpp b/src/game/menuTop.cpp
+index 9ca486a..7e56690 100644
+--- a/src/game/menuTop.cpp
++++ b/src/game/menuTop.cpp
+@@ -300,6 +300,8 @@ void fn_8002F668(tagWINDOW_WORK* w, tagSPRITE_WORK* s, s32 msg) {
+     GSmsgPrint2(w->msgWin, dx / 2, dy / 2, w->colorA | ~0xFF, msg);
+ }
+ 
++extern "C" int colo_saves_new_game(void);   /* Save slots (host/saveslots.c) */
++extern "C" int colo_saves_continue(void);
+ s32 menuTop() {
+     s16 j;
+     s32* p;
+@@ -384,6 +386,12 @@ s32 menuTop() {
+         case 5: {
+             _menuTopClose(0x116);
+             menuTitleCloseSelectAnime();
++            if (pokecoloGetRomVersion() != 1 && colo_saves_new_game() < 0) {   /* Save slots: where the new game goes */
++                state = 1;
++                firstFlag = 1;
++                menuTitleOpenSelectAnime();
++                break;
++            }
+             if (pokecoloGetRomVersion() == 1) {
+                 yes = 0;
+             } else {
+@@ -433,7 +441,13 @@ s32 menuTop() {
+                 state = 100;
+             } else {
+                 pokecoloStartCountPlayTime(0);
+-                if (gamedatasaveGetStatus(0, 4) != 0) {
++                if (colo_saves_continue() < 0) {   /* Save slots (host/saveslots.c): which save to go on with */
++                    _menuTopClose(0x116);
++                    menuTitleCloseSelectAnime();
++                    state = 1;
++                    menuTitleOpenMenu();
++                    menuTitleOpenSelectAnime();
++                } else if (gamedatasaveGetStatus(0, 4) != 0) {
+                     state = 3;
+                 } else {
+                     _menuTopClose(0x116);

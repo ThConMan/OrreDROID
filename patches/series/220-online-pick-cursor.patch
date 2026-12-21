@@ -1,0 +1,57 @@
+# The online choosing screen has a cursor (host/quickmoves.c, colo_pick_cursor), as each player has a screen of their own:
+# a button for each Pokemon is how players at one TV pick without showing each other. menuCBEntryPadInput's buttons go
+# through it, so the directions move the cursor and A picks the Pokemon under it (as that Pokemon's own button) and B takes
+# back the last one (as L). R shows the Pokemon under the cursor: fn_800676EC reads the held buttons through
+# colo_pick_held, which holds that Pokemon's button. XD's screen has the same (series-xd 330).
+diff --git a/src/game/menu/menuCB_range_80062948.c b/src/game/menu/menuCB_range_80062948.c
+index 05cc2a6..ecd8b2b 100644
+--- a/src/game/menu/menuCB_range_80062948.c
++++ b/src/game/menu/menuCB_range_80062948.c
+@@ -1577,6 +1577,7 @@ void fn_800676EC(u8* context)
+ {
+     extern u32 fn_800F7BC4(s32);
+     extern u32 colo_pick_stick(s32 device, s32 held);
++    extern u32 colo_pick_held(u32 buttons);   /* online: the Pokemon under the cursor's button (host/quickmoves.c) */
+     extern s32 toolentryTaisenGetControlerType(s32);
+ 
+     extern void fn_800679C0__c297(u8*, s32);
+@@ -1586,7 +1587,7 @@ void fn_800676EC(u8* context)
+     u32 mask;
+     s32 selection;
+ 
+-    buttons = fn_800F7BC4(1) | colo_pick_stick(1, 1);
++    buttons = colo_pick_held(fn_800F7BC4(1) | colo_pick_stick(1, 1));
+     if ((buttons & 0x20) != 0) {
+         if (toolentryTaisenGetControlerType(0) == 1) {
+             switch (*(s32*)&lbl_803A9F08[0]) {
+@@ -1594,7 +1595,7 @@ void fn_800676EC(u8* context)
+                 if (lbl_803A9F08[4] == 0) {
+                     u16 maxPokemon;
+ 
+-                    buttons = fn_800F7BC4(1) | colo_pick_stick(1, 1);
++                    buttons = colo_pick_held(fn_800F7BC4(1) | colo_pick_stick(1, 1));
+                     selection = -1;
+                     maxPokemon = toolentryTaisenGetPokemonNum(0, COLO_NO_VALUE, COLO_NO_VALUE);
+                     if (buttons & 1) {
+@@ -1631,7 +1632,7 @@ void fn_800676EC(u8* context)
+                 fn_800679C0__c297(context, 1);
+                 break;
+             case 2:
+-                buttons = fn_800F7BC4(1) | colo_pick_stick(1, 1);
++                buttons = colo_pick_held(fn_800F7BC4(1) | colo_pick_stick(1, 1));
+                 mask = 0;
+                 switch (*(s32*)&lbl_803A9F08[0xC]) {
+                 case 0: mask = 1; break;
+@@ -1757,8 +1758,12 @@ static inline void menuCBEntryPadInput(int player)
+     buttons = fn_800F7BC4(controller) & ((u32 (*)(s32))GSinputButtonsChanged)(controller);
+     {
+         extern u32 colo_pick_stick(s32 device, s32 held);
++        extern u32 colo_pick_cursor(s32 player, u32 buttons, s32 count, s32 still);
+ 
+         buttons |= colo_pick_stick(controller, 0);
++        /* online, a cursor picks instead of a button for each Pokemon (host/quickmoves.c): the directions move it, A
++         * picks the Pokemon under it and B deselects */
++        buttons = colo_pick_cursor(player, buttons, toolentryTaisenGetPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE), 0);
+     }
+ 
+     toolentryTaisenGetBattlePlayerID(player);

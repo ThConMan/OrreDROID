@@ -1,0 +1,41 @@
+# A Pokemon pack's own model, for any species number (host/xd/packs.c), as patches/series/61-pack-models.patch does for
+# Colosseum: ModelSequence (a Pokemon's battle and menu model) asks colo_pack_model before the model table, whose 419 rows
+# are a fixed array, and loads that archive's model; a shiny model of the pack's own is shown without the colour swap,
+# as retail's separate shiny models are.
+diff --git a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+index a91fccc..e983ac5 100644
+--- a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+@@ -740,6 +740,9 @@ ModelSequence::ModelSequence(u16 id) {
+     }
+ }
+ 
++/* Port: host/xd/packs.c */
++extern "C" u32 colo_pack_model(u32 index, u32 variant, u32* group, u32* resource);
++
+ ModelSequence::ModelSequence(u16 id, u32 variant, bool rare) {
+     u32 resA;
+     u32 resB;
+@@ -789,6 +792,14 @@ ModelSequence::ModelSequence(u16 id, u32 variant, bool rare) {
+     m_kind = 1;
+     m_pachiruB = 0;
+     m_pachiruA = 0;
++    /* Port: a pack Pokemon's own model, for any species number (host/xd/packs.c) */
++    {
++        u32 packModel = colo_pack_model(id, rare, &resA, &resB);
++        if (packModel != 0) {
++            usedRare = packModel == 2;
++            goto load;
++        }
++    }
+     if (id == 0 || id >= pokemon_pkx_data_number) {
+         m_unk7 = 1;
+         return;
+@@ -831,6 +842,7 @@ ModelSequence::ModelSequence(u16 id, u32 variant, bool rare) {
+             usedRare = 1;
+         }
+     }
++load:
+     u8* res = wazaSequenceSysLoadResource(resA, resB);
+     m_resID = resA;
+     if (res == 0) {

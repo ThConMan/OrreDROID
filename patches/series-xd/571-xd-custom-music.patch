@@ -1,0 +1,25 @@
+# Custom soundtrack (host/music.c): a player's music file plays in place of one of XD's streamed songs, from its start
+# each time the game plays the song. A stream's loop only starts the stream again, so the host can't tell a new play from
+# a loop by watching the streams: _sndPlaySTREAM, the game's play of a stream, tells it. Nothing else changes.
+diff --git a/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp b/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp
+index f27869c..c2e6210 100644
+--- a/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp
++++ b/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp
+@@ -3,6 +3,9 @@
+ #include <game/gcdata.h>
+ #include <game/pxdvs/GSAPI/GSsnd/sndData.h>
+ 
++/* port: the player's own songs (host/music.c) follow the game's plays of its streams */
++extern "C" void colo_music_play(u32 sound);
++
+ #pragma pool_strings off
+ 
+ struct SVec {
+@@ -1691,6 +1694,7 @@ static u8 _sndPlaySTREAM(SndData* d, u32 id, s32 time, u8 vol, u32 flag) {
+     }
+     w->vol = vol;
+     w->voice = f0;
++    colo_music_play(id);   /* port: a new play of the stream, from its start (host/music.c) */
+     return 1;
+ }
+ 

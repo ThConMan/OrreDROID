@@ -1,0 +1,53 @@
+# The summary's trainer memo gives the starters' memo ("<hero>'s old friend.") only to the starters themselves. The game
+# gives it to any Espeon or Umbreon of the hero's (menuStatusDrawPokemonInfo), as the story has no other; a randomizer's
+# Shadow Pokemon or More Shadow Pokemon's can be one, and once snagged it is the hero's too, so it read as the starter. The
+# starters are received at floor 0xFE (heroPokemonGetEifie, heroPokemonGetBlacky) and a snagged Pokemon at the battle's
+# floor: colo_memo_starter checks that, and any other Espeon or Umbreon gets the memo every other Pokemon of the hero's
+# gets (met at its place, at its level).
+diff --git a/src/game/gbaCommunication.c b/src/game/gbaCommunication.c
+index fa2426e..c56dd3b 100644
+--- a/src/game/gbaCommunication.c
++++ b/src/game/gbaCommunication.c
+@@ -891,6 +891,16 @@ static inline u8 menuStatusIsOriginalTrainer(u8* pokemon)
+     return 0;
+ }
+ 
++/* port: whether a Pokemon is one of the starters, for the summary's memo. The game gives the starter's memo ("<hero>'s
++ * old friend.") to any Espeon or Umbreon of the hero's, as the story has no other; a randomizer's Shadow Pokemon (or
++ * More Shadow Pokemon's) can be one, and once snagged it is the hero's too. The starters are received at floor 0xFE
++ * (heroPokemonGetEifie, heroPokemonGetBlacky), and a snagged Pokemon at the battle's floor. */
++static int colo_memo_starter(u8* pokemon)
++{
++    extern s32 pokemonGetStatus();
++    return (u16)pokemonGetStatus(pokemon, 0, 0x71, 0) == 0xFE;
++}
++
+ /* Battle-status detail window renderer. */
+ void menuStatusDrawPokemonInfo(u8* context, u8* sprite)
+ {
+@@ -995,7 +1005,8 @@ void menuStatusDrawPokemonInfo(u8* context, u8* sprite)
+             switch ((u16)pokemonGetStatus(pokemon, 0, 0x6E, 0)) {
+             case 0xC4:
+             case 0xC5:
+-                text = 0x2BE3;
++                /* port: the starter's memo for the starters alone (colo_memo_starter) */
++                text = colo_memo_starter(pokemon) ? 0x2BE3 : 0x2BCD;
+                 break;
+             default:
+                 text = 0x2BCD;
+@@ -1015,7 +1026,14 @@ void menuStatusDrawPokemonInfo(u8* context, u8* sprite)
+             switch ((u16)pokemonGetStatus(pokemon, 0, 0x6E, 0)) {
+             case 0xC4:
+             case 0xC5:
+-                text = 0x2BE4;
++                if (colo_memo_starter(pokemon)) {   /* port: a snagged Espeon or Umbreon is met where it was snagged */
++                    text = 0x2BE4;
++                    break;
++                }
++                if (name != 0) {
++                    msgctrlSetValue(0x37, GSmsgGetGSchar(name));
++                    text = 0x2BD7;
++                }
+                 break;
+             default:
+                 if (name != 0) {

@@ -1,0 +1,78 @@
+# TMs by their moves' names (host/tmnames.c, a feature: COLO_TM_NAMES=0 turns it off): the bag's TM row
+# (_printItemWazaMachine) leaves out its No./HM label and number, so a row is the move's name alone, and a shop's list
+# names a TM by its move rather than TM24. The bag's and a shop's description boxes call colo_tm_tab, which draws the
+# TM's own name in a tab over the box; menuShopDrawExpText takes its sprite for that, as every item draw is given one.
+diff --git a/src/game/menuPocket.cpp b/src/game/menuPocket.cpp
+index e0dc726..7abb870 100644
+--- a/src/game/menuPocket.cpp
++++ b/src/game/menuPocket.cpp
+@@ -148,6 +148,8 @@ struct PocketScript {
+ };
+ 
+ extern "C" {
++int colo_tm_move_names(void);   /* host/tmnames.c: TMs by their moves' names */
++void colo_tm_tab(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u32 doc);
+ void* memset(void*, int, u32);
+ void* memmove(void*, const void*, u32);
+ CursorPos cursorBiosGetPos(u32 index);
+@@ -1375,6 +1377,7 @@ int menuPocket2PrintExplanation(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
+     if (msg != 0) {
+         GSmsgPrint2(winSpriteGetLayerID(w, sp), 0, 0, -1, msg);
+     }
++    colo_tm_tab(w, sp, msg);   /* the TM's name over its description (host/tmnames.c) */
+     return 0;
+ }
+ }
+@@ -1613,6 +1616,9 @@ void _printItemWazaMachine(GSgfxLayerID layer, int x, int y, int tab, int pos)
+     } else {
+         label = 0x3A9F;
+     }
++    /* the move's name alone, at the row's start: the TM's own name is in a tab over the description (host/tmnames.c) */
++    px = x - 9;
++    if (!colo_tm_move_names()) {
+     GSmsgPrint2(layer, x, y, -1, label);
+     px = x + (GSmsgGetRect(label) >> 16);
+     if (hiden != 0xFF) {
+@@ -1629,6 +1635,7 @@ void _printItemWazaMachine(GSgfxLayerID layer, int x, int y, int tab, int pos)
+         GSmsgPrint2(layer, px, y, -1, 0x4270);
+         px += GSmsgGetRect(0x4270) >> 16;
+     }
++    }
+     u32 name = wazaDataBiosGetName(wazaDataBiosGetPtr(itemDataBiosGetWazaIDByWazaMachineNo(machine)));
+     GSmsgPrint2(layer, px + 9, y, -1, name);
+     int max = _getStockMaxFromTagID(tab);
+diff --git a/src/game/menuShop.cpp b/src/game/menuShop.cpp
+index 4820525..282d94b 100644
+--- a/src/game/menuShop.cpp
++++ b/src/game/menuShop.cpp
+@@ -213,7 +213,9 @@ int menuShopDrawHaveWakuBack(tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
+ int menuShopDrawHaveWaku(tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
+ int menuShopDrawHaveText2(tagWINDOW_WORK* w);
+ int menuShopDrawHaveText1(tagWINDOW_WORK* w);
+-int menuShopDrawExpText(tagWINDOW_WORK* w);
++int menuShopDrawExpText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
++u32 colo_tm_list_name(u32 item, u32 name);   /* host/tmnames.c: TMs by their moves' names */
++void colo_tm_tab(tagWINDOW_WORK* w, tagSPRITE_WORK* sp, u32 doc);
+ int menuShopDrawRollDown(tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
+ int menuShopDrawRollUp(tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
+ int menuShopDrawListText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp);
+@@ -919,7 +921,7 @@ int menuShopDrawListText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
+         if (idx >= 0) {
+             y = listY - scroll;
+             id = getItem(arg, idx);
+-            nameMsg = getItemNameMsg(id);
++            nameMsg = colo_tm_list_name(id, getItemNameMsg(id));   /* a TM by its move's name (host/tmnames.c) */
+             if (nameMsg != 0) {
+                 GSmsgPrint2(w->layer, 0, y, -1, nameMsg);
+             }
+@@ -981,8 +983,9 @@ int menuShopDrawRollDown(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
+ }
+ }
+ extern "C" {
+-int menuShopDrawExpText(tagWINDOW_WORK* w) {
++int menuShopDrawExpText(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
+     GSmsgPrint2(w->layer, 0, 0, -1, ExplanationMsgID);
++    colo_tm_tab(w, sp, ExplanationMsgID);   /* the TM's name over its description (host/tmnames.c) */
+     return 0;
+ }
+ }

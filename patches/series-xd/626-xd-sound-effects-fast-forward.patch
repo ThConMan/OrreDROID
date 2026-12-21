@@ -1,0 +1,21 @@
+# Sound effects keep pace with fast-forward (host/audio.c's COLO_FAST_FORWARD_SOUND), as patches/series/626 does for
+# Colosseum: a sound effect's macro waits (the time between one part of a sound and the next, or before its key goes off)
+# take fast-forward's share of their time, as port_src/xd/musyx_dsp.c plays its samples that much faster. Songs, streams,
+# and every wait without fast-forward are as before.
+diff --git a/src/musyx/runtime/synthmacros.c b/src/musyx/runtime/synthmacros.c
+index 445e66d..c405b4e 100644
+--- a/src/musyx/runtime/synthmacros.c
++++ b/src/musyx/runtime/synthmacros.c
+@@ -104,6 +104,12 @@ static u32 mcmdWait(SYNTH_VOICE* svoice, MSTEP* cstep) {
+       } else {
+         sndConvertTicks(&ms, svoice);
+       }
++      /* Port: a sound effect's waits keep pace with fast-forward (port_src/xd/musyx_dsp.c), all but one until an
++       * absolute tick */
++      if (w != 0 || !((u8)cstep->para[1] & 1)) {
++        extern u32 colo_effects_wait(SYNTH_VOICE* svoice, u32 time);
++        ms = colo_effects_wait(svoice, ms);
++      }
+ 
+       if (w != 0) {
+         if ((u8)cstep->para[1] & 1) {

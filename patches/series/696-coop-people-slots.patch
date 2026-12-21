@@ -1,0 +1,303 @@
+# Mt. Battle Area 1 (D2_valley_1) opens 47 people in single-player (Wes, Rui, 44 NPCs and 1 item chest),
+# leaving only 1 free slot out of retail's 48 (peopleSystemInit(0x30)) for dynamic models like the '!'
+# surprise mark. With split-screen co-op player 2 taking the 48th slot (and the 48th human-collision slot),
+# any trainer spotting the player runs std131_characterSurpriseAnimation -> std112_modelGetResourceID
+# -> peopleOpen failure -> returns 0 -> attaches character 0 to its own head, causing GSpartGetTransform
+# <-> modelUpdateAttachments infinite recursion until the 8-slot GSpart pool runs out and crashes.
+#
+# Raise both people slots (peopleSystemInit(0x40), matching peopleBiosPopData's 64-entry buffer and
+# GSmodelInit(0x40)) and GScolsys2 human-collision slots (in a 64-slot side-table so retail DOL BSS
+# lbl_80404C68 keeps its exact 0x3710 layout) from 48 to 64. Also bail out of
+# std131_characterSurpriseAnimation if std112_modelGetResourceID returns 0, refuse attachment cycles in
+# GSmodelAttachToGSpart, and guard NULL GSpart returns in modelUpdateAttachments / peopleAttachPart.
+diff --git a/include/game/gs_colsys.h b/include/game/gs_colsys.h
+--- a/include/game/gs_colsys.h
++++ b/include/game/gs_colsys.h
+@@ -31,7 +31,10 @@
+ /** Maximum number of collision layers (double-buffered) */
+ #define GSCOLSYS_MAX_LAYERS         4
+ 
+-/** Size of one collision layer in bytes */
++/** Maximum human-collision slots per collision layer (port: raised from 48 to 64 for co-op) */
++#define GSCOLSYS_MAX_HUMANS         64
++
++/** Size of one collision layer in bytes (retail DOL layout of lbl_80404C68) */
+ #define GSCOLSYS_LAYER_SIZE         0xDC0
+ 
+ /** Size of one triangle collision entry */
+@@ -128,4 +131,7 @@
+                                 const Vec3f* lineStart,
+                                 const Vec3f* lineEnd);
+ 
++/* Port: side-table of GSCOLSYS_MAX_HUMANS slots per layer (keeps lbl_80404C68 at retail DOL size). */
++GSColFloorEvent* GScolsys2GetCurHumanEvents(void);
++
+ #endif /* GS_COLSYS_H */
+diff --git a/src/game/main.c b/src/game/main.c
+--- a/src/game/main.c
++++ b/src/game/main.c
+@@ -800,8 +800,9 @@
+     /* Initialize 3D model system */
+     fn_8013024C();
+ 
+-    /* Initialize Pokemon model/data system (48 slots) */
+-    peopleSystemInit(0x30);
++    /* Initialize people system (port: raised from 48 to 64 slots so dense floors
++     * like Mt. Battle Area 1 still have room alongside split-screen co-op player 2) */
++    peopleSystemInit(0x40);
+ 
+     /* Initialize GBA link subsystem */
+     fn_801ED388();
+diff --git a/src/game/gs_range_8010CBD0.c b/src/game/gs_range_8010CBD0.c
+--- a/src/game/gs_range_8010CBD0.c
++++ b/src/game/gs_range_8010CBD0.c
+@@ -15,6 +15,18 @@
+ 
+ extern GSColSysState lbl_80404C68;
+ 
++/* Port: 64 human-collision slots per layer in extra BSS (lbl_80404C68 stays at its retail 0x3710 DOL layout). */
++static GSColFloorEvent colo_colsys_humans[GSCOLSYS_MAX_LAYERS][GSCOLSYS_MAX_HUMANS];
++
++GSColFloorEvent* GScolsys2GetCurHumanEvents(void)
++{
++    s32 layer = lbl_80404C68.activeLayer;
++    if (layer < 0 || layer >= GSCOLSYS_MAX_LAYERS) {
++        return NULL;
++    }
++    return colo_colsys_humans[layer];
++}
++
+ extern void GSgfxDLFree(void* displayList);
+ 
+ /* One CCD object record, 0x40 bytes; the offsets in it are relative to
+@@ -76,9 +88,15 @@
+ 
+     floor = GScolsys2GetCurFloor();
+     if (floor != NULL) {
++        GSColFloorEvent* humans = GScolsys2GetCurHumanEvents();
+         for (i = 0; i < 48; i++) {
+             floor->events[i].flags &= 0xFFFE;
+         }
++        if (humans != NULL) {
++            for (i = 0; i < GSCOLSYS_MAX_HUMANS; i++) {
++                humans[i].flags &= 0xFFFE;
++            }
++        }
+     }
+     lbl_80404C68.wzxDataPtr = NULL;
+ }
+@@ -238,6 +256,9 @@
+     for (i = 0; i < 48; i++) {
+         lbl_80404C68.floors[layer].events[i].flags &= 0xFFFE;
+     }
++    for (i = 0; i < GSCOLSYS_MAX_HUMANS; i++) {
++        colo_colsys_humans[layer][i].flags &= 0xFFFE;
++    }
+     lbl_80404C68.activeLayer = layer;
+     return 1;
+ }
+diff --git a/src/game/GScolsys2Human_exact_8010FFC4.c b/src/game/GScolsys2Human_exact_8010FFC4.c
+--- a/src/game/GScolsys2Human_exact_8010FFC4.c
++++ b/src/game/GScolsys2Human_exact_8010FFC4.c
+@@ -23,17 +23,17 @@
+  * both). */
+ static inline s32 GScolsys2HumanGetEvent(s32 index, GSColFloorEvent** out)
+ {
+-    GSColFloor* floor;
++    GSColFloorEvent* humans;
+     GSColFloorEvent* event;
+ 
+-    if (index < 0 || index >= 48) {
++    if (index < 0 || index >= GSCOLSYS_MAX_HUMANS) {
+         return 4;
+     }
+-    floor = GScolsys2GetCurFloor();
+-    if (floor == NULL) {
++    humans = GScolsys2GetCurHumanEvents();
++    if (humans == NULL) {
+         return 1;
+     }
+-    event = &floor->events[index];
++    event = &humans[index];
+     if ((event->flags & 1) == 0) {
+         return 4;
+     }
+@@ -62,28 +62,28 @@
+ /* 0x80110084 | 0x130 */
+ s32 fn_80110084(s32* outIndex, GSColFloorEvent* src)
+ {
+-    GSColFloor* floor;
++    GSColFloorEvent* humans;
+     s32 i;
+ 
+-    floor = GScolsys2GetCurFloor();
+-    if (floor == NULL) {
++    humans = GScolsys2GetCurHumanEvents();
++    if (humans == NULL) {
+         return 1;
+     }
+-    for (i = 0; i < 48; i++) {
+-        if ((floor->events[i].flags & 1) == 0) {
++    for (i = 0; i < GSCOLSYS_MAX_HUMANS; i++) {
++        if ((humans[i].flags & 1) == 0) {
+             break;
+         }
+     }
+-    if (i >= 48) {
++    if (i >= GSCOLSYS_MAX_HUMANS) {
+         return 5;
+     }
+ 
+-    floor->events[i].key0 = src->key0;
+-    floor->events[i].key1 = src->key1;
+-    floor->events[i].radius = src->radius;
+-    floor->events[i].height = src->height;
+-    floor->events[i].flags = 0;
+-    floor->events[i].flags |= 1;
++    humans[i].key0 = src->key0;
++    humans[i].key1 = src->key1;
++    humans[i].radius = src->radius;
++    humans[i].height = src->height;
++    humans[i].flags = 0;
++    humans[i].flags |= 1;
+     *outIndex = i;
+     return 0;
+ }
+diff --git a/src/game/GScolsys2Human_range_8010FAF4.c b/src/game/GScolsys2Human_range_8010FAF4.c
+--- a/src/game/GScolsys2Human_range_8010FAF4.c
++++ b/src/game/GScolsys2Human_range_8010FAF4.c
+@@ -143,7 +143,7 @@
+ {
+     GScolsys2Vec3* out;
+     s32 i;
+-    GSColFloor* floor;
++    GSColFloorEvent* humans;
+     s32 pass;
+     GSColFloorEvent* other;
+     GScolsys2Vec3 adjusted;
+@@ -154,10 +154,13 @@
+     if (result != NULL) {
+         out = &adjusted;
+     }
+-    floor = GScolsys2GetCurFloor();
++    humans = GScolsys2GetCurHumanEvents();
++    if (humans == NULL) {
++        return 0;
++    }
+     for (pass = 0; pass < 10; pass++) {
+-        other = floor->events;
+-        for (i = 0; i < 48; i++, other++) {
++        other = humans;
++        for (i = 0; i < GSCOLSYS_MAX_HUMANS; i++, other++) {
+             if (i == excludedIndex) {
+                 continue;
+             }
+@@ -173,7 +176,7 @@
+                 break;
+             }
+         }
+-        if (i >= 48) {
++        if (i >= GSCOLSYS_MAX_HUMANS) {
+             break;
+         }
+         if (out == NULL) {
+@@ -192,17 +195,17 @@
+  * GScolsys2HumanEnable both expand this same status-code sequence. */
+ static inline s32 GScolsys2HumanGetEvent(s32 index, GSColFloorEvent** out)
+ {
+-    GSColFloor* floor;
++    GSColFloorEvent* humans;
+     GSColFloorEvent* event;
+ 
+-    if (index < 0 || index >= 48) {
++    if (index < 0 || index >= GSCOLSYS_MAX_HUMANS) {
+         return 4;
+     }
+-    floor = GScolsys2GetCurFloor();
+-    if (floor == NULL) {
++    humans = GScolsys2GetCurHumanEvents();
++    if (humans == NULL) {
+         return 1;
+     }
+-    event = &floor->events[index];
++    event = &humans[index];
+     if ((event->flags & 1) == 0) {
+         return 4;
+     }
+diff --git a/src/game/people/people.c b/src/game/people/people.c
+--- a/src/game/people/people.c
++++ b/src/game/people/people.c
+@@ -1092,8 +1092,10 @@
+     resource = GSresGetResource(group, id);
+     if (resource != NULL) {
+         part = GSmodelGetPart(resource, partIndex);
+-        GSmodelAttachToGSpart(model, part, 7, 0, 1);
+-        GSpartFree(part);
++        if (part != NULL) {
++            GSmodelAttachToGSpart(model, part, 7, 0, 1);
++            GSpartFree(part);
++        }
+     }
+ }
+ 
+@@ -3697,8 +3699,10 @@
+     resource = GSresGetResource(group, id);
+     if (resource != NULL) {
+         part = GSmodelGetPart(resource, partIndex);
+-        GSmodelAttachToGSpart(model, part, 7, 0, 1);
+-        GSpartFree(part);
++        if (part != NULL) {
++            GSmodelAttachToGSpart(model, part, 7, 0, 1);
++            GSpartFree(part);
++        }
+     }
+ }
+ 
+@@ -4046,6 +4050,9 @@
+     attachmentIndex = 0;
+     modelGroup = std093_getCurrentGroupID();
+     modelIndex = std112_modelGetResourceID(0x0F850400);
++    if (modelIndex == 0) {
++        return;
++    }
+ 
+     entry = peopleFindBySelf(peopleFindSelf(groupId, index));
+     if (entry != NULL) {
+diff --git a/src/game/gs_model_main_suffix_candidate_800E4AC0.c b/src/game/gs_model_main_suffix_candidate_800E4AC0.c
+--- a/src/game/gs_model_main_suffix_candidate_800E4AC0.c
++++ b/src/game/gs_model_main_suffix_candidate_800E4AC0.c
+@@ -19,9 +19,19 @@
+     if (model->transformOverride != 0) {
+         return;
+     }
+-    if (attachmentType == 0) {
++    if (attachmentType == 0 || part == NULL || part->model == NULL) {
+         return;
+     }
++    {
++        GSmodel* cur = part->model;
++        int steps;
++        for (steps = 0; cur != NULL && steps < 64; steps++) {
++            if (cur == model) {
++                return;
++            }
++            cur = cur->transformOverride != 0 ? (GSmodel*)cur->unk118 : NULL;
++        }
++    }
+ 
+     model->unk118 = part->model;
+     model->unk11C = (void*)(u32)part->partIndex;
+diff --git a/src/game/gs_model_anim_suffix_800ED4D4.c b/src/game/gs_model_anim_suffix_800ED4D4.c
+--- a/src/game/gs_model_anim_suffix_800ED4D4.c
++++ b/src/game/gs_model_anim_suffix_800ED4D4.c
+@@ -242,6 +242,10 @@
+         (model->flags & MODEL_FLAG_UPDATE_ATTACHMENT)) {
+         part = GSmodelGetPart(model->attachment_model,
+                               model->attachment_part_index);
++        if (part == NULL) {
++            model->flags = model->flags | MODEL_FLAG_FORCE_UPDATE;
++            return;
++        }
+         GSpartGetTransform(part, &position, &rotation, &scale);
+         GSpartFree(part);
+ 

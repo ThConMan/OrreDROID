@@ -1,0 +1,754 @@
+# 120 fps in XD (COLO_FPS=120; the pacing is in host/vi.c, the clock in host/sdk.c), as Colosseum has it (series 272).
+# - XD paces itself: the pre-retrace callback flips a finished frame from its triple buffer, and at 120 fps it runs on
+# the ticks between retraces too, so a frame can be shown every half retrace. The post-retrace callback still hands a
+# waiting copy the buffer that freed, but the retrace count (vsyncCount, what colo_console_frame goes by) and the game's
+# own callback for each retrace wait for the retrace itself.
+# - The frame's time is in half retraces at 120 fps (colo_xd_frame_time); a scene that doesn't lock its rate (a menu)
+# counted the console's frames once a frame, and now counts each frame's share of one (colo_xd_unlocked_time).
+# - timeGetLastFrameTime rounded the time to whole retraces, 1 every frame at 120 fps, so all that went by it ran twice
+# as fast (the hero walked at twice his speed). It is now the whole retraces each frame completes (0, 1, 0, 1), which
+# keeps what is counted in whole retraces exact (menus' key repeat, timers, text), and what moves by it takes the
+# frame's own time instead (timeGetLastFrameTimeF: the hero, people and their walk lists, the Libra's crates, fades,
+# the evolution's clock), as at 30 and 60 fps, where it is the same whole retraces as before.
+# - Where the game adds the frame's time up as whole retraces ((u32)(t + time), (s32)(60 * seconds)), half a retrace
+# added nothing and the wait never ended: a battle's messages (the first trainer's line stayed up for good), an item's
+# and the shop's waits, the HP and EXP bars, the menus' cursor timers; the battle camera rounded each frame's time up
+# to a whole frame. They take the frame's whole retraces (GSgfxVideoGetLastRenderTimeW, timeGetLastFrameSecW). The
+# right stick turned the camera by the stick times the time cut to a whole number, 0 at 120 fps: now by the product.
+# - Text types on the retrace (a frame of 0 typed one character, twice as fast), its prompt arrow and talking sound stay
+# up through the frames between, and a key press passed on a frame between retraces (CInfoWindow::exec reads
+# windowGetKeyTrg() a frame after _menuUpdateKeyInfo, so every press reached GSmsgMain on a frame of 0 and soft-locked
+# Purification Chamber and other CInfoWindow dialogs) is kept until the retrace runs; text that shows all at once and
+# has nothing up yet still takes its pass on the frames between, as GSmsgPrintRect starts its task over every frame
+# (menu labels showed every other frame); a window's sequence takes its first step on the frame it is set, so it doesn't
+# show in its final place for a frame (as in Colosseum).
+# - Models that animate once a retrace (attached to another, or flagged so) step in the model module's frameUpdate,
+# which runs once for each whole retrace a frame took ((u32)(dt + epsilon)): 0 at 120 fps, so they never moved. A move
+# effect that waits for one to end never ended (a Snag Ball that broke open stopped the battle for good) and the
+# ball's own animation stood still. At 120 fps they step by the frame's time in the model's post-update instead.
+# - People take their step in peopleDaemon, which skipped any frame whose whole retraces (timeGetLastFrameTime) were 0:
+# every other frame at 120 fps, and the step it took was the frame's own half retrace, so people walked and turned at
+# half speed and their timers ran slow. A walk ends only once its animation is seen to end, which is up for a single
+# frame, so an animation whose loop is a whole number of retraces could end unseen every time and a script waiting on it
+# waited for good (a lab worker standing in the Cipher Lab's lift). It now skips only a frame of no time at all
+# (timeGetLastFrameTimeF).
+# At 30 and 60 fps each of these reads what it read before.
+# At any rate, a frame the port's timer gives no time (it evens out a stall with one, which the console never has)
+# doesn't step the models' animations unless drawing is paused: the step clears a loop's end, which peopleDaemon,
+# skipping that frame, missed, so a walk ran round its animation once more before it ended.
+diff --git a/src/game/maximum/app/gimmick/gimmickBox.cpp b/src/game/maximum/app/gimmick/gimmickBox.cpp
+index 4773fa5..1b33651 100644
+--- a/src/game/maximum/app/gimmick/gimmickBox.cpp
++++ b/src/game/maximum/app/gimmick/gimmickBox.cpp
+@@ -2,6 +2,7 @@
+ extern "C" float colo_xd_frame_part(void);
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
++extern "C" f32 timeGetLastFrameTimeF(void);   /* port: 120 fps (time.cpp) */
+ #pragma fp_contract off
+ #pragma use_lmw_stmw off
+ 
+@@ -448,7 +449,7 @@ static bool gimmickBoxUnusedIsZero(f32 a) {
+ static void _gimmickBoxMoveBox(tagPeopleWork* w) {
+     f32 dx, dz;
+     _gimmickBoxGetDirection((M_STICK_DIRECTION)pd.direction, &dx, &dz, 0);
+-    f32 step = (30.0f * (f32)timeGetLastFrameTime()) / (f32)((f32)GSgfxVideoGetVsyncRate());
++    f32 step = (30.0f * timeGetLastFrameTimeF()) / (f32)((f32)GSgfxVideoGetVsyncRate());
+     pd.boxPos.x += step * (0.25f * dx);
+     pd.boxPos.z += step * (0.25f * dz);
+     pd.progress += 0.25f * step;
+@@ -465,7 +466,7 @@ static void _gimmickBoxMoveBox(tagPeopleWork* w) {
+         }
+     } else {
+         gimmickSetMotion(0, 0x64, 0x20, (s32)pd.pushFrame, 1);
+-        pd.pushFrame += (30.0f * (f32)timeGetLastFrameTime()) / (f32)((f32)GSgfxVideoGetVsyncRate());
++        pd.pushFrame += (30.0f * timeGetLastFrameTimeF()) / (f32)((f32)GSgfxVideoGetVsyncRate());
+         pd.walking = 0;
+         pd.moving = 1;
+     }
+@@ -489,7 +490,7 @@ static void _gimmickBoxReadyAndMoveBox(tagPeopleWork* w) {
+ static s32 _gimmickBoxWalkMotion() {
+     peopleSetMotion(0, 0x64, 5, (s32)pd.walkFrame, 1);
+     f32 rate = (f32)GSgfxVideoGetVsyncRate();
+-    pd.walkFrame += (30.0f * (f32)timeGetLastFrameTime()) / rate;
++    pd.walkFrame += (30.0f * timeGetLastFrameTimeF()) / rate;
+     return 0;
+ }
+ 
+@@ -497,7 +498,7 @@ static u8 _gimmickBoxPushStartMotion() {
+     if (pd.pushStartFrame < pd.pushStartFrames) {
+         gimmickSetMotion(0, 0x64, 0x1F, (s32)pd.pushStartFrame, 0);
+         f32 rate = (f32)GSgfxVideoGetVsyncRate();
+-        pd.pushStartFrame += (30.0f * (f32)timeGetLastFrameTime()) / rate;
++        pd.pushStartFrame += (30.0f * timeGetLastFrameTimeF()) / rate;
+         return 0;
+     }
+     return 1;
+@@ -507,7 +508,7 @@ static u8 _gimmickBoxPushEndMotion() {
+     if (pd.pushEndFrame < pd.pushEndFrames) {
+         gimmickSetMotion(0, 0x64, 0x21, (s32)pd.pushEndFrame, 0);
+         f32 rate = (f32)GSgfxVideoGetVsyncRate();
+-        pd.pushEndFrame += (30.0f * (f32)timeGetLastFrameTime()) / rate;
++        pd.pushEndFrame += (30.0f * timeGetLastFrameTimeF()) / rate;
+         return 0;
+     }
+     return 1;
+@@ -703,7 +704,7 @@ static void _gimmickBoxJump() {
+         GSvec sp28;
+         blocked = 0;
+         jflags = 0;
+-        f32 step = (30.0f * (f32)timeGetLastFrameTime()) / (f32)GSgfxVideoGetVsyncRate();
++        f32 step = (30.0f * timeGetLastFrameTimeF()) / (f32)GSgfxVideoGetVsyncRate();
+         GSvec sp1C;
+         s = std::sinf(ang);
+         c = std::cosf(ang);
+@@ -890,7 +891,7 @@ static u8 _gimmickBoxJumpMotion() {
+             return 1;
+         }
+         rate = (f32)GSgfxVideoGetVsyncRate();
+-        step = (30.0f * (f32)timeGetLastFrameTime()) / rate;
++        step = (30.0f * timeGetLastFrameTimeF()) / rate;
+         ang = pd.jumpAngle;
+         s = std::sinf(ang);
+         c = std::cosf(ang);
+@@ -999,7 +1000,7 @@ static u8 _gimmickBoxCanJump(f32 angle, u8* flags) {
+     u8 on;
+     u8 ok;
+     GSvec sp20;
+-    step = (30.0f * (f32)timeGetLastFrameTime()) / (f32)GSgfxVideoGetVsyncRate();
++    step = (30.0f * timeGetLastFrameTimeF()) / (f32)GSgfxVideoGetVsyncRate();
+     /* port: the spot it looks at is a frame's walk ahead, 8 at the console's 30 fps. At 60 fps a frame is half as
+      * long, and so was the look: on a ledge's edge the spot was still on the ledge, so the hero was held there,
+      * walking on the spot, and could not jump down. Look as far as one of the console's frames */
+diff --git a/src/game/menuFightStatus.cpp b/src/game/menuFightStatus.cpp
+index 68ff136..bdb6599 100644
+--- a/src/game/menuFightStatus.cpp
++++ b/src/game/menuFightStatus.cpp
+@@ -85,6 +85,7 @@ enum GSgfxLayerID {};
+ enum GSgfxLayerType {};
+ #include <game/gsgfxlayer.h>
+ #include <game/ppcops.h>
++extern "C" f32 timeGetLastFrameSecW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ 
+ struct GSgfxLayer : public GSgfxLayerData {
+ public:
+@@ -805,13 +806,13 @@ s32 menuFightStatusCtrl(tagWINDOW_WORK* window) {
+     }
+     windowGetAllocPtr(window);
+     if (anim->hpFrames != 0) {
+-        anim->hpTime += (s32)(60.0f * timeGetLastFrameSec());
++        anim->hpTime += (s32)(60.0f * timeGetLastFrameSecW());
+         if (anim->hpTime > anim->hpFrames) {
+             anim->hpFrames = 0;
+         }
+     }
+     if (anim->expFrames != 0) {
+-        anim->expTime += (s32)(60.0f * timeGetLastFrameSec());
++        anim->expTime += (s32)(60.0f * timeGetLastFrameSecW());
+         if (anim->expTime > anim->expFrames) {
+             anim->expFrames = 0;
+             GSsndStopNow(0x24);
+diff --git a/src/game/menuOrreColosseum.cpp b/src/game/menuOrreColosseum.cpp
+index 2e235b6..8244060 100644
+--- a/src/game/menuOrreColosseum.cpp
++++ b/src/game/menuOrreColosseum.cpp
+@@ -3,6 +3,7 @@
+ #include <game/pcret.h>
+ #include <game/gcptr.h>
+ #include <game/gcdata.h>
++extern "C" f32 timeGetLastFrameSecW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ 
+ #pragma peephole off
+ #pragma pool_strings off
+@@ -301,7 +302,7 @@ void menuOrre::Ctrl(tagWINDOW_WORK* window) {
+         }
+         break;
+     }
+-    m_timer = (s32)(GC_FUSED(60.0f, timeGetLastFrameSec()) + (f32)m_timer) % 1000;
++    m_timer = (s32)(GC_FUSED(60.0f, timeGetLastFrameSecW()) + (f32)m_timer) % 1000;
+ }
+ 
+ s32 menuOrre::SelectPokemon(u16 unused, bool selected) {
+diff --git a/src/game/menuPokemon.cpp b/src/game/menuPokemon.cpp
+index 6d70be0..05b843d 100644
+--- a/src/game/menuPokemon.cpp
++++ b/src/game/menuPokemon.cpp
+@@ -7,6 +7,7 @@
+ #include <game/menuTables.h>
+ #include <game/shared/menu_work.h>
+ #include <game/menuwazastatus.h>
++extern "C" f32 timeGetLastFrameSecW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ 
+ #pragma peephole off
+ 
+@@ -837,7 +838,7 @@ s32 menuPokemonCtrl(tagWINDOW_WORK* w) {
+         winSeqSetMenu(w->menuID, 7);
+         w->seqSet = 1;
+     }
+-    _menuPokemonTimer = (s32)(GC_FUSED(60.0f, timeGetLastFrameSec()) + (f32)_menuPokemonTimer) % 1000;
++    _menuPokemonTimer = (s32)(GC_FUSED(60.0f, timeGetLastFrameSecW()) + (f32)_menuPokemonTimer) % 1000;
+     return 0;
+ }
+ }
+diff --git a/src/game/menuShop.cpp b/src/game/menuShop.cpp
+index 282d94b..bc913f8 100644
+--- a/src/game/menuShop.cpp
++++ b/src/game/menuShop.cpp
+@@ -20,6 +20,7 @@ extern "C" void* __va_arg(va_list, unsigned char);
+ #include <game/shopData.h>
+ #include <game/shared/menu_work.h>
+ #include <game/ppcops.h>
++extern "C" f32 GSgfxVideoGetLastRenderTimeW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ #ifndef __MWERKS__
+ void menuPtPlaySe(u32);
+ #define menuPtPlaySe__FUl(...) (menuPtPlaySe(__VA_ARGS__))
+@@ -1413,7 +1414,7 @@ static void waitTime(f32 seconds) {
+     i = 0;
+     while (i < (int)frames) {
+         GSthreadSwitch();
+-        i = (int)((f32)i + GSgfxVideoGetLastRenderTime());
++        i = (int)((f32)i + GSgfxVideoGetLastRenderTimeW());
+     }
+ }
+ static int writeBackPcBox(int shop, u8 kind, VPC_BOX* box) {
+diff --git a/src/game/menuTitle.cpp b/src/game/menuTitle.cpp
+index b3dba27..70f31b7 100644
+--- a/src/game/menuTitle.cpp
++++ b/src/game/menuTitle.cpp
+@@ -5,6 +5,7 @@
+ #include <game/statusval.h>
+ #include <game/pxdvs/app/floor/floorData.h>
+ #include <game/pxdvs/app/fight/fightData.h>
++extern "C" f32 timeGetLastFrameSecW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ #pragma pool_strings off
+ #pragma peephole off
+ #ifndef M2C_MACROS_H
+@@ -317,7 +318,7 @@ void menuTitleCursorAnime(void *p0, void *p1) {
+ 
+ extern "C" {
+ void menuTitleCursorAnimeMain() {
+-    _titleCursorTimer = (s32) ((GC_FUSED(60.0f, timeGetLastFrameSec())) + (f32) _titleCursorTimer) % 1000;
++    _titleCursorTimer = (s32) ((GC_FUSED(60.0f, timeGetLastFrameSecW())) + (f32) _titleCursorTimer) % 1000;
+ }
+ }
+ 
+diff --git a/src/game/menuUseItem.cpp b/src/game/menuUseItem.cpp
+index c197541..e0ee5fa 100644
+--- a/src/game/menuUseItem.cpp
++++ b/src/game/menuUseItem.cpp
+@@ -3,6 +3,7 @@
+ #include <game/gcptr.h>
+ #include <game/statusval.h>
+ #include <game/miscTables.h>
++extern "C" f32 GSgfxVideoGetLastRenderTimeW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ 
+ #pragma peephole off
+ 
+@@ -1096,7 +1097,7 @@ static void waitTime(f32 t) {
+     s32 n = 0;
+     while (n < (s32)(60.0f * t)) {
+         GSthreadSwitch();
+-        n = (s32)((f32)n + GSgfxVideoGetLastRenderTime());
++        n = (s32)((f32)n + GSgfxVideoGetLastRenderTimeW());
+     }
+ }
+ 
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/video.cpp b/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
+index ea16aef..956fdc9 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
+@@ -7,6 +7,9 @@ extern "C" {
+ int colo_xd_lock_hold(int rate);
+ void colo_xd_frame_start(unsigned int vsync, int rate, unsigned char active);
+ float colo_xd_frame_time(float retraces);
++float colo_xd_unlocked_time(int rate);
++void colo_xd_frame_whole(float t);
++float GSgfxVideoGetLastRenderTime();
+ }
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+@@ -358,6 +361,7 @@ void GSgfxVideoSetViewport(f32 x, f32 y, f32 x2, f32 y2, bool b) {
+ void GSgfxVideoSetupNextFrame() {
+     _videoState.realTime = _videoState.renderTime;
+     colo_xd_frame_start(_videoState.vsyncCount, _videoState.lockRate, _videoState.lockActive);   /* port: which frames the console would run (host/sdk.c) */
++    colo_xd_frame_whole(GSgfxVideoGetLastRenderTime());   /* port: 120 fps, timeGetLastFrameTime's whole retraces (host/sdk.c) */
+     _gcGlobalRegState.b0 = _videoState.viHeight >= _videoState.xfbHeight * 2;
+     _gcGlobalRegState.b1 = _videoState.fieldRendering;
+     *(u32*)gsgfxState |= 0x1400;
+@@ -413,7 +417,7 @@ f32 GSgfxVideoGetLastRenderTime() {
+     if (_videoState.lockActive == 1) {
+         return _videoState.realTime;
+     }
+-    return (u32)(_videoState.lockRate + 1);
++    return colo_xd_unlocked_time(_videoState.lockRate);   /* port: (u32)(lockRate + 1), a frame's share of it at 120 fps (host/sdk.c) */
+ }
+ }
+ 
+@@ -818,7 +822,12 @@ static bool _videoSetupRenderMode(GSgfxVideoMode mode, GSgfxVideoFrame frame, bo
+ }
+ 
+ static void _videoPostRetraceFunc(u32 count) {
+-    _videoState.vsyncCount++;
++    /* port: 120 fps (host/vi.c): between retraces the pre-retrace callback flips a finished frame and this hands a
++     * waiting copy the buffer that freed, but the retrace count and the game's own callback for each retrace wait
++     * for the retrace itself */
++    if (!colo_vi_half_tick) {
++        _videoState.vsyncCount++;
++    }
+     if (_videoState.xfbCount == 1) {
+         GSgfxXFB* x = _videoState.cur;
+     } else if (_videoOneShotPostCB != 0) {
+@@ -829,7 +838,7 @@ static void _videoPostRetraceFunc(u32 count) {
+             cb(e->buf);
+         }
+     }
+-    if (_videoState.vsyncCB != 0) {
++    if (_videoState.vsyncCB != 0 && !colo_vi_half_tick) {
+         _videoState.vsyncCB(count);
+     }
+ }
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+index 5337a17..1bd0a9d 100644
+--- a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+@@ -297,6 +297,8 @@ void modelUpdateAttachments(_GSmodel* model);
+ void modelApplyPartAnimMixes(_GSmodel* model);
+ void modelShadowUpdate();
+ u8 modelProcessAt60fps(_GSmodel* model);
++extern "C" int colo_fps(void);   /* port: 120 fps (host) */
++extern "C" bool GSgfxRenderIsPaused(void);   /* port: render.cpp */
+ void modelDustUpdate(_GSmodel* model);
+ void modelShadowFreeModelList(_GSmodel* model);
+ void modelMaterialFree(GSmaterial* material);
+@@ -725,6 +727,9 @@ static void _modelPostUpdate60fps() {
+     u32 perf;
+     _GSmodel* model;
+ 
++    if (colo_fps() >= 120) {
++        return;   /* port: 120 fps, these take their step in _modelPostUpdate (below) */
++    }
+     perf = GSgfxPerfbarCPUEntry(0x80);
+     for (model = _modelTopPtr; model != 0; model = model->next) {
+         if (modelProcessAt60fps(model) == 1) {
+@@ -739,8 +744,26 @@ static void _modelPostUpdate(f32 dt) {
+     _GSmodel* model;
+ 
+     perf = GSgfxPerfbarCPUEntry(0x80);
++    /* port: a frame of no time while drawing goes on (the port's frame timer evens out a stall with a frame of 0, which
++     * the console never has) doesn't step the animations. The step ends what ended on the last frame: a loop's end
++     * (GSmodelHasAnimationEnded) is there only until the next step, and what waits for it on frames that take time
++     * (peopleDaemon, which skips a frame of 0) missed it, so a walk went round its animation once more before it
++     * ended. While drawing is paused (dt 0 here) the step runs, as on the console */
++    const bool still = dt == 0.0f && !GSgfxRenderIsPaused();
++    /* port: 120 fps. The models that animate once a retrace (attached to another model, or flagged so) step in
++     * _modelPostUpdate60fps, which the render module runs once for each whole retrace the frame took ((u32)(dt +
++     * epsilon), GSgfxRenderModuleDoPostUpdate): at 120 fps a frame is half a retrace, so they never moved. A move
++     * effect that waits for such an animation to end never ended (after a Snag Ball broke open, the battle stopped for
++     * good). Here they step by the frame's time instead, before the others, as there: one frame a retrace, in halves */
++    if (colo_fps() >= 120) {
++        for (model = _modelTopPtr; model != 0; model = model->next) {
++            if (modelProcessAt60fps(model) == 1 && !still) {
++                GSmodelAdvanceAnimation(model, dt);
++            }
++        }
++    }
+     for (model = _modelTopPtr; model != 0; model = model->next) {
+-        if (!modelProcessAt60fps(model)) {
++        if (!modelProcessAt60fps(model) && !still) {
+             GSmodelAdvanceAnimation(model, dt);
+         }
+         modelDustUpdate(model);
+diff --git a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+index 842f43f..9ab56f1 100644
+--- a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
++++ b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+@@ -229,6 +229,7 @@ GSgfxLayer* _TargetLayer;
+ }
+ u8 lbl_804E834C = 3;
+ 
++extern "C" int colo_vi_whole_frame(void);   /* port: host/vi.c */
+ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b);
+ static void _msgSetChar(MSG_TASK_WORK* t, u16 c);
+ static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs);
+@@ -2454,23 +2455,33 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
+     _pMw->image = GStextureLockImage(tex, 0);
+ 
+-    if (a & 0x30) {
++    /* port: at 120 fps a key press passed on a frame between retraces (frames == 0, as CInfoWindow::exec reads
++     * windowGetKeyTrg() a frame after _menuUpdateKeyInfo) is kept until the retrace runs the loop below, instead of
++     * being overwritten with 0 before the loop sees it; when b != 0 the window is paused so a press does not carry */
++    if (b != 0) {
++        t->f45 = 0;
++    } else if (a & 0x30) {
+         t->f45 = 1;
+-    } else {
+-        t->f45 = 0;
+     }
+     if ((windowGetKeyInfo()->on & 0x30) != 0) {
+         speed = lbl_804E834C;
+     } else {
+         speed = 1;
+     }
+     cont = 0;
+     t->mode = 0;
+     t->ruby = 0;
+-    t->csrA = 0;
+-    t->csrB = 0;
+     frames = timeGetLastFrameTime();
+-    if (frames == 0) {
++    /* port: at 120 fps a frame between retraces counts 0, and the text waits for the retrace: it is drawn again up to
++     * where it has got to every frame (below), so it doesn't blink; forcing 1 typed it twice as fast. Text that shows
++     * all at once (a layer other than 0) and has nothing up yet still takes its one pass: GSmsgPrintRect starts its
++     * task over every frame (menu labels: the title's, YES and NO), so with 0 it drew nothing on the frames between
++     * and the labels showed every other frame */
++    if (frames == 0 && (colo_vi_whole_frame() || (layer != 0 && t->ip == t->saved))) {
+         frames = 1;
+     }
++    if (frames != 0 || b != 0) {   /* port: no text runs between retraces at 120 fps: the arrow stays up */
++        t->csrA = 0;
++        t->csrB = 0;
++    }
+ 
+     if (b == 0) {
+@@ -2499,6 +2510,9 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
+                 }
+             }
+         }
++        if (frames != 0) {
++            t->f45 = 0;
++        }
+     }
+ 
+     saved = savedStack;
+@@ -2560,7 +2574,7 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
+     if (layer != 0) {
+         normal = 0;
+     }
+-    if (normal != t->talking) {
++    if (normal != t->talking && frames != 0) {   /* port: (not between retraces at 120 fps, as nothing is typed) */
+         u32 se = msgGetTalkSE(t);
+         if (se != 0) {
+             if (normal != 0) {
+diff --git a/src/game/pxdvs/app/battleGrid/battleCamera.cpp b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+index ab820d9..2e0a65a 100644
+--- a/src/game/pxdvs/app/battleGrid/battleCamera.cpp
++++ b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+@@ -5,6 +5,7 @@
+ #include "game/gc_fused.h"
+ #include <game/gcdata.h>
+ #include <game/pcret.h>
++extern "C" f32 GSgfxVideoGetLastRenderTimeW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ 
+ #pragma pool_strings off
+ 
+@@ -982,7 +983,7 @@ static void _battleCameraUpdateWaza(void) {
+     if (wazaSequenceSysIsValidWaza(gActiveWazaSequenceCamera) && gActiveWazaSequenceCamera->resource == 0) {
+         ms = gActiveWazaSequenceCamera->target->m_kind == 1 ? (ModelSequence*)gActiveWazaSequenceCamera->target : 0;
+         {
+-            f32 frames = 0.5f + GSgfxVideoGetLastRenderTime();
++            f32 frames = 0.5f + GSgfxVideoGetLastRenderTimeW();
+             u16 frameCount = __OSf32tou16(frames);
+             u32 part = GetTargetPart(ms, gActiveWazaSequenceCamera);
+             if (!(gActiveWazaSequenceCamera->flags & 0x40000000)) {
+diff --git a/src/game/pxdvs/app/camera/camera.cpp b/src/game/pxdvs/app/camera/camera.cpp
+index 13304f0..38e0144 100644
+--- a/src/game/pxdvs/app/camera/camera.cpp
++++ b/src/game/pxdvs/app/camera/camera.cpp
+@@ -1108,8 +1108,8 @@ static void _cameraPadRotateUpdate(_GScamera* cam) {
+     if ((u8)dbgMenuIsOpen()) {
+         return;
+     }
+-    s32 rx = GSinputGetRightStickXData(1, 1) * (s32)GSgfxVideoGetLastRenderTime();
+-    s32 ry = GSinputGetRightStickYData(1, 1) * (s32)GSgfxVideoGetLastRenderTime();
++    s32 rx = (s32)((f32)GSinputGetRightStickXData(1, 1) * GSgfxVideoGetLastRenderTime());   /* port: (s32) of the product, not of the time (0 at 120 fps) */
++    s32 ry = (s32)((f32)GSinputGetRightStickYData(1, 1) * GSgfxVideoGetLastRenderTime());
+     f32 angle = _cameraGetPitch();
+     f32 dist = _cameraGetLength();
+     if (GSinputButtonsPressed(1) & 0x20) {
+diff --git a/src/game/pxdvs/app/evolution/evolution.cpp b/src/game/pxdvs/app/evolution/evolution.cpp
+index 5577e02..2bc9c49 100644
+--- a/src/game/pxdvs/app/evolution/evolution.cpp
++++ b/src/game/pxdvs/app/evolution/evolution.cpp
+@@ -2,6 +2,7 @@
+ #include <game/pcret.h>
+ #include <game/gcptr.h>
+ #include <game/statusval.h>
++extern "C" f32 timeGetLastFrameTimeF(void);   /* port: 120 fps (time.cpp) */
+ #ifndef M2C_MACROS_H
+ #define M2C_MACROS_H
+ typedef s32 M2C_UNK; typedef s8 M2C_UNK8; typedef s16 M2C_UNK16; typedef s32 M2C_UNK32; typedef s64 M2C_UNK64;
+@@ -360,7 +361,7 @@ static void waitTime(float p0) {
+     var_f29 = 0.0f;
+     while (var_f29 < (60.0f * p0)) {
+         GSthreadSwitch();
+-        var_f29 += (f32) timeGetLastFrameTime();
++        var_f29 += timeGetLastFrameTimeF();
+     }
+ }
+ }
+diff --git a/src/game/pxdvs/app/fade/fade.cpp b/src/game/pxdvs/app/fade/fade.cpp
+index 0f14716..0cbc84f 100644
+--- a/src/game/pxdvs/app/fade/fade.cpp
++++ b/src/game/pxdvs/app/fade/fade.cpp
+@@ -27,6 +27,7 @@ struct GSlayerCam {
+ enum GSgfxLayerID {};
+ enum GSgfxLayerType {};
+ #include <game/gsgfxlayer.h>
++extern "C" f32 timeGetLastFrameTimeF(void);   /* port: 120 fps (time.cpp) */
+ 
+ struct GSgfxLayer : public GSgfxLayerData {
+ public:
+@@ -125,7 +126,7 @@ void fadeDaemon(void) {
+         case 2:
+         case 3: {
+             f32 fps = (f32)GSgfxVideoGetVsyncRate();
+-            _fadeWork.elapsed += (f32)timeGetLastFrameTime() / fps;
++            _fadeWork.elapsed += timeGetLastFrameTimeF() / fps;
+             if (_fadeWork.elapsed >= _fadeWork.duration) {
+                 _fadeWork.elapsed = _fadeWork.duration;
+                 _fadeWork.pending = 0;
+@@ -141,7 +142,7 @@ void fadeDaemon(void) {
+     }
+     if (_fadeWork.hook != 0) {
+         f32 fps = (f32)GSgfxVideoGetVsyncRate();
+-        _fadeWork.hookElapsed += (f32)timeGetLastFrameTime() / fps;
++        _fadeWork.hookElapsed += timeGetLastFrameTimeF() / fps;
+         if (_fadeWork.hookElapsed >= _fadeWork.hookDuration) {
+             _fadeWork.hookElapsed = _fadeWork.hookDuration;
+         }
+diff --git a/src/game/pxdvs/app/fight/fightMain.cpp b/src/game/pxdvs/app/fight/fightMain.cpp
+index 5ccbfe5..bf09281 100644
+--- a/src/game/pxdvs/app/fight/fightMain.cpp
++++ b/src/game/pxdvs/app/fight/fightMain.cpp
+@@ -5,6 +5,7 @@ float colo_battle_wait_stepf(float step);
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <game/ppcops.h>
++extern "C" f32 GSgfxVideoGetLastRenderTimeW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
+ 
+ class FightEncountData;
+ class FIGHT_FLOOR;
+@@ -257,7 +258,7 @@ void fightMainDebugMenu(void) {
+                 break;
+             }
+             GSthreadSwitch();
+-            ticks = (u8)((f32)ticks + GSgfxVideoGetLastRenderTime());
++            ticks = (u8)((f32)ticks + GSgfxVideoGetLastRenderTimeW());
+         }
+         if (ticks < 4) {
+             dbgMenuMain(1);
+@@ -434,7 +435,7 @@ static void _fightMainWaitFrameSub(u32 frames) {
+         u32 t = 0;
+         while (t < frames) {
+             GSthreadSwitch();
+-            t = GC_F2U32((f32)t + colo_battle_wait_stepf(GSgfxVideoGetLastRenderTime()));   /* port: a battle message's wait counts normal time (host/battlespeed.c) */
++            t = GC_F2U32((f32)t + colo_battle_wait_stepf(GSgfxVideoGetLastRenderTimeW()));   /* port: a battle message's wait counts normal time (host/battlespeed.c) */
+         }
+     }
+ }
+diff --git a/src/game/pxdvs/app/hero/heroMove.cpp b/src/game/pxdvs/app/hero/heroMove.cpp
+index 82b349c..bff77ae 100644
+--- a/src/game/pxdvs/app/hero/heroMove.cpp
++++ b/src/game/pxdvs/app/hero/heroMove.cpp
+@@ -27,6 +27,7 @@ public:
+ #include <game/pxdvs/app/pokemon/pokemon.hpp>
+ #include <game/pxdvs/app/pokemon/darkPokemon.hpp>
+ #include <game/shared/floor_module.h>
++extern "C" f32 timeGetLastFrameTimeF(void);   /* port: 120 fps (time.cpp) */
+ #ifndef __MWERKS__
+ struct tagPeopleWork { u8 getMoveType(); };
+ #define setFollowerGrpID__4HeroFUl(o, ...) (((Hero*)(o))->setFollowerGrpID(__VA_ARGS__))
+@@ -1053,7 +1054,7 @@ static f32 moveLeader(HEROMOVE_MEMBER member) {
+ 
+ static f32 moveLeaderPosition(HEROMOVE_MEMBER member) {
+     f32 dist;
+-    f32 dt = (30.0f * (f32)timeGetLastFrameTime()) / (f32)GSgfxVideoGetVsyncRate();
++    f32 dt = (30.0f * timeGetLastFrameTimeF()) / (f32)GSgfxVideoGetVsyncRate();
+     Vec3 before;
+     Vec3 after;
+     Vec3 diff;
+diff --git a/src/game/pxdvs/app/menu/winSprite.cpp b/src/game/pxdvs/app/menu/winSprite.cpp
+index 7a0c51c..13c6146 100644
+--- a/src/game/pxdvs/app/menu/winSprite.cpp
++++ b/src/game/pxdvs/app/menu/winSprite.cpp
+@@ -231,6 +231,7 @@ extern Vec3f yAxisVector;
+ static tagSPRITE_WORK* _spriteWork;
+ 
+ static void _spriteSetAlphaMode(GSgfxLayer* l, u8 mode);
++extern "C" int colo_vi_whole_frame(void);   /* port: host/vi.c */
+ static void _winSeqMoveSub(SEQ_WORK_COMMON* c, tagSEQ_WORK* s);
+ static void _winSeqMoveMenu(tagWINDOW_WORK* w);
+ 
+@@ -819,6 +820,11 @@ static void _winSeqMoveSub(SEQ_WORK_COMMON* c, tagSEQ_WORK* s)
+     if (t > 2) {
+         t = 2;
+     }
++    /* port: between retraces at 120 fps t is 0, and a sequence set this frame takes its first step anyway, so that its
++     * first commands are in effect before it is drawn (a window would show in its final place for a frame) */
++    if (t == 0 && !colo_vi_whole_frame() && s->cmds != 0 && s->idx == 0 && s->delay == 0 && s->pframe == 0 && s->cframe == 0 && s->sframe == 0) {
++        t = 1;
++    }
+     for (i = 0; i < t; i++) {
+         if (s->cmds == 0) {
+             break;
+diff --git a/src/game/pxdvs/app/people/people.cpp b/src/game/pxdvs/app/people/people.cpp
+index d623454..3b47096 100644
+--- a/src/game/pxdvs/app/people/people.cpp
++++ b/src/game/pxdvs/app/people/people.cpp
+@@ -9,6 +9,7 @@ extern "C" float colo_xd_frame_part(void);
+ #include <game/pxdvs/app/people/peopleInfo.h>
+ #pragma pool_strings off
+ #include "game/shared/floor_module.h"
++extern "C" f32 timeGetLastFrameTimeF(void);   /* port: 120 fps (time.cpp) */
+ #ifndef __MWERKS__
+ struct Hero { public: static Hero* getHeroPtr(); u16 itemQuantity(u16); u8 getHeroStyle() const; void setBattleResumeFloorID(uint); void setBattleResumeFloorIndex(u8); u8 getFollowerID(); u32 getFollowerGrpID(); u32 getFollowerResID(); void setFollowerGrpID(u32); void setFollowerResID(u32); void setFollowerID(u8); };
+ #define getHeroPtr__4HeroFv(...) ((void*)Hero::getHeroPtr(__VA_ARGS__))
+@@ -1011,8 +1012,15 @@ void peopleUpdateShadow() {
+ void peopleDaemon() {
+     s32 prevIndex, prevBlend, curIndex, curBlend;
+     f32 rate = GSgfxVideoGetVsyncRate();
+-    f32 scale = (30.0f * timeGetLastFrameTime()) / rate;
+-    if ((u8)dbgMenuIsOpen() || !_getLastFrameTime() || _getLastFrameSec() == 0.0f) {
++    f32 scale = (30.0f * timeGetLastFrameTimeF()) / rate;
++    /* port: 120 fps. timeGetLastFrameTime is the frame's whole retraces there, 0 on every frame between retraces, so people
++     * took their step on every other frame only, and that step was the frame's own half retrace: they walked and turned
++     * at half speed (and their timers ran at half speed). Worse, a walk ends only once its animation is seen to end
++     * (_peopleMoveSub), and the end is up for one frame: one between retraces was missed, and an animation whose loop
++     * is a whole number of retraces could end between them every time, so the walker stood at its point for good, the
++     * script waiting on it with it (a lab worker in the Cipher Lab's lift). They step on every frame by the frame's time
++     * instead; at 30 and 60 fps timeGetLastFrameTimeF is timeGetLastFrameTime, as before */
++    if ((u8)dbgMenuIsOpen() || timeGetLastFrameTimeF() == 0.0f || _getLastFrameSec() == 0.0f) {
+         return;
+     }
+     {
+@@ -1405,7 +1413,7 @@ static void _peopleMoveRotate(tagPeopleWork* work) {
+             }
+             _peopleRegisterChestPart(work);
+             vsync = (f32)GSgfxVideoGetVsyncRate();
+-            time = (30.0f * (f32)timeGetLastFrameTime()) / vsync;
++            time = (30.0f * timeGetLastFrameTimeF()) / vsync;
+             if (work->angleSpeed * peopleViewerGetPlaySpeedRate(work) * (time) > diffNow) {
+                 rot.y = work->angle;
+                 work->rotating = 0;
+@@ -1423,7 +1431,7 @@ static void _peopleMoveRotate(tagPeopleWork* work) {
+                     signedStep = -work->angleSpeed;
+                 }
+                 vsync = (f32)GSgfxVideoGetVsyncRate();
+-                time = (30.0f * (f32)timeGetLastFrameTime()) / vsync;
++                time = (30.0f * timeGetLastFrameTimeF()) / vsync;
+                 signedStep *= peopleViewerGetPlaySpeedRate(work) * (time);
+                 rot.y += signedStep;
+             }
+@@ -1441,7 +1449,7 @@ static void _peopleMoveRotate(tagPeopleWork* work) {
+             scale = diff / (10.0f * (2.3f - work->rotRate));
+             _peopleRegisterChestPart(work);
+             vsync = (f32)GSgfxVideoGetVsyncRate();
+-            time = (30.0f * (f32)timeGetLastFrameTime()) / vsync;
++            time = (30.0f * timeGetLastFrameTimeF()) / vsync;
+             rot.y += scale * peopleViewerGetPlaySpeedRate(work) * (time);
+         }
+     }
+@@ -1608,7 +1616,7 @@ static void _peopleMoveTypeList(tagPeopleWork* work, bool loop) {
+             f32 vsync = (u8)GSgfxVideoGetVsyncRate();
+             /* port: within one of the console's steps. At 60 fps a scene the console runs at 30 takes steps half as
+              * long, so a walker held by collision just short of its last point never reached it (host/sdk.c) */
+-            if (dist < peopleViewerGetPlaySpeedRate(work) * (speed * ((30.0f * (f32)(timeGetLastFrameTime() * colo_xd_console_frames())) / vsync))) {
++            if (dist < peopleViewerGetPlaySpeedRate(work) * (speed * ((30.0f * (timeGetLastFrameTimeF() * (f32)colo_xd_console_frames())) / vsync))) {
+                 arrived = true;
+             }
+         } else {
+@@ -2407,7 +2415,7 @@ bool peopleMoveAlongAngle(u32 groupID, u32 peopleID, f32 dist, f32 angle) {
+     peopleBiosGetPos(work, &pos);
+     static f32 d0_fix = 1.0f;
+     f32 vsync = (f32)GSgfxVideoGetVsyncRate();
+-    f32 frame = dist * ((30.0f * (f32)timeGetLastFrameTime()) / vsync);
++    f32 frame = dist * ((30.0f * timeGetLastFrameTimeF()) / vsync);
+     f32 playRate = peopleViewerGetPlaySpeedRate(work);
+     work->moveDist = dist;
+     f32 move = playRate * frame;
+@@ -2424,7 +2432,7 @@ bool peopleMoveAlongAngle(u32 groupID, u32 peopleID, f32 dist, f32 angle) {
+     if (_peopleBreakWithWalkList(work) && (peopleBiosCheckFlag(work, 8) || work->peopleID != 0x64)) {
+         f32 left = _distanceXZ(peopleBiosGetPosPtr(work), &work->destPos);
+         f32 vsync2 = (f32)GSgfxVideoGetVsyncRate();
+-        f32 minMove = peopleViewerGetPlaySpeedRate(work) * (0.001f * ((30.0f * (f32)timeGetLastFrameTime()) / vsync2));
++        f32 minMove = peopleViewerGetPlaySpeedRate(work) * (0.001f * ((30.0f * timeGetLastFrameTimeF()) / vsync2));
+         if (work->slowDown && work->followState == 0) {
+             f32 limit;
+             if (work->running) {
+diff --git a/src/game/pxdvs/app/people/peopleViewer.cpp b/src/game/pxdvs/app/people/peopleViewer.cpp
+index c8a98ac..fd144ca 100644
+--- a/src/game/pxdvs/app/people/peopleViewer.cpp
++++ b/src/game/pxdvs/app/people/peopleViewer.cpp
+@@ -56,6 +56,7 @@ extern "C++" {
+ enum GSgfxLayerID {};
+ enum GSgfxLayerType {};
+ #include <game/gsgfxlayer.h>
++extern "C" f32 timeGetLastFrameTimeF(void);   /* port: 120 fps (time.cpp) */
+ 
+ struct GSgfxLayer : public GSgfxLayerData {
+ };
+@@ -995,7 +996,7 @@ static s32 _peopleViewerFallMotion() {
+ 
+     peopleGetPos(0xFA1, 0, &pos);
+     vsync = GSgfxVideoGetVsyncRate();
+-    speed = m_play_speed_rate * (30.0f * timeGetLastFrameTime() / vsync);
++    speed = m_play_speed_rate * (30.0f * timeGetLastFrameTimeF() / vsync);
+     fall = 1.3f * speed;
+     y = pos.y - fall;
+     if (y > 0.0f) {
+diff --git a/src/game/time.cpp b/src/game/time.cpp
+index 8a4df10..22045d3 100644
+--- a/src/game/time.cpp
++++ b/src/game/time.cpp
+@@ -16,13 +16,51 @@ f32 timeGetVsyncRate(void) {
+     return GSgfxVideoGetVsyncRate();
+ }
+ 
++u32 colo_xd_whole_frame_time(void);
++int colo_fps(void);
++
+ u32 timeGetLastFrameTime(void) {
+     if (pauseIsPause()) {
+         return 0;
+     }
++    /* port: at 120 fps a frame is half a retrace, which rounded to 1 every frame and ran everything counted in whole
++     * retraces twice as fast: there it is the whole retraces this frame has taken, 0, 1, 0, 1 (host/sdk.c) */
++    if (colo_fps() >= 120) {
++        return colo_xd_whole_frame_time();
++    }
+     return GC_F2U32(GSgfxVideoGetLastRenderTime() + 0.5f);
+ }
+ 
++/* port: a frame's time where the game adds it up as whole retraces ((u32)(t + time), (s32)(60 * seconds)): at 120 fps
++ * half a retrace added nothing and such waits never ended (a battle's message); there it is the frame's whole retraces,
++ * 0, 1, 0, 1, as timeGetLastFrameTime. At 30 and 60 fps GSgfxVideoGetLastRenderTime, as before */
++f32 GSgfxVideoGetLastRenderTimeW(void) {
++    if (colo_fps() >= 120) {
++        return (f32)colo_xd_whole_frame_time();
++    }
++    return GSgfxVideoGetLastRenderTime();
++}
++
++f32 timeGetLastFrameSecW(void) {
++    if (pauseIsPause()) {
++        return 0.0f;
++    }
++    f32 rate = GSgfxVideoGetVsyncRate();
++    return GSgfxVideoGetLastRenderTimeW() / rate;
++}
++
++/* port: a frame's time for what moves: the frame's own at 120 fps (half a retrace), at 30 and 60 fps
++ * timeGetLastFrameTime's whole retraces, as before */
++f32 timeGetLastFrameTimeF(void) {
++    if (pauseIsPause()) {
++        return 0.0f;
++    }
++    if (colo_fps() >= 120) {
++        return GSgfxVideoGetLastRenderTime();
++    }
++    return (f32)timeGetLastFrameTime();
++}
++
+ f32 timeGetLastFrameSec(void) {
+     if (pauseIsPause()) {
+         return 0.0f;

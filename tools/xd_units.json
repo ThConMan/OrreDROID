@@ -1,0 +1,4051 @@
+{
+"decomp": "919b71308ac76bf788b5ad8b67c8f7830793eaf1",
+"units": [
+"src/game/character.cpp",
+"src/game/relglobal.c",
+"src/game/dbgMenuCamera.cpp",
+"src/game/dbgMenuFight.cpp",
+"src/game/dbgMenuFlag.cpp",
+"src/game/dbgMenuPokemon.cpp",
+"src/game/dbgMenuHero.cpp",
+"src/game/dbgMenuFloor.cpp",
+"src/game/dbgMenuGSgfx.cpp",
+"src/game/dbgMenuGSvtr.cpp",
+"src/game/dbgMenuMemcard.cpp",
+"src/game/menuData.c",
+"src/game/dbgMenuMsg.cpp",
+"src/game/dbgMenuPeople.cpp",
+"src/game/dbgMenuSoundTest.cpp",
+"src/game/dbgMenuWazaViewer.cpp",
+"src/game/dbgMenuWaza.cpp",
+"src/game/menuTool.cpp",
+"src/game/menuColosseumBattleConnection.cpp",
+"src/game/dbgMenuFightTrainer.cpp",
+"src/game/menuSeq.c",
+"src/game/menuSprite.c",
+"src/game/dbgMenuFightWaza.cpp",
+"src/game/dbgMenuLog.cpp",
+"src/game/dbgMenuFieldCamera.cpp",
+"src/game/dbgMenuItemCreate.cpp",
+"src/game/dbgMenuRelive.cpp",
+"src/game/menuPokeCoupon.cpp",
+"src/game/dbgMenuToolBattle.cpp",
+"src/game/menuKeyDisc.cpp",
+"src/game/pause.cpp",
+"src/game/time.cpp",
+"src/game/menuPocketBattleDisk.cpp",
+"src/game/main.cpp",
+"src/game/sysvars.cpp",
+"src/game/flashmenuTest.cpp",
+"src/game/menuWorldMapMX.cpp",
+"src/game/menuItemMX.cpp",
+"src/game/menuPokemon.cpp",
+"src/game/menuFightStatus.cpp",
+"src/game/menuFight.cpp",
+"src/game/menuPocketTool.cpp",
+"src/game/menuPocket.cpp",
+"src/game/gbaPokemon.cpp",
+"src/game/gbaCommand.cpp",
+"src/game/agbCommunication.cpp",
+"src/game/floorRead.cpp",
+"src/game/menuTop.cpp",
+"src/game/menuNameEntry.cpp",
+"src/game/menuPokemonStatus.cpp",
+"src/game/menuItemTool.cpp",
+"src/game/menuSaveLoad.cpp",
+"src/game/menuPda.cpp",
+"src/game/menuReliveHall.cpp",
+"src/game/menuPdaSearcher.cpp",
+"src/game/menuPdaMailXD.cpp",
+"src/game/menuPdaMailList.XD.cpp",
+"src/game/menuColosseumBattle.cpp",
+"src/game/menuCB_BattleResult.cpp",
+"src/game/menuCB_BattleStart.cpp",
+"src/game/menuCB_Bios.cpp",
+"src/game/menuCB_Common.cpp",
+"src/game/menuCB_Debug.cpp",
+"src/game/menuCB_ItemList.cpp",
+"src/game/menuCB_PokemonEntry.cpp",
+"src/game/menuCB_Rule.cpp",
+"src/game/menuCB_Battle.cpp",
+"src/game/menuToolBattle.cpp",
+"src/game/menuGBAC.cpp",
+"src/game/menuPdaDPMonitor.cpp",
+"src/game/menuPdaDPMonitorList.cpp",
+"src/game/menuPdaSub.cpp",
+"src/game/menuPdaMemoXD.cpp",
+"src/game/menuPdaMemoListXD.cpp",
+"src/game/menuPcBoxPokemon.cpp",
+"src/game/menuField.cpp",
+"src/game/pokecolo.cpp",
+"src/game/menuScript.cpp",
+"src/game/menuReliveMeter.cpp",
+"src/game/menuShop.cpp",
+"src/game/menuPocketCologne.cpp",
+"src/game/menuItemPda.cpp",
+"src/game/menuSub.cpp",
+"src/game/menuPdaMemoWaveXD.cpp",
+"src/game/menuInterrupt.cpp",
+"src/game/dbgMenuSub.cpp",
+"src/game/menuPcBoxNew.cpp",
+"src/game/menuPcBoxDouguNew.cpp",
+"src/game/dbgMenuMenu.cpp",
+"src/game/pokeconv.cpp",
+"src/game/wazaconv.cpp",
+"src/game/menuCB_externDB.cpp",
+"src/game/menuDataBios.cpp",
+"src/game/menuPanel.cpp",
+"src/game/floorLayerConfig.cpp",
+"src/game/menuCB_Sub1.cpp",
+"src/game/menuLogoDemo.cpp",
+"src/game/menuHologram.cpp",
+"src/game/menuBingo.cpp",
+"src/game/menuItemBT.c",
+"src/game/menuReliveHallTutorial.cpp",
+"src/game/menuPokemonChange.cpp",
+"src/game/menuWorldMapMoveDemo.cpp",
+"src/game/menuWorldMapModel.cpp",
+"src/game/menuItem.c",
+"src/game/menuBattleDisk.cpp",
+"src/game/menuItemXD.c",
+"src/game/menuOrreColosseum.cpp",
+"src/game/menuTitle.cpp",
+"src/game/menuUseItem.cpp",
+"src/game/menuItemDebugRelease.c",
+"src/game/menuMewWaza.cpp",
+"src/game/menuMoveDemo.cpp",
+"src/game/menuTitleOption.cpp",
+"src/game/pxdvs/GSAPI/GSmemman/GSmemman.cpp",
+"src/game/pxdvs/GSAPI/GSmemman/memOverride.cpp",
+"src/game/pxdvs/GSAPI/GSmemman/OSAlloc.cpp",
+"src/game/pxdvs/GSAPI/GSmemman/sysdolmem.cpp",
+"src/game/pxdvs/GSAPI/GSmemman/poolAlloc.cpp",
+"src/game/pxdvs/GSAPI/GScamera/GScamera.cpp",
+"src/game/pxdvs/GSAPI/GSlight/GSlight.cpp",
+"src/game/pxdvs/GSAPI/GSmaterial/GSmaterial.cpp",
+"src/game/pxdvs/GSAPI/GSmath/GSmtx.cpp",
+"src/game/pxdvs/GSAPI/GSmath/GSmtx44.cpp",
+"src/game/pxdvs/GSAPI/GSmath/GSquat.cpp",
+"src/game/pxdvs/GSAPI/GSmath/init.cpp",
+"src/game/pxdvs/GSAPI/GSmath/GSbezier.cpp",
+"src/game/pxdvs/GSAPI/GSmath/GSlerp.cpp",
+"src/game/pxdvs/GSAPI/GSmath/GSutil.cpp",
+"src/game/pxdvs/GSAPI/GSmath/GSvec.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/effects.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/blend.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/bound.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/animation.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/GSmodelExt.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/parse.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/part.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/save_state.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/shadow.cpp",
+"src/game/pxdvs/GSAPI/GSmodel/bank.cpp",
+"src/game/pxdvs/GSAPI/GSpart/GSpart.cpp",
+"src/game/pxdvs/GSAPI/GSscratch/GSscratch.cpp",
+"src/game/pxdvs/GSAPI/GStexture/GStexture.cpp",
+"src/game/pxdvs/GSAPI/GSthread/GSthread.cpp",
+"src/game/pxdvs/GSAPI/GSinput/GSinput.cpp",
+"src/game/pxdvs/GSAPI/GSres/GSres.cpp",
+"src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp",
+"src/game/pxdvs/GSAPI/GSmsg/sprite.cpp",
+"src/game/pxdvs/app/kaisuu/kaisuuData.c",
+"src/game/pxdvs/GSAPI/GSgapp/GSgapp.cpp",
+"src/game/pxdvs/app/kaisuu/kaisuu.cpp",
+"src/game/pxdvs/app/kaisuu/kaisuuBios.cpp",
+"src/game/pxdvs/app/menu/winSprite.cpp",
+"src/game/pxdvs/app/menu/menu.cpp",
+"src/game/pxdvs/app/menu/menuFace.cpp",
+"src/game/pxdvs/app/menu/menuFaceBios.cpp",
+"src/game/pxdvs/app/menu/menuModel.cpp",
+"src/game/pxdvs/app/menu/menuOffScreen.cpp",
+"src/game/pxdvs/app/menu/window.cpp",
+"src/game/pxdvs/app/menu/cursorBios.cpp",
+"src/game/pxdvs/app/menu/winMsg.cpp",
+"src/game/pxdvs/app/zokusei/zokusei.cpp",
+"src/game/pxdvs/app/zokusei/zokuseiBios.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Draw.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Walk.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Hit.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Util.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Thru.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Check.cpp",
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Sun.cpp",
+"src/game/pxdvs/app/floor/floor.cpp",
+"src/game/pxdvs/app/floor/floorEvent.cpp",
+"src/game/pxdvs/app/floor/floorCharacterBios.cpp",
+"src/game/pxdvs/app/floor/floorDataBios.cpp",
+"src/game/pxdvs/app/floor/floorFieldCamera.cpp",
+"src/game/pxdvs/app/floor/floorFieldCameraEditor.cpp",
+"src/game/pxdvs/app/floor/floorOffscreen.cpp",
+"src/game/pxdvs/app/floor/floorManager.cpp",
+"src/game/pxdvs/app/floor/floorModule.cpp",
+"src/game/pxdvs/app/floor/floorStack.cpp",
+"src/game/pxdvs/app/floor/floorLoad.cpp",
+"src/game/pxdvs/app/floor/floorScript.cpp",
+"src/game/pxdvs/app/floor/floorsound.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peParticle.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peNode.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peBank.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peEmitter.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peModel.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peContainer.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peDistortion.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peParticleStrip.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peSpline.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/particleEngine.cpp",
+"src/game/pxdvs/GSAPI/GSparticle/peShape.cpp",
+"src/game/pxdvs/app/joutai/joutaiData.c",
+"src/game/pxdvs/app/joutai/joutai.cpp",
+"src/game/pxdvs/app/joutai/joutaiBios.cpp",
+"src/game/pxdvs/app/waza/waza.cpp",
+"src/game/pxdvs/app/waza/wazaFuncData.c",
+"src/game/pxdvs/app/pokemon/pokemonGrowData.c",
+"src/game/pxdvs/app/pokemon/pokemonTokuseiData.c",
+"src/game/pxdvs/app/pokemon/pokemonFriendFilterData.c",
+"src/game/pxdvs/app/pokemon/pokemonNakigoeData.c",
+"src/game/pxdvs/app/pokemon/pokemonWaveDispData.c",
+"src/game/pxdvs/app/waza/wazaBios.cpp",
+"src/game/pxdvs/app/waza/wazaDB.cpp",
+"src/game/pxdvs/app/pokemon/pokemon.cpp",
+"src/game/pxdvs/app/pokemon/pokemonBios.cpp",
+"src/game/pxdvs/app/pokemon/pokemonDB.cpp",
+"src/game/pxdvs/app/pokemon/pokemonEvolution.cpp",
+"src/game/pxdvs/app/pokemon/pokemonStatusFightoutPokemon.cpp",
+"src/game/pxdvs/app/pokemon/pokemonStatusFightPokemon.cpp",
+"src/game/pxdvs/app/pokemon/pokemonStatusPokemon.cpp",
+"src/game/pxdvs/app/pokemon/darkPokemon.cpp",
+"src/game/pxdvs/app/pokemon/darkPokemonList.c",
+"src/game/pxdvs/app/pokemon/darkPokemonBios.cpp",
+"src/game/pxdvs/app/hero/hero.cpp",
+"src/game/pxdvs/app/hero/heroBios.cpp",
+"src/game/pxdvs/app/hero/heroMove.cpp",
+"src/game/pxdvs/app/hero/heroPokemonGet.cpp",
+"src/game/pxdvs/app/hero/heroMemberFunctions.cpp",
+"src/game/pxdvs/GSAPI/GSeffect/GSeffect.cpp",
+"src/game/pxdvs/app/sex/sexdata.c",
+"src/game/pxdvs/app/msgctrl/msgctrlcode.c",
+"src/game/pxdvs/app/sex/sex.cpp",
+"src/game/pxdvs/app/msgctrl/msgctrl.cpp",
+"src/game/pxdvs/app/dbgMenu/dbgMenu.cpp",
+"src/game/pxdvs/app/pcbox/pcbox.cpp",
+"src/game/pxdvs/app/gamedata/gamedatasaveBios.cpp",
+"src/game/pxdvs/app/gamedata/gamedataBios.cpp",
+"src/game/pxdvs/app/gamedata/gamedata.cpp",
+"src/game/pxdvs/app/status/status.cpp",
+"src/game/pxdvs/app/kouka/koukaData.c",
+"src/game/pxdvs/app/kouka/koukaLinkData.c",
+"src/game/pxdvs/app/tenkou/tenkouData.c",
+"src/game/pxdvs/app/tikei/tikeiData.c",
+"src/game/pxdvs/app/kouka/kouka.cpp",
+"src/game/pxdvs/app/kouka/koukaBios.cpp",
+"src/game/pxdvs/app/tenkou/tenkouBios.cpp",
+"src/game/pxdvs/app/tikei/tikeiBios.cpp",
+"src/game/pxdvs/app/effects/filter.cpp",
+"src/game/pxdvs/app/effects/envMap.cpp",
+"src/game/pxdvs/app/effects/blur.cpp",
+"src/game/pxdvs/app/effects/glow.cpp",
+"src/game/pxdvs/app/item/itemBallData.c",
+"src/game/pxdvs/app/item/itemSoubiData.c",
+"src/game/pxdvs/app/item/tasteData.c",
+"src/game/pxdvs/app/item/itemWazaMachineNo.c",
+"src/game/pxdvs/app/item/itemParam.c",
+"src/game/pxdvs/app/item/item.cpp",
+"src/game/pxdvs/app/item/itemBios.cpp",
+"src/game/pxdvs/app/item/itemDB.cpp",
+"src/game/pxdvs/app/item/itemUse2Pokemon.cpp",
+"src/game/pxdvs/app/item/itemFightItem.cpp",
+"src/musyx/runtime/seq.c",
+"extern/musyx/src/musyx/runtime/synth.c",
+"extern/musyx/src/musyx/runtime/seq_api.c",
+"extern/musyx/src/musyx/runtime/snd_synthapi.c",
+"src/musyx/runtime/stream.c",
+"src/musyx/runtime/synthdata.c",
+"src/musyx/runtime/synthmacros.c",
+"src/musyx/runtime/synthvoice.c",
+"extern/musyx/src/musyx/runtime/synth_ac.c",
+"extern/musyx/src/musyx/runtime/synth_dbtab.c",
+"src/musyx/runtime/synth_adsr.c",
+"extern/musyx/src/musyx/runtime/synth_vsamples.c",
+"src/musyx/runtime/s_data.c",
+"extern/musyx/src/musyx/runtime/hw_dspctrl.c",
+"src/musyx/runtime/hw_volconv.c",
+"extern/musyx/src/musyx/runtime/snd3d.c",
+"extern/musyx/src/musyx/runtime/snd_init.c",
+"extern/musyx/src/musyx/runtime/snd_math.c",
+"extern/musyx/src/musyx/runtime/snd_midictrl.c",
+"extern/musyx/src/musyx/runtime/snd_service.c",
+"extern/musyx/src/musyx/runtime/hardware.c",
+"extern/musyx/src/musyx/runtime/hw_aramdma.c",
+"extern/musyx/src/musyx/runtime/hw_dolphin.c",
+"extern/musyx/src/musyx/runtime/hw_memory.c",
+"extern/musyx/src/musyx/runtime/StdReverb/reverb_fx.c",
+"src/musyx/runtime/StdReverb/reverb.c",
+"src/game/pxdvs/app/sound/sound.cpp",
+"src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp",
+"src/game/pxdvs/GSAPI/GSsnd/sndStream.cpp",
+"src/game/pxdvs/GSAPI/GSdvd/GSdvd.cpp",
+"src/game/pxdvs/GSAPI/GSfilter/GSfilter.cpp",
+"src/game/maximum/GSAPI/particle/pslist.cpp",
+"src/game/maximum/GSAPI/particle/particle.cpp",
+"src/game/maximum/GSAPI/particle/psappsrt.cpp",
+"src/game/maximum/GSAPI/particle/psdisp.cpp",
+"src/game/maximum/GSAPI/particle/psdisptev.cpp",
+"src/game/maximum/GSAPI/particle/psinterpret.cpp",
+"src/game/maximum/GSAPI/particle/generator.cpp",
+"src/game/pxdvs/GSAPI/GSspline/GSspline.cpp",
+"src/game/pxdvs/app/camera/camera.cpp",
+"src/game/pxdvs/GSAPI/GSfsys/fsysStream.cpp",
+"src/game/pxdvs/GSAPI/GSfsys/fsysBlock.cpp",
+"src/game/pxdvs/GSAPI/GSfsys/fsysCache.cpp",
+"src/game/pxdvs/GSAPI/GSfsys/fsysRead.cpp",
+"src/game/pxdvs/GSAPI/GSfsys/fsysAlloc.cpp",
+"src/game/pxdvs/GSAPI/GSfsys/GSfsys2.cpp",
+"src/game/pxdvs/GSAPI/GSflag/GSflag.cpp",
+"src/game/pxdvs/GSAPI/GSbound/GSbound.cpp",
+"src/game/pxdvs/app/battleGrid/battleGrid.cpp",
+"src/game/pxdvs/app/battleGrid/wazaSequenceCamera.cpp",
+"src/game/pxdvs/app/battleGrid/wazaSequenceCameraData.cpp",
+"src/game/pxdvs/app/battleGrid/battleCamera.cpp",
+"src/game/pxdvs/app/fade/fade.cpp",
+"src/game/pxdvs/app/fade/fade_effect.cpp",
+"src/game/pxdvs/app/fade/fade_fluid.cpp",
+"src/game/pxdvs/app/script/appScript.cpp",
+"src/game/pxdvs/app/script/objCamera.cpp",
+"src/game/pxdvs/app/script/objFloor.cpp",
+"src/game/pxdvs/app/script/objHero.cpp",
+"src/game/pxdvs/app/script/objMenu.cpp",
+"src/game/pxdvs/app/script/objPeople.cpp",
+"src/game/pxdvs/app/script/script.cpp",
+"src/game/pxdvs/app/script/scriptModel.cpp",
+"src/game/pxdvs/app/script/contSave.cpp",
+"src/game/pxdvs/app/memcard/memcard.cpp",
+"src/game/pxdvs/app/memcard/savedata.cpp",
+"src/game/pxdvs/app/memcard/savedataBios.cpp",
+"src/game/pxdvs/app/recovery/recovery.cpp",
+"src/game/pxdvs/app/recovery/recoveryEvent.cpp",
+"src/game/pxdvs/app/mail/mailMain.cpp",
+"src/game/pxdvs/app/wazaSequence/wazaViewer.c",
+"src/game/pxdvs/app/wazaSequence/wazaWZXData.c",
+"src/game/pxdvs/app/wazaSequence/trainerPKXData.c",
+"src/game/pxdvs/app/wazaSequence/pokemonPKXData.c",
+"src/game/pxdvs/app/wazaSequence/wazaGenericWZXData.c",
+"src/game/pxdvs/app/wazaSequence/wazaExtWZXData.c",
+"src/game/pxdvs/app/wazaSequence/pokemonWazaWZXData.c",
+"src/game/pxdvs/app/wazaSequence/unknownPokemonPKXData.c",
+"src/game/pxdvs/app/wazaSequence/rarePokemonPKXData.c",
+"src/game/pxdvs/app/mail/mail.cpp",
+"src/game/pxdvs/app/wazaSequence/wazaSequence.cpp",
+"src/game/pxdvs/app/wazaSequence/wazaSequenceSys.cpp",
+"src/game/pxdvs/app/wazaSequence/modelSequence.cpp",
+"src/game/pxdvs/app/wazaSequence/nullSequence.cpp",
+"src/game/pxdvs/app/wazaSequence/wazaResourceData.c",
+"src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp",
+"src/game/pxdvs/app/wazaSequence/deoxyspokemonPKXData.c",
+"src/game/pxdvs/app/wazaSequence/rareDeoxysPokemonPKXData.c",
+"src/game/pxdvs/app/wazaSequence/pachiru.cpp",
+"src/game/pxdvs/app/wazaSequence/leaffx.cpp",
+"src/game/pxdvs/app/wazaSequence/billboard.cpp",
+"src/game/pxdvs/app/wazaSequence/wazaeffects.cpp",
+"src/game/pxdvs/app/wazaSequence/boneFill.cpp",
+"src/game/pxdvs/app/etctools/etctools.cpp",
+"src/game/pxdvs/GSAPI/GSvtr/GSvtr.cpp",
+"src/game/pxdvs/GSAPI/GSmovie/movieStream.cpp",
+"src/game/pxdvs/GSAPI/GSmovie/GSmovie.cpp",
+"src/game/pxdvs/GSAPI/GSmovie/THPDraw.cpp",
+"src/game/pxdvs/app/sodateya/sodateya.cpp",
+"src/game/pxdvs/GSAPI/GSlensFlare/GSlensFlare.cpp",
+"src/game/pxdvs/app/fight/fightMain.cpp",
+"src/game/pxdvs/app/fight/fightKind.cpp",
+"src/game/pxdvs/app/fight/fightTarget.cpp",
+"src/game/pxdvs/app/fight/fightType.cpp",
+"src/game/pxdvs/app/fight/fightWaza.cpp",
+"src/game/pxdvs/app/fight/fightWazaBios.cpp",
+"src/game/pxdvs/app/fight/fightEncount.cpp",
+"src/game/pxdvs/app/fight/fightEncountBios.cpp",
+"src/game/pxdvs/app/fight/fightFloor.cpp",
+"src/game/pxdvs/app/fight/fightFloorBios.cpp",
+"src/game/pxdvs/app/fight/fightFloorDB.cpp",
+"src/game/pxdvs/app/fight/fightSideBios.cpp",
+"src/game/pxdvs/app/fight/fightSide.cpp",
+"src/game/pxdvs/app/fight/fightSideDB.cpp",
+"src/game/pxdvs/app/fight/fightTrainer.cpp",
+"src/game/pxdvs/app/fight/fightTrainerBios.cpp",
+"src/game/pxdvs/app/fight/fightTrainerDB.cpp",
+"src/game/pxdvs/app/fight/fightTrainerEnemy.cpp",
+"src/game/pxdvs/app/fight/fightItemBios.cpp",
+"src/game/pxdvs/app/fight/fightItem.cpp",
+"src/game/pxdvs/app/fight/fightPokemon.cpp",
+"src/game/pxdvs/app/fight/fightPokemonBios.cpp",
+"src/game/pxdvs/app/fight/fightPokemonEnemy.cpp",
+"src/game/pxdvs/app/fight/fightActionBios.cpp",
+"src/game/pxdvs/app/fight/fightAction.cpp",
+"src/game/pxdvs/app/fight/fightActionFlow.cpp",
+"src/game/pxdvs/app/fight/fightActionDisp.cpp",
+"src/game/pxdvs/app/fight/fightKouka.cpp",
+"src/game/pxdvs/app/fight/fightKoukaBios.cpp",
+"src/game/pxdvs/app/fight/fightJouken.cpp",
+"src/game/pxdvs/app/fight/fightJoukenBios.cpp",
+"src/game/pxdvs/app/fight/fightAbicnt.cpp",
+"src/game/pxdvs/app/fight/fight.cpp",
+"src/game/pxdvs/app/fight/fightEncountWipeData.c",
+"src/game/pxdvs/app/fight/fightJoukenData.c",
+"src/game/pxdvs/app/fight/fightJoukenLinkData.c",
+"src/game/pxdvs/app/fight/fightTargetData.c",
+"src/game/pxdvs/app/fight/fightActionKindData.c",
+"src/game/pxdvs/app/fight/fightActionData_waza.c",
+"src/game/pxdvs/app/fight/fightKoukaData.c",
+"src/game/pxdvs/app/fight/fightWazaCriticalData.c",
+"src/game/pxdvs/app/fight/fightActionData_kaisi.c",
+"src/game/pxdvs/app/fight/fightAbicntData.c",
+"src/game/pxdvs/app/fight/fightActionData_turn.c",
+"src/game/pxdvs/app/fight/fightActionData_item.c",
+"src/game/pxdvs/app/fight/fightActionData_syuuryou.c",
+"src/game/pxdvs/app/fight/fightWazaHitKakurituData.c",
+"src/game/pxdvs/app/fight/fightTrainerAi_ComboId.c",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqItem.c",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqWaza.c",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqMsg.c",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqStatus.cpp",
+"src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp",
+"src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp",
+"src/game/pxdvs/app/fight/fightSeq/fightWazaWzx.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAi2.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiWazaHit.cpp",
+"src/game/pxdvs/app/toolentry/toolentry.cpp",
+"src/game/pxdvs/app/tableRes/tableResBios.cpp",
+"src/game/pxdvs/app/pokemon/pokemonRelive.cpp",
+"src/game/pxdvs/app/pokemon/pokemonWazaSequenceDisplay.cpp",
+"src/gba/GBA.c",
+"src/gba/GBARead.c",
+"src/gba/GBAWrite.c",
+"src/gba/GBAXfer.c",
+"src/game/pxdvs/app/memo/memo.cpp",
+"src/game/pxdvs/app/evolution/evolution.cpp",
+"src/game/pxdvs/app/charName/charNameBios.cpp",
+"src/game/pxdvs/app/fight/fightGSfloor.cpp",
+"src/game/pxdvs/app/fight/fightMenu.cpp",
+"src/game/pxdvs/app/fight/fightTimer/fightTimer.cpp",
+"src/game/pxdvs/app/d2present/d2present.cpp",
+"src/game/pxdvs/GSAPI/GSScript/tiga.cpp",
+"src/game/pxdvs/GSAPI/GSScript/tvariant.cpp",
+"src/game/pxdvs/GSAPI/GSScript/chank.cpp",
+"src/game/pxdvs/GSAPI/GSScript/defobj.cpp",
+"src/game/pxdvs/GSAPI/GSnetwork/GSnetwork.cpp",
+"src/game/pxdvs/app/effectEditor/effectEditor.cpp",
+"src/game/maximum/GSAPI/baselib/wobj.cpp",
+"src/game/maximum/GSAPI/baselib/archive.cpp",
+"src/game/maximum/GSAPI/baselib/bytecode.cpp",
+"src/game/maximum/GSAPI/baselib/class.cpp",
+"src/game/maximum/GSAPI/baselib/cobj.cpp",
+"src/game/maximum/GSAPI/baselib/debug.cpp",
+"src/game/maximum/GSAPI/baselib/displayfunc.cpp",
+"src/game/maximum/GSAPI/baselib/dobj.cpp",
+"src/game/maximum/GSAPI/baselib/fobj.cpp",
+"src/game/maximum/GSAPI/baselib/fog.cpp",
+"src/game/maximum/GSAPI/baselib/hash.cpp",
+"src/game/maximum/GSAPI/baselib/id.cpp",
+"src/game/maximum/GSAPI/baselib/initialize.cpp",
+"src/game/maximum/GSAPI/baselib/jobj.cpp",
+"src/game/maximum/GSAPI/baselib/list.cpp",
+"src/game/maximum/GSAPI/baselib/lobj.cpp",
+"src/game/maximum/GSAPI/baselib/memory.cpp",
+"src/game/maximum/GSAPI/baselib/mobj.cpp",
+"src/game/maximum/GSAPI/baselib/mtx_base.cpp",
+"src/game/maximum/GSAPI/baselib/objalloc.cpp",
+"src/game/maximum/GSAPI/baselib/object.cpp",
+"src/game/maximum/GSAPI/baselib/pobj.cpp",
+"src/game/maximum/GSAPI/baselib/quatlib.cpp",
+"src/game/maximum/GSAPI/baselib/random.cpp",
+"src/game/maximum/GSAPI/baselib/robj.cpp",
+"src/game/maximum/GSAPI/baselib/shadow_base.cpp",
+"src/game/maximum/GSAPI/baselib/spline.cpp",
+"src/game/maximum/GSAPI/baselib/state.cpp",
+"src/game/maximum/GSAPI/baselib/tev.cpp",
+"src/game/maximum/GSAPI/baselib/texp.cpp",
+"src/game/maximum/GSAPI/baselib/texpdag.cpp",
+"src/game/maximum/GSAPI/baselib/texpopt.cpp",
+"src/game/maximum/GSAPI/baselib/tobj.cpp",
+"src/game/maximum/GSAPI/baselib/util.cpp",
+"src/game/maximum/GSAPI/baselib/aobj.cpp",
+"src/game/pxdvs/app/flashmenu/flashmenu.cpp",
+"src/game/pxdvs/app/flashmenu/flashcalc.cpp",
+"src/game/pxdvs/app/flashmenu/vecGraph.cpp",
+"src/game/pxdvs/app/flashmenu/flashsystem.cpp",
+"src/game/maximum/app/gimmick/gimmickBox.cpp",
+"src/game/pxdvs/GSAPI/GSprim/GSprim.cpp",
+"src/game/pxdvs/GSAPI/GSprim/2d.cpp",
+"src/game/pxdvs/GSAPI/GSprim/text.cpp",
+"src/game/pxdvs/GSAPI/GSshape/shapeAnim.cpp",
+"src/game/pxdvs/GSAPI/GSshape/shapeObject.cpp",
+"src/game/pxdvs/GSAPI/GSshape/shapeRender.cpp",
+"src/game/pxdvs/GSAPI/GSshape/GSshape.cpp",
+"src/game/pxdvs/app/deck/deck.cpp",
+"src/game/pxdvs/app/deck/deckGroupData.c",
+"src/game/pxdvs/app/deck/deckDataVirtualBios.cpp",
+"src/game/pxdvs/app/reliveHall/reliveHall.cpp",
+"src/game/pxdvs/app/ant/ant.cpp",
+"src/game/pxdvs/app/mball/mballBios.cpp",
+"src/game/pxdvs/app/ribbon/ribbon.cpp",
+"src/game/pxdvs/app/ribbon/exribbon.cpp",
+"src/game/pxdvs/app/light/lightEditor.cpp",
+"src/game/pxdvs/app/light/light.cpp",
+"src/game/pxdvs/app/esaba/esaba.cpp",
+"src/game/pxdvs/app/underTaker/undertaker.cpp",
+"src/game/pxdvs/app/underTaker/undertakerBios.cpp",
+"src/game/maximum/app/bingo/bingoBios.cpp",
+"src/game/pxdvs/app/people/peopleInfoBios.cpp",
+"src/game/pxdvs/app/people/peopleBios.cpp",
+"src/game/pxdvs/app/people/people.cpp",
+"src/game/pxdvs/app/people/peopleViewer.cpp",
+"src/game/pxdvs/app/mewwaza/mewwazadata.c",
+"src/game/pxdvs/app/people/peoplePartAnimation.cpp",
+"src/game/pxdvs/app/people/peopleSave.cpp",
+"src/game/pxdvs/app/people/peopleTalk.cpp",
+"src/game/pxdvs/app/people/peopleWalkList.cpp",
+"src/game/pxdvs/app/people/peopleMemberFunc.cpp",
+"src/game/pxdvs/app/people/peopleColision.cpp",
+"src/game/pxdvs/app/mewwaza/mewwaza.cpp",
+"src/game/pxdvs/GSAPI/GSstream/GSstream.cpp",
+"src/game/pxdvs/GSAPI/GSlogM/GSlog.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/backfb.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/GSgfx.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/layer.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/render.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/perfbar.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/token.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/project.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/halt.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/video.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/gpu.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/vf.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/dl.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/layerState.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/matrixStack.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/layerFunc.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/renderModule.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/c_func.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/layerConfig.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/light_gfxm.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/gamecube.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/screenshot.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/capture.cpp",
+"src/game/pxdvs/GSAPI/GSgfxM/reset.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAi.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiItem.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiIrekae.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiWaza.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiWazaDamage.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiWazaDamageFightPokemon.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAiWazaValue.cpp",
+"src/game/pxdvs/app/fight/fightTrainerAi_ExpectWazaDat.c",
+"src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp"
+],
+"info": {
+"src/game/character.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/relglobal.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuCamera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuFight.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuFlag.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/dbgMenuPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuHero.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuFloor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuGSgfx.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuGSvtr.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuMemcard.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuMsg.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuPeople.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuSoundTest.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuWazaViewer.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuWaza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuTool.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuColosseumBattleConnection.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/dbgMenuFightTrainer.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuSeq.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuSprite.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuFightWaza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuLog.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuFieldCamera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuItemCreate.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuRelive.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPokeCoupon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuToolBattle.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuKeyDisc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pause.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/time.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPocketBattleDisk.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/main.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/sysvars.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/flashmenuTest.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuWorldMapMX.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuItemMX.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuFightStatus.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuFight.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPocketTool.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPocket.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/gbaPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/gbaCommand.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/agbCommunication.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/floorRead.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuTop.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuNameEntry.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPokemonStatus.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuItemTool.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuSaveLoad.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPda.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuReliveHall.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPdaSearcher.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPdaMailXD.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPdaMailList.XD.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuColosseumBattle.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_BattleResult.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuCB_BattleStart.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_Bios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuCB_Common.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_Debug.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_ItemList.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_PokemonEntry.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_Rule.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_Battle.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuToolBattle.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuGBAC.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPdaDPMonitor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPdaDPMonitorList.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPdaSub.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPdaMemoXD.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPdaMemoListXD.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPcBoxPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuField.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pokecolo.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuScript.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuReliveMeter.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuShop.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPocketCologne.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuItemPda.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuSub.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPdaMemoWaveXD.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuInterrupt.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/dbgMenuSub.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuPcBoxNew.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPcBoxDouguNew.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/dbgMenuMenu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pokeconv.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/wazaconv.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_externDB.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuDataBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPanel.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/floorLayerConfig.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuCB_Sub1.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuLogoDemo.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuHologram.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuBingo.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuItemBT.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuReliveHallTutorial.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuPokemonChange.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuWorldMapMoveDemo.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuWorldMapModel.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuItem.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuBattleDisk.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuItemXD.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuOrreColosseum.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/menuTitle.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuUseItem.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuItemDebugRelease.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuMewWaza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuMoveDemo.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/menuTitleOption.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmemman/GSmemman.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmemman/memOverride.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmemman/OSAlloc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmemman/sysdolmem.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmemman/poolAlloc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GScamera/GScamera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSlight/GSlight.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmaterial/GSmaterial.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/GSmtx.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/GSmtx44.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/GSquat.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/init.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/GSbezier.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/GSlerp.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/GSutil.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmath/GSvec.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmodel/effects.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmodel/blend.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmodel/bound.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmodel/animation.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmodel/GSmodelExt.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmodel/parse.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmodel/part.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmodel/save_state.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmodel/shadow.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmodel/bank.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSpart/GSpart.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSscratch/GSscratch.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GStexture/GStexture.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSthread/GSthread.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSinput/GSinput.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSres/GSres.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmsg/sprite.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/kaisuu/kaisuuData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgapp/GSgapp.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/kaisuu/kaisuu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/kaisuu/kaisuuBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/menu/winSprite.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/menu/menu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/menu/menuFace.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/menu/menuFaceBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/menu/menuModel.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/menu/menuOffScreen.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/menu/window.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/menu/cursorBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/menu/winMsg.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/zokusei/zokusei.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/zokusei/zokuseiBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Draw.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Walk.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Hit.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Util.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Thru.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Check.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GScolsys/GScolsys2Sun.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/floor/floor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/floor/floorEvent.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorCharacterBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorDataBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorFieldCamera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorFieldCameraEditor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorOffscreen.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorManager.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorModule.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/floor/floorStack.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorLoad.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/floor/floorScript.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/floor/floorsound.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peParticle.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peNode.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSparticle/peBank.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peEmitter.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peModel.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSparticle/peContainer.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peDistortion.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peParticleStrip.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peSpline.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/particleEngine.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSparticle/peShape.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/joutai/joutaiData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/joutai/joutai.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/joutai/joutaiBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/waza/waza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/waza/wazaFuncData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonGrowData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonTokuseiData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonFriendFilterData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonNakigoeData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonWaveDispData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/waza/wazaBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/waza/wazaDB.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonDB.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonEvolution.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonStatusFightoutPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonStatusFightPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonStatusPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/darkPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/darkPokemonList.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/darkPokemonBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/hero/hero.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/hero/heroBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/hero/heroMove.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/hero/heroPokemonGet.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/hero/heroMemberFunctions.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSeffect/GSeffect.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/sex/sexdata.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/msgctrl/msgctrlcode.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/sex/sex.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/msgctrl/msgctrl.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/dbgMenu/dbgMenu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/pcbox/pcbox.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/gamedata/gamedatasaveBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/gamedata/gamedataBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/gamedata/gamedata.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/status/status.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/kouka/koukaData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/kouka/koukaLinkData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/tenkou/tenkouData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/tikei/tikeiData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/kouka/kouka.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/kouka/koukaBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/tenkou/tenkouBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/tikei/tikeiBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/effects/filter.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/effects/envMap.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/effects/blur.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/effects/glow.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/item/itemBallData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/itemSoubiData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/tasteData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/itemWazaMachineNo.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/itemParam.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/item.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/item/itemBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/itemDB.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/itemUse2Pokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/item/itemFightItem.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/seq.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/synth.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/seq_api.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/snd_synthapi.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/stream.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/synthdata.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/synthmacros.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/synthvoice.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/synth_ac.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/synth_dbtab.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/synth_adsr.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/synth_vsamples.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/s_data.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/hw_dspctrl.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/hw_volconv.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/snd3d.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/snd_init.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/snd_math.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/snd_midictrl.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/snd_service.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/hardware.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/hw_aramdma.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/hw_dolphin.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/hw_memory.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"extern/musyx/src/musyx/runtime/StdReverb/reverb_fx.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/musyx/runtime/StdReverb/reverb.c": {
+"lang": "c",
+"defs": [
+"-DMUSY_TARGET=MUSY_TARGET_DOLPHIN",
+"-DMUSY_VERSION_MAJOR=2",
+"-DMUSY_VERSION_MINOR=0",
+"-DMUSY_VERSION_PATCH=3"
+],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/sound/sound.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSsnd/sndStream.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSdvd/GSdvd.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSfilter/GSfilter.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/particle/pslist.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/particle/particle.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/particle/psappsrt.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/particle/psdisp.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": false
+},
+"src/game/maximum/GSAPI/particle/psdisptev.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/particle/psinterpret.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/particle/generator.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSspline/GSspline.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/camera/camera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSfsys/fsysStream.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSfsys/fsysBlock.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSfsys/fsysCache.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSfsys/fsysRead.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSfsys/fsysAlloc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSfsys/GSfsys2.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSflag/GSflag.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSbound/GSbound.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/battleGrid/battleGrid.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/battleGrid/wazaSequenceCamera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/battleGrid/wazaSequenceCameraData.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/battleGrid/battleCamera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fade/fade.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fade/fade_effect.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fade/fade_fluid.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/script/appScript.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/script/objCamera.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/script/objFloor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/script/objHero.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/script/objMenu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/script/objPeople.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/script/script.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/script/scriptModel.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/script/contSave.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/memcard/memcard.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/memcard/savedata.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/memcard/savedataBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/recovery/recovery.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/recovery/recoveryEvent.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/mail/mailMain.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaViewer.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaWZXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/trainerPKXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/pokemonPKXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaGenericWZXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaExtWZXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/pokemonWazaWZXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/unknownPokemonPKXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/rarePokemonPKXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/mail/mail.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaSequence.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/wazaSequence/wazaSequenceSys.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/modelSequence.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/wazaSequence/nullSequence.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaResourceData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/wazaSequence/deoxyspokemonPKXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/rareDeoxysPokemonPKXData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/pachiru.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/leaffx.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/billboard.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/wazaeffects.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/wazaSequence/boneFill.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/etctools/etctools.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSvtr/GSvtr.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmovie/movieStream.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmovie/GSmovie.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSmovie/THPDraw.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/sodateya/sodateya.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSlensFlare/GSlensFlare.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightMain.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightKind.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTarget.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightType.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightWaza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightWazaBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightEncount.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightEncountBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightFloor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightFloorBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightFloorDB.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightSideBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightSide.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightSideDB.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainer.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightTrainerBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerDB.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerEnemy.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightItemBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightItem.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightPokemonBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightPokemonEnemy.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightAction.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionFlow.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightActionDisp.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightKouka.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightKoukaBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightJouken.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightJoukenBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightAbicnt.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fight.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightEncountWipeData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightJoukenData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightJoukenLinkData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTargetData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionKindData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionData_waza.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightKoukaData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightWazaCriticalData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionData_kaisi.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightAbicntData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionData_turn.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionData_item.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightActionData_syuuryou.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightWazaHitKakurituData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAi_ComboId.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqItem.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqWaza.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqMsg.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqStatus.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightSeq/fightWazaWzx.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAi2.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAiWazaHit.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/toolentry/toolentry.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/tableRes/tableResBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/pokemon/pokemonRelive.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/pokemon/pokemonWazaSequenceDisplay.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/gba/GBA.c": {
+"lang": "c",
+"defs": [
+"-D__GEKKO__",
+"-DSDK_REVISION=1"
+],
+"inc": [
+"src/dolphin/gba",
+"src/dolphin/os"
+],
+"linked": true
+},
+"src/gba/GBARead.c": {
+"lang": "c",
+"defs": [
+"-D__GEKKO__",
+"-DSDK_REVISION=1"
+],
+"inc": [
+"src/dolphin/gba",
+"src/dolphin/os"
+],
+"linked": true
+},
+"src/gba/GBAWrite.c": {
+"lang": "c",
+"defs": [
+"-D__GEKKO__",
+"-DSDK_REVISION=1"
+],
+"inc": [
+"src/dolphin/gba",
+"src/dolphin/os"
+],
+"linked": true
+},
+"src/gba/GBAXfer.c": {
+"lang": "c",
+"defs": [
+"-D__GEKKO__",
+"-DSDK_REVISION=1"
+],
+"inc": [
+"src/dolphin/gba",
+"src/dolphin/os"
+],
+"linked": true
+},
+"src/game/pxdvs/app/memo/memo.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/evolution/evolution.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/charName/charNameBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightGSfloor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightMenu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTimer/fightTimer.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/d2present/d2present.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSScript/tiga.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSScript/tvariant.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSScript/chank.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSScript/defobj.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSnetwork/GSnetwork.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/effectEditor/effectEditor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/wobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/archive.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/bytecode.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/class.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/cobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/debug.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/displayfunc.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/dobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/fobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/fog.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/hash.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/id.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/initialize.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/jobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": false
+},
+"src/game/maximum/GSAPI/baselib/list.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/lobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": false
+},
+"src/game/maximum/GSAPI/baselib/memory.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/mobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/mtx_base.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": false
+},
+"src/game/maximum/GSAPI/baselib/objalloc.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/object.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/pobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/quatlib.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/random.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/robj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/shadow_base.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/spline.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/state.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/tev.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/texp.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": false
+},
+"src/game/maximum/GSAPI/baselib/texpdag.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/texpopt.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/tobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/util.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/GSAPI/baselib/aobj.cpp": {
+"lang": "c",
+"defs": [],
+"inc": [
+"include/hsd_ref"
+],
+"linked": true
+},
+"src/game/pxdvs/app/flashmenu/flashmenu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/flashmenu/flashcalc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/flashmenu/vecGraph.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/flashmenu/flashsystem.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/app/gimmick/gimmickBox.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSprim/GSprim.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSprim/2d.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSprim/text.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSshape/shapeAnim.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSshape/shapeObject.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSshape/shapeRender.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSshape/GSshape.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/deck/deck.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/deck/deckGroupData.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/deck/deckDataVirtualBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/reliveHall/reliveHall.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/ant/ant.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/mball/mballBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/ribbon/ribbon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/ribbon/exribbon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/light/lightEditor.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/light/light.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/esaba/esaba.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/underTaker/undertaker.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/underTaker/undertakerBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/maximum/app/bingo/bingoBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peopleInfoBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peopleBios.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/people.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/people/peopleViewer.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/mewwaza/mewwazadata.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peoplePartAnimation.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peopleSave.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peopleTalk.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peopleWalkList.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peopleMemberFunc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/people/peopleColision.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/mewwaza/mewwaza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSstream/GSstream.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSlogM/GSlog.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/backfb.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/GSgfx.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/layer.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/render.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/perfbar.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/token.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/project.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/halt.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/video.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/gpu.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/vf.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/dl.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/layerState.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/matrixStack.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/layerFunc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/renderModule.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/c_func.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/layerConfig.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/light_gfxm.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/gamecube.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/GSAPI/GSgfxM/screenshot.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/capture.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/GSAPI/GSgfxM/reset.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAi.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightTrainerAiItem.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAiIrekae.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightTrainerAiWaza.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": false
+},
+"src/game/pxdvs/app/fight/fightTrainerAiWazaDamage.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAiWazaDamageFightPokemon.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAiWazaValue.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAi_ExpectWazaDat.c": {
+"lang": "c",
+"defs": [],
+"inc": [],
+"linked": true
+},
+"src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp": {
+"lang": "c++",
+"defs": [],
+"inc": [],
+"linked": true
+}
+}
+}

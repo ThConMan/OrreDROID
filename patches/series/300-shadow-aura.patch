@@ -1,0 +1,131 @@
+# A Shadow Pokemon's aura stays on it for the whole battle once the player knows it is one (COLO_SHADOW_AURA, port_src/shadowaura.c): the battle's frame steps it after the game's own sequences (fn_801EF488), and the generators it makes, and their particles, roll from the aura's own numbers (host/shadowaura.c), so the battle's rolls stay the same.
+diff --git a/src/game/battle/battle_main.c b/src/game/battle/battle_main.c
+index 341db17..592cf94 100644
+--- a/src/game/battle/battle_main.c
++++ b/src/game/battle/battle_main.c
+@@ -390,6 +390,11 @@ void fn_801EF488(u32 colo_in0) {
+     cameraUpdate(colo_in0);
+     battleCameraStartRandom();
+     wazaSequenceSysUpdate();
++    /* Port: a Shadow Pokemon's aura stays on it (port_src/shadowaura.c) */
++    {
++        extern void colo_shadow_aura_frame(void);
++        colo_shadow_aura_frame();
++    }
+ }
+ 
+ #endif
+diff --git a/src/game/generator.c b/src/game/generator.c
+index 54b69f6..2c0eea3 100644
+--- a/src/game/generator.c
++++ b/src/game/generator.c
+@@ -959,6 +959,11 @@ void psExecGenerator(u32 mask)
+             continue;
+         }
+         genPosUpdate(gen);
++        /* Port: the Shadow aura's generators roll from its own numbers (host/shadowaura.c) */
++        {
++            extern u32 colo_shadow_aura_family_begin(u32 id);
++            extern void colo_shadow_aura_family_end(u32 own);
++            u32 own = colo_shadow_aura_family_begin(gen->idnum);
+         if (gen->random < 0.0f) {
+             gen->count -= gen->random;
+         } else {
+@@ -966,6 +971,8 @@ void psExecGenerator(u32 mask)
+         }
+         if (gen->count >= 1.0f) {
+             gen->count = generateParticle_8017424C(gen);
++        }
++            colo_shadow_aura_family_end(own);
+         }
+         if (gen->genLife != 0) {
+             if (--gen->genLife == 0) {
+@@ -1024,6 +1031,11 @@ psGenerator* psGeneratorAlloc(void)
+     gen->idnum = lbl_80478C38;
+     gen->appsrt = NULL;
+     gen->x17 = 0;
++    /* Port: noted if the Shadow aura made it, so it rolls from the aura's own numbers (host/shadowaura.c) */
++    {
++        extern void colo_shadow_aura_gen_made(u32 id);
++        colo_shadow_aura_gen_made(gen->idnum);
++    }
+     return gen;
+ }
+ 
+diff --git a/src/game/psinterpret.c b/src/game/psinterpret.c
+index 2521318..fd65dea 100644
+--- a/src/game/psinterpret.c
++++ b/src/game/psinterpret.c
+@@ -1711,7 +1711,14 @@ void psInterpretParticles(u32 mask)
+             pp = _psListGetFirst(i);
+             while (pp != NULL) {
+                 next = pp->next;
+-                ret = psInterpretParticle0(pp, lastPP);
++                /* Port: the Shadow aura's particles roll from its own numbers (host/shadowaura.c) */
++                {
++                    extern u32 colo_shadow_aura_family_begin(u32 id);
++                    extern void colo_shadow_aura_family_end(u32 own);
++                    u32 own = colo_shadow_aura_family_begin(pp->idnum);
++                    ret = psInterpretParticle0(pp, lastPP);
++                    colo_shadow_aura_family_end(own);
++                }
+                 if (next != NULL) {
+                     if (pp->next == next) {
+                         lastPP = pp;
+diff --git a/src/game/wazaSequenceSys.c b/src/game/wazaSequenceSys.c
+index 3578860..af8b2f0 100644
+--- a/src/game/wazaSequenceSys.c
++++ b/src/game/wazaSequenceSys.c
+@@ -483,16 +483,24 @@ void wazaSequenceSysFreeAll(void) {
+     count = *(u16*)(pool + 4);
+     for (i = 0; i < count; i++, effect++) {
+         if (effect->active != 0) {
++            /* Port: a Shadow Pokemon's aura is kept (port_src/shadowaura.c) */
++            extern s32 colo_shadow_aura_is(void* sequence);
++            void* kept = NULL;
+             child = effect->sequenceList;
+             while (child != NULL) {
+                 next = ((WazaSequence*)child)->next;
++                if (colo_shadow_aura_is(child)) {
++                    kept = child;
++                    child = next;
++                    continue;
++                }
+                 if (((WazaSequence*)child)->active != 0) {
+                     wazaSequenceApplyStop(child);
+                 }
+                 wazaSequenceFree(child);
+                 child = next;
+             }
+-            effect->sequenceList = NULL;
++            effect->sequenceList = kept;
+         }
+     }
+ }
+@@ -513,15 +521,25 @@ void fn_801DA83C(void* effect) {
+         if (((WazaEffect*)effect)->active == 0) {
+             return;
+         }
++        /* Port: a Shadow Pokemon's aura is kept (port_src/shadowaura.c) */
++        {
++            extern s32 colo_shadow_aura_is(void* sequence);
++            void* kept = NULL;
+         while (cur != NULL) {
+             next = ((WazaSequence*)cur)->next;
++            if (colo_shadow_aura_is(cur)) {
++                kept = cur;
++                cur = next;
++                continue;
++            }
+             if (((WazaSequence*)cur)->active != 0) {
+                 wazaSequenceApplyStop(cur);
+             }
+             wazaSequenceFree(cur);
+             cur = next;
+         }
+-        ((WazaEffect*)effect)->sequenceList = NULL;
++        ((WazaEffect*)effect)->sequenceList = kept;
++        }
+     }
+ }
+ 

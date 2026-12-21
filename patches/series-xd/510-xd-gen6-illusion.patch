@@ -1,0 +1,149 @@
+# XD: Illusion disguises its Pokemon, as in Colosseum (patches/series/295-gen6-illusion.patch).
+# 
+# host/gen6_abilities.inc chooses the disguise and says when it is seen through; XD asks it at each place it shows a
+# Pokemon in battle:
+# 
+# - the battle's start (fightActionFlow.cpp) and wsCmd4D (fightSeqSpAction.cpp: a Pokemon coming out) make the model
+#   it comes out in before its slot has it: of the disguise's FightPokemon (colo_gen6_illusion_disguise), whose face
+#   is loaded for the HP box.
+# - fightOutPokemonCreateSequence (its model made again: the reveal, Substitute) puts the disguise's species,
+#   personality, trainer ID, ball and name on its copy of the Pokemon (colo_gen6_illusion_look).
+# - fightOutPokemonGetNicknamePtr (its name in the battle's messages) gives the disguise's (colo_gen6_illusion_name).
+# - fightOutPokemonToMenuPokemonStatus (its HP box) puts the disguise's on its copy too, and the disguise's gender mark.
+# - _fightActionFlowKaisiNyuujouPokemonSubAppearMsg (the battle's first "Go! ...!") names the disguise too.
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+index ec89518..deb96fa 100644
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -1,3 +1,6 @@
++/* port: Illusion: the name and the model of the Pokemon one in disguise looks like (host/gen6_abilities.inc) */
++extern "C" unsigned int colo_gen6_illusion_name(void* pokemon);
++extern "C" unsigned int colo_gen6_illusion_disguise(void* trainer, void* fightPokemon);
+ /* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
+ extern "C" {
+ int colo_gen4_rules(void);
+@@ -1588,7 +1591,13 @@ s32 fightActionFlowKaisiNyuujouPokemon(FightAction* action) {
+                     FightPokemon* fp = (FightPokemon*)fightTrainer_GetFightPokemonPtr(trainer, j);
+                     if (fightPokemonCheckFightOut(fp) != 0) {
+                         menuFaceLoadFightPokemon((GCsptr)fp, 0, 0);
+-                        Sequence* seq = PC_PTR(Sequence*, pokemonCreateSequence(fp));
++                        /* port: Illusion: one in disguise comes out in the model of the Pokemon it looks like, whose
++                         * face the HP box shows (host/gen6_abilities.inc) */
++                        FightPokemon* shown = PC_PTR(FightPokemon*, colo_gen6_illusion_disguise(trainer, fp));
++                        if (shown != 0) {
++                            menuFaceLoadFightPokemon((GCsptr)shown, 0, 0);
++                        }
++                        Sequence* seq = PC_PTR(Sequence*, pokemonCreateSequence(shown != 0 ? shown : fp));
+                         fop = (FightOutPokemon*)fightTrainer_GetFightoutPokemonPtr((u8*)trainer, j);
+                         Pokemon* poke = fightPokemonGetPokemonPtr(fp);
+                         fightOutPokemonCreate(fop, fp, seq);
+@@ -1741,6 +1750,12 @@ static void _fightActionFlowKaisiNyuujouPokemonSubAppearMsg(FIGHT_TRAINER* train
+         tuusin = 1;
+     }
+     new_var = (u32)pokemon_GetNicknamePtr(fightOutPokemonGetPokemonPtr(fop));
++    {   /* port: Illusion: one in disguise is sent out by the disguise's name (host/gen6_abilities.inc) */
++        unsigned int shown = colo_gen6_illusion_name(fop);
++        if (shown != 0) {
++            new_var = shown;
++        }
++    }
+     u32 nick = new_var;
+     if (mode == 0) {
+         if (tuusin == 1) {
+diff --git a/src/game/pxdvs/app/fight/fightPokemon.cpp b/src/game/pxdvs/app/fight/fightPokemon.cpp
+index f62ee71..15f1b89 100644
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -1,5 +1,11 @@
+ /* port: a Pokemon's model in a form of its own in battle (host/gen4.c) */
+ extern "C" unsigned int colo_gen4_form_model(void* pokemon, unsigned int species, unsigned int model);
++/* port: Illusion: what a Pokemon in disguise looks like (host/gen6_abilities.inc) */
++extern "C" {
++int colo_gen6_illusion_look(void* pokemon, void* copy);
++unsigned int colo_gen6_illusion_pokemon(void* pokemon);
++unsigned int colo_gen6_illusion_name(void* pokemon);
++}
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ int colo_gen4_item_suppressed(void* pokemon);
+@@ -1335,6 +1341,7 @@ Sequence* fightOutPokemonCreateSequence(FightOutPokemon* fop, u16 tenki, s8 rare
+     Pokemon* p = fightOutPokemonGetPokemonPtr(fop);
+     FightPokemon* fp = fightOutPokemon_GetFightPokemonPtr(fop);
+     pokemonBiosCopy(&pokemon, p);
++    int disguised = colo_gen6_illusion_look(fop, &pokemon);   /* port: Illusion: the disguise's model */
+     u16 dataId = pokemon_GetPokemonDataId(&pokemon);
+     u32 pkx = pokemonDB_GetPkxDataId(dataId);
+     if (dataId == 0x181) {
+@@ -1348,6 +1355,11 @@ Sequence* fightOutPokemonCreateSequence(FightOutPokemon* fop, u16 tenki, s8 rare
+         return 0;
+     }
+     fightOutPokemonGetRndStatus(fop, &rnd, &catchRnd);
++    if (disguised) {   /* port: (its gender, shininess and form are the disguise's) */
++        rnd = pokemon_GetRnd(&pokemon);
++        catchRnd = pokemon_GetCatchTrainerRnd(&pokemon);
++        rare = -1;
++    }
+     pokemon_SetRnd(&pokemon, rnd);
+     pokemon_SetCatchTrainerRnd(&pokemon, catchRnd);
+     if (rare == -1) {
+@@ -2241,6 +2253,12 @@ GSchar* fightPokemonGetNicknamePtr(FightPokemon* fp) {
+ }
+ 
+ GSchar* fightOutPokemonGetNicknamePtr(FightOutPokemon* fop) {
++    {   /* port: Illusion: one in disguise goes by the name of the Pokemon it looks like (host/gen6_abilities.inc) */
++        unsigned int shown = colo_gen6_illusion_name(fop);
++        if (shown != 0) {
++            return PC_PTR(GSchar*, shown);
++        }
++    }
+     return fightPokemonGetNicknamePtr(fightOutPokemon_GetFightPokemonPtr(fop));
+ }
+ 
+@@ -3255,12 +3273,21 @@ void fightOutPokemonToMenuPokemonStatus(FightOutPokemon* fop, MenuPokemonStatus*
+         pokemon_SetCatchTrainerRnd(&pokemon, catchRnd);
+         rare = (u8)pokemonCheckRare(fightPokemonGetPokemonPtr(fightOutPokemon_GetMotoFightPokemonPtr(fop)));
+     }
++    if (colo_gen6_illusion_look(fop, &pokemon)) {   /* port: Illusion: the disguise's name, species and shininess (its own level and HP) */
++        rare = -1;
++    }
+     pokemonToMenuPokemonStatus(&pokemon, fp, menu, rare);
+     moto = fightPokemonGetPokemonPtr(fightOutPokemon_GetMotoFightPokemonPtr(fop));
+     if (moto != 0) {
+         pokemonToMenuPokemonStatusSubBar(moto, menu);
+         menu->sex = (u8)menuSubGetPokemonSexForFightDisp(moto);
+     }
++    {   /* port: (Illusion: the gender mark too) */
++        unsigned int shown = colo_gen6_illusion_pokemon(fop);
++        if (shown != 0) {
++            menu->sex = (u8)menuSubGetPokemonSexForFightDisp(PC_PTR(Pokemon*, shown));
++        }
++    }
+     menu->unk16 = 1;
+     if (fightOutPokemonIsGcHeroFightOutPokemon(fop) == 1) {
+         menu->unk16 = 0;
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+index 2daf9d9..8d7fd0e 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+@@ -1,3 +1,5 @@
++/* port: Illusion: the Pokemon one in disguise looks like (host/gen6_abilities.inc) */
++extern "C" unsigned int colo_gen6_illusion_disguise(void* trainer, void* fightPokemon);
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ int colo_gen4_entry_hazards(void* pokemon, void* side, unsigned int operand);
+@@ -1065,7 +1067,14 @@ void WS_APPEAR_EFFECT(void) {
+     }
+     fightPokemonReplace(fightTrainerGetEntryIdToFightPokemonPtr(trainer, irekae), moto);
+     menuFaceLoadFightPokemon(moto, 0, 0);
+-    createSeq = pokemonCreateSequence(moto);
++    {   /* port: Illusion: one in disguise comes out in the model of the Pokemon it looks like, whose face the HP box
++         * shows (host/gen6_abilities.inc) */
++        FightPokemon* shown = PC_PTR(FightPokemon*, colo_gen6_illusion_disguise(trainer, moto));
++        if (shown != 0) {
++            menuFaceLoadFightPokemon(shown, 0, 0);
++        }
++        createSeq = pokemonCreateSequence(shown != 0 ? shown : moto);
++    }
+     fightOutPokemonCreate(p, moto, createSeq);
+     fightOutPokemonRegWzxLoad(p);
+     fightSeqIrekaeInit(p, buff, mode);

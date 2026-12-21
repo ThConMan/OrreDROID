@@ -1,0 +1,54 @@
+# Generations 5 and 6's abilities (host/gen6_abilities.inc) where the game's own code decides: its stat change
+# (wsStatBuffChange) asks the port about the change it makes (Contrary, generation 5's Simple, Big Pecks, Flower Veil)
+# and tells it of a fall it made (Defiant, Competitive); its switch-out ability (wsCmdE2) lets Regenerator heal.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 9535db3..7610077 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -13954,6 +13954,20 @@ u32 r6;
+     cVar16 = 0;
+     break;
+   }
++  {   /* port: generations 5 and 6's abilities (host/gen6_abilities.inc): Contrary turns the change about, generation 5's
++       * Simple doubles it, Big Pecks and Flower Veil stop it as Hyper Cutter stops a fall in Attack (100) */
++    extern int colo_gen6_stat_delta(u32 target, int delta, u32 stat, u32 flags);
++    int port_delta = colo_gen6_stat_delta(uVar5, cVar16, r4 & 0xff, uVarFlags);
++    if (port_delta == 100) {
++      if ((uVarFlags & 0x1f) == 1) {
++        fightFloorSetStatus(0,0,0x4b,0,uVar5);
++        wsRunScript(lbl_8047B62C,lbl_803798BB,0);
++        lbl_8047B610 = (u8*)r6;
++      }
++      return 1;
++    }
++    cVar16 = (s8)port_delta;
++  }
+   if (cVar16 < 0) {
+     cVar14 = fightSideIsJoutaiDataId(uVar6,0x4c);
+     if (((cVar14 == 1) && (bVar3 == 0)) && ((u16)sVar12 != 0xae)) {
+@@ -14051,6 +14065,10 @@ u32 r6;
+     cVar13 = '\f';
+   }
+   pokemonSetStatus__c745(uVar5,0,statusField,0,(int)cVar13);
++  {   /* port: a fall a foe made: Defiant and Competitive answer it (host/gen6_abilities.inc) */
++    extern void colo_gen6_stat_changed(u32 target, int delta, u32 flags, u32 result);
++    colo_gen6_stat_changed(uVar5, cVar16, uVarFlags, lbl_80478D78[5]);
++  }
+   if ((lbl_80478D78[5] == 2) && ((uVarFlags & 1) != 0)) {
+     fightFloorSetStatus(0,0,0x3b,0,0x40);
+   }
+diff --git a/src/game/fight_range_80211A00_exact_80214450.c b/src/game/fight_range_80211A00_exact_80214450.c
+index 18dcd5b..d55cb3d 100644
+--- a/src/game/fight_range_80211A00_exact_80214450.c
++++ b/src/game/fight_range_80211A00_exact_80214450.c
+@@ -610,6 +610,10 @@ void wsCmdE2(void) {
+     extern void fn_801FE7EC();
+     u32 ctx = fn_801F025C(*(u8*)(lbl_8047B610 + 1), 0);
+     u32 tmp = fn_80205B8C(ctx);
++    {   /* port: generation 5's Regenerator (host/gen6_abilities.inc) */
++        extern void colo_gen6_switch_out(u32 out);
++        colo_gen6_switch_out(ctx);
++    }
+     if ((u16)fn_80207BF4(ctx) == 0x1e) {
+         fn_801252E0(tmp);
+         fn_80202998(ctx, 0);

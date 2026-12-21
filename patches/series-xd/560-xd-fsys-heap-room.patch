@@ -1,0 +1,21 @@
+# XD's file loader reads an archive's whole table of contents into a heap of its own, 0x50000 bytes, and retries until it
+# fits. The Pokemon packs add entries to poke_face and poke_dance, and an archive of cries, whose tables of contents are
+# bigger than retail's: with Generation 4's box icons poke_dance's is 133 KiB, which didn't fit beside a cry's archive's
+# as a trainer sent out a Pokemon, and the battle froze (player reports, Nov 29). The heap gets the bytes they add
+# (host/xd/packs.c's colo_xd_fsys_heap_extra), from the floors' heap after it; without packs, nothing changes.
+--- a/src/game/pxdvs/GSAPI/GSfsys/fsysAlloc.cpp
++++ b/src/game/pxdvs/GSAPI/GSfsys/fsysAlloc.cpp
+@@ -174,9 +174,12 @@
+     return true;
+ }
+ 
++u32 colo_xd_fsys_heap_extra(void);   /* port: host/xd/packs.c */
++
+ bool GSfsysCreateLocalHeap(void) {
+     u8* lo = (u8*)OSGetArenaLo();
+-    u8* hi = lo + 0x50000;
++    /* port: and room for the bigger tables of contents of the archives the Pokemon packs add to (host/xd/packs.c) */
++    u8* hi = lo + 0x50000 + colo_xd_fsys_heap_extra();
+     _fsysLocalHeap = GSmemCreateHeap(lo, hi);
+     if (_fsysLocalHeap == -1) {
+         return false;

@@ -1,0 +1,22 @@
+# Generation 7's confusion (M_CONFUSION), as patches/series/672-gen7-confusion.patch: the game's roll asks the port
+# (host/gen7_abilities.inc colo_gen7_confusion_spares) whether the one random number it draws spares the Pokemon.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -100,6 +100,7 @@
+ void* colo_gen4_flinched(void* pokemon, void* script);
+ void* colo_gen4_cant_use(void* pokemon, unsigned int move);
+ int colo_gen4_self_hit(int damage);
++int colo_gen7_confusion_spares(unsigned int roll);   /* port: generation 7's confusion (host/gen7_abilities.inc) */
+ int colo_gen4_magic_guard(void* pokemon);
+ void colo_gen4_move_proceeds(void* pokemon);
+ }
+@@ -2241,7 +2242,7 @@
+                     fightSeq_CallWazaSeq(WAZA_KonranEnd);
+                 } else {
+                     fightOutPokemonSetNowKaisuuJoutaiDataId(p, 9, now + 1);
+-                    if ((u16)HSD_Rand() & 1) {
++                    if (colo_gen7_confusion_spares((u16)HSD_Rand())) {   /* port: generation 7's third (host/gen7_abilities.inc) */
+                         ServerWork[5] = 0;
+                         fightSeq_CallWazaSeq(WAZA_Konran);
+                     } else {

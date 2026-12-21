@@ -1,0 +1,48 @@
+# XD's GBA link (host/gba.c, host/gba_virtual.c, host/xd/gbalink.c): results the callers read wider than the
+# definitions give. On the console a byte or halfword result comes back extended in r3; on x86 only its low bits are
+# set, so a caller that reads 32 bits sees whatever the register held above them.
+# - menuGBAC.cpp declared AGB_IsComplete as s32; it gives a u8 (sete %al). The link screen's _waitComplete took the
+# upload as finished, and failed, one frame after it started ("Connection failed!"), while the upload ran on.
+# - fightMenu.cpp declared gbaCommandGetWazaTarget and gbaCommandGetGBAChangePokemon as u32 (they give u8 and u16),
+# and gbaCommand.cpp called gbaPokemonConditonFromGC (u16) through an s32 pointer: Battle Mode with a GBA.
+diff --git a/src/game/gbaCommand.cpp b/src/game/gbaCommand.cpp
+index 8c796df..65def9d 100644
+--- a/src/game/gbaCommand.cpp
++++ b/src/game/gbaCommand.cpp
+@@ -411,7 +411,7 @@ u32 gbaCommandRequestAction(s32 port, GCsptr trainer, s32 slot, s32 irekae) {
+         canSwitch |= fightTrainerCheckCanIrekaeFightPokemon((FightTrainer*)trainer, fightPokemon) << (i * 4 + 8);
+         pokerus = pokemonBiosGetPokerus(pokemon);
+         snap.party[i].hp = _swap16(pokemonBiosGetHp(pokemon));
+-        condition = ((s32 (*)(Pokemon*))gbaPokemonConditonFromGC)(pokemon);
++        condition = ((u16 (*)(Pokemon*))gbaPokemonConditonFromGC)(pokemon);
+         snap.party[i].condition = condition;
+         snap.party[i].hasItem = fightPokemonGetSoubiItemDataId(fightPokemon) != 0;
+         snap.party[i].hasMail = pokemonBiosGetMailId(pokemon) != 0xFF;
+diff --git a/src/game/menuGBAC.cpp b/src/game/menuGBAC.cpp
+index ffd1b47..94851f8 100644
+--- a/src/game/menuGBAC.cpp
++++ b/src/game/menuGBAC.cpp
+@@ -57,7 +57,7 @@ s32 AGB_Prepare(const char* name);
+ s32 AGB_Upload(s32 ch, s32 type);
+ s32 AGB_GetPokemon(s32 ch, Hero* hero, u32* out);
+ s32 AGB_GetStatus(s32 ch);
+-s32 AGB_IsComplete(s32 ch);
++u8 AGB_IsComplete(s32 ch);   /* (u8: agbCommunication.cpp gives a byte) */
+ s32 AGB_Terminate(s32 ch);
+ void AGB_FileBuffAlloc(void);
+ void AGB_FileBuffFree(void);
+diff --git a/src/game/pxdvs/app/fight/fightMenu.cpp b/src/game/pxdvs/app/fight/fightMenu.cpp
+index 882ce26..46048cc 100644
+--- a/src/game/pxdvs/app/fight/fightMenu.cpp
++++ b/src/game/pxdvs/app/fight/fightMenu.cpp
+@@ -101,8 +101,8 @@ s32 menuFightOpenGBAMain(u32, FIGHT_TRAINER*, u16, u16);
+ s32 menuFightOpenGBAIrekae(u32, FIGHT_TRAINER*, u16, u16);
+ s32 gbaCommandGetAction(s32);
+ u8 gbaCommandGetWazaDataId(s32);
+-u32 gbaCommandGetWazaTarget(s32);
+-u32 gbaCommandGetGBAChangePokemon(s32);
++u8 gbaCommandGetWazaTarget(s32);
++u16 gbaCommandGetGBAChangePokemon(s32);
+ void fightOutPokemonCreateFightAction(FightOutPokemon*, s32, s32, s32, FightActionData*, s32);
+ void fightOutPokemonCreateFightActionAttackWaza(FightOutPokemon*, s32, s32, s32, FightActionData*, PCARG(u16, s32), u16, s8, s32);
+ void fightOutPokemonCreateFightActionUseItem(FightOutPokemon*, s32, s32, s32, FightActionData*, u32, u16, s32, s32);

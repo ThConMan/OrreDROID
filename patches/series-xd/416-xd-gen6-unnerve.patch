@@ -1,0 +1,25 @@
+Generation 6 Unnerve: a foe with it keeps a Pokemon from eating any Berry, as Showdown has it, not only the
+resist and pinch Berries the port checks itself (host/gen6_abilities.inc colo_gen6_unnerved_item).
+
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index a5fc756..980a8af 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -25,6 +25,7 @@ void* colo_gen4_wish(void* pokemon, void* script);
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ int colo_gen4_pinch(void* pokemon, unsigned int hold, int param);
++int colo_gen6_unnerved_item(void* pokemon, unsigned int item);
+ int colo_gen4_berry_hp(void* pokemon, int amount);
+ int colo_gen4_after_damage(void* attacker, void* defender);
+ }
+@@ -764,6 +765,9 @@ u8 fightSeqSoubiItemCheckTurn(FightOutPokemon* p, u8 mode) {
+     soubi = fightOutPokemonGetSoubiItemSoubiDataId(p);
+     buff = figthOutPokemonGetSoubiItemBuff(p);
+     buff = colo_gen4_pinch(p, soubi, buff);   /* port: Gluttony (host/gen4.c) */
++    if (colo_gen6_unnerved_item(p, (unsigned int)itemId)) {   /* port: Unnerve, all Berries (host/gen6_abilities.inc) */
++        return 0;
++    }
+     fw = (FIGHT_WAZA*)fightOutPokemon_GetFightWazaPtr(p);
+     pokemon = fightOutPokemonGetPokemonPtr(p);
+     hp = pokemon_GetHp(pokemon);

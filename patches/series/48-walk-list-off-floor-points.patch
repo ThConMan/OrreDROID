@@ -1,0 +1,70 @@
+# A script's walk list can put a point off the floor: Beluh's at the top of the stairs in Agate Village is 0.65 above the
+# landing, and Miror B.'s by his door in Realgam Tower is 1.0 below the threshold he stands on. A walker reaches a point
+# when its step is longer than the distance to it, so it got there across the floor and then walked on the spot, the
+# floor keeping it as far as before. At 30 fps a step two ticks long, or one that climbs a stair, reached the point; at
+# 60 fps the cutscene waited forever, and holding fast-forward (a longer step) let it go on. A walker that last tick's
+# step brought no nearer (the floor or collision kept it) now counts a point under or over it as reached, and keeps
+# series 42's reach of two ticks for a point collision holds it from. At 30 fps nothing changes.
+diff --git a/src/game/people/people.c b/src/game/people/people.c
+index e8c866e..6575910 100644
+--- a/src/game/people/people.c
++++ b/src/game/people/people.c
+@@ -3434,8 +3434,11 @@ void peopleMoveWalkList(PeopleEntry* entry, u8 loop)
+     f32 distance;
+     f32 angle;
+     f32 reach;
++    f32 test;
++    f32 across;
+     f32 wantX;
+     f32 wantZ;
++    u8 shortStep;
+ 
+     switch (entry->subState) {
+     case 0:
+@@ -3458,14 +3461,33 @@ void peopleMoveWalkList(PeopleEntry* entry, u8 loop)
+          * so at 60 fps a walker held off one walks on the spot until a
+          * dropped frame. pad97: collision moved last tick's step.
+          */
++        /*
++         * Port: a point is also off the floor by more than a step at 60 fps
++         * (Beluh's at the top of the stairs in Agate Village, 0.65 above the
++         * landing, with a step of 0.29; Miror B.'s at his door in Realgam
++         * Tower, 1.0 below the threshold, with a step of 0.72). The walker
++         * reaches it across the floor and walks on the spot, as the floor
++         * keeps it from coming nearer; at 30 fps a step that climbs a stair
++         * reaches it. pad97 also says the floor or collision kept last tick's
++         * step from bringing the walker nearer, and a walker kept so counts a
++         * point under or over it as reached.
++         */
++        shortStep = GSgetFrameStep() < 2;
+         reach = remaining;
+-        if (entry->pad97 != 0 && GSgetFrameStep() == 1) {
++        if (entry->pad97 != 0 && shortStep) {
+             reach = 2.0f * remaining;
+         }
+         for (;;) {
+             GSvecSub(&delta, entry->transform, entry->field_5C);
+             distance = vecMag(&delta);
+-            if (!(distance < reach)) {
++            test = distance;
++            if (entry->pad97 != 0 && shortStep) {
++                across = sqrtf(delta.x * delta.x + delta.z * delta.z);
++                if (across < test) {
++                    test = across;
++                }
++            }
++            if (!(test < reach)) {
+                 break;
+             }
+             GSvecCopy(entry->transform, entry->field_5C);
+@@ -3495,6 +3517,10 @@ void peopleMoveWalkList(PeopleEntry* entry, u8 loop)
+         wantZ = delta.z;
+         peopleMoveCommit(entry, &delta, (GSvec*)entry->transform);
+         entry->pad97 = __fabs(delta.x - wantX) > 0.0001f || __fabs(delta.z - wantZ) > 0.0001f;
++        GSvecSub(&delta, &delta, entry->field_5C);
++        if (remaining > 0.0f && distance - vecMag(&delta) < 0.5f * remaining) {
++            entry->pad97 = 1;
++        }
+         break;
+     }
+ }

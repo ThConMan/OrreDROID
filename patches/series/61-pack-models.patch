@@ -1,0 +1,32 @@
+# A Pokemon pack's own model, for any species number (host/pokemonpacks.c): the model loader asks colo_pack_model
+# before the model table, whose 417 rows are a fixed array, and loads that archive's model; a shiny model of the
+# pack's own is shown untinted, as retail's separate shiny models are.
+diff --git a/src/game/sequence.c b/src/game/sequence.c
+index aa447b6..27a1cda 100644
+--- a/src/game/sequence.c
++++ b/src/game/sequence.c
+@@ -1042,6 +1042,16 @@ void* fn_801DE190(u16 index, void* model, u8 variant) {
+     u32 resource;
+     u8 overridden = 0;
+ 
++    /* Port: a pack Pokemon's own model, for any species number (host/pokemonpacks.c) */
++    {
++        extern u32 colo_pack_model(u32 index, u32 variant, u32* group, u32* resource);
++        u32 packModel = colo_pack_model(index, variant, &group, &resource);
++        if (packModel != 0) {
++            overridden = packModel == 2;
++            goto load;
++        }
++    }
++
+     if (index == 0 || index >= lbl_80478CD0) {
+         return NULL;
+     }
+@@ -1081,6 +1091,7 @@ void* fn_801DE190(u16 index, void* model, u8 variant) {
+         }
+     }
+ 
++load:
+     sequenceWaitResource(group, resource);
+ 
+     resourcePtr = GSresGetResource(group, resource);

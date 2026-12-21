@@ -1,0 +1,36 @@
+# The randomizer in XD (host/randomizer.c, COLO_RANDOMIZER): a run's seed is kept in the save, as Colosseum keeps it.
+# XD's save on the card is a pack of the save's sections, in an order drawn at each save, encrypted; its four reserve
+# sections ("yobi") have room in the pack but the game copies nothing into them or out of them (retail fills that room
+# with what the pack buffer held, scrambled). So the run's stamp is written into reserve 1's room as the pack is made
+# (colo_randomizer_xd_pack, from the save in use's own reserve 1, nothing when it has no stamp), and read back into the
+# loaded save's reserve 1 as a pack is loaded (colo_randomizer_xd_unpack: the stamp, or zeros when there is none). The
+# pack's checksums are made after it, so the save is valid on the console and in Dolphin, which ignore the room.
+diff --git a/src/game/pxdvs/app/memcard/memcard.cpp b/src/game/pxdvs/app/memcard/memcard.cpp
+index 8cda060..86c1a20 100644
+--- a/src/game/pxdvs/app/memcard/memcard.cpp
++++ b/src/game/pxdvs/app/memcard/memcard.cpp
+@@ -1,3 +1,6 @@
++/* port: the randomizer's stamp goes into the save's reserve 1 on the card and back (host/randomizer.c) */
++extern "C" void colo_randomizer_xd_pack(void* reserve);
++extern "C" void colo_randomizer_xd_unpack(void* reserve, void* save);
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <game/statusval.h>
+@@ -1013,6 +1016,7 @@ static void _memcardDuplicateSaveData_multi(void* data)
+             break;
+         case 10:
+             MEMCARD_SET_OFFSET(d, 0x60 / 2, off);
++            colo_randomizer_xd_pack(MEMCARD_SECTION(data, off));   /* port: the run's stamp, if the save has one */
+             off += 0x410;
+             break;
+         case 11:
+@@ -1195,7 +1199,8 @@ static void _memcardStoreSaveData_multi(void* data)
+         n = 0x2298;
+     }
+     memcpy(dst, tail3, n);
+-    _memcardGetMultiSaveDataToSTRUCT(data, 0x11);
++    /* port: the run's stamp from reserve 1, or none */
++    colo_randomizer_xd_unpack(_memcardGetMultiSaveDataToSTRUCT(data, 0x11), savedataGetStatus(_memcardStatusPtr->savedata, 0x11));
+     _memcardGetMultiSaveDataToSTRUCT(data, 0x12);
+     _memcardGetMultiSaveDataToSTRUCT(data, 0x13);
+     _memcardGetMultiSaveDataToSTRUCT(data, 0x14);

@@ -1,0 +1,68 @@
+# The party screen opened right after a move with a camera of its own, and closed again: GScameraPopState wrote through
+# a NULL camera (player report 40b06006: Golisopod's Emergency Exit, set off by an Earthquake).
+# A floor put by saves the camera's state (_cameraMakeStateData): which camera it is on, and that camera's numbers. While
+# a move's own camera animation plays, and after, until something else takes the battle camera, that is camera type 8
+# on one of the move's resources (group 20000, battleCameraStartWaza). Those are freed with the battle's sequences as
+# the floor is put by (fightGSfloorFree), so the return looked the camera up, found none, and wrote to it. Retail never
+# opens a floor there: its own switches and faints in a move play a sequence first, which takes the camera. Emergency
+# Exit, Wimp Out and the Eject Button (host/gen6_items.inc) do, straight after the hit.
+# So the battle camera takes the camera back before the state is put by, as Colosseum's fightGSfloorPushData does for
+# every floor it puts by (battleCameraSelect); the fight's state is made before the camera's (floorRegisterModule's
+# priorities, 0x14 and 0x80). Only with a move's camera on: another floor's going and coming stays retail's. The screen
+# has faded out by then (FLOOR_TASK_4).
+# The move may hide every Pokemon but its target (battleGridHideModelsExcept). The battle camera taking over says they
+# show again, but only to their sequences, whose models follow on the next frame; the state put by is the models' own,
+# so after the party screen they stayed hidden until the next move. battleGridShowModels gives the models theirs now.
+diff --git a/src/game/pxdvs/app/battleGrid/battleGrid.cpp b/src/game/pxdvs/app/battleGrid/battleGrid.cpp
+--- a/src/game/pxdvs/app/battleGrid/battleGrid.cpp
++++ b/src/game/pxdvs/app/battleGrid/battleGrid.cpp
+@@ -195,6 +195,23 @@
+             }
+         }
+         gVisibilityChanged = 0;
++    }
++}
++
++/* port: the models as their sequences say they show, now rather than on their next frame (patches/series-xd/920) */
++void battleGridShowModels(void) {
++    BattleGridEntry* g = gBattleGrid.entries;
++    u16 i;
++    u16 j;
++    for (i = 0; i < 4; i++, g++) {
++        if (g->slot != 0) {
++            g->slot->SetVisibility(g->slot->m_visible);
++        }
++        for (j = 0; j < 2; j++) {
++            if (g->pokemon[j] != 0) {
++                g->pokemon[j]->SetVisibility(g->pokemon[j]->m_visible);
++            }
++        }
+     }
+ }
+ 
+diff --git a/src/game/pxdvs/app/fight/fightGSfloor.cpp b/src/game/pxdvs/app/fight/fightGSfloor.cpp
+--- a/src/game/pxdvs/app/fight/fightGSfloor.cpp
++++ b/src/game/pxdvs/app/fight/fightGSfloor.cpp
+@@ -71,6 +71,8 @@
+ battleGrid* battleGridGetPtr(void);
+ void battleGridReset(void);
+ void fightMainAllCamera(u32, u32);
++u8 cameraGetType(void);   /* port: the camera state of a floor put by (fightGSfloorPushData) */
++void battleGridShowModels(void);   /* port */
+ void fightFloorLoopValidFightTrainer(FIGHT_FLOOR* floor, GSfloorLoopFunc func, void* data, u8 thread);
+ u8 fightFloorLoopValidFightOutPokemon(FIGHT_FLOOR* floor, GSfloorLoopFunc func, void* data, u8 useAry);
+ u8 fightFloorIsNowEncountSnatchOnly(FIGHT_FLOOR* floor);
+@@ -156,6 +158,13 @@
+     u16 trainerCount;
+     u16 pokemonCount;
+     u8* grid = out->grid;
++    /* port: a move's own camera animation still has the battle camera (camera type 8), and it is released with the
++     * battle's sequences: the battle camera takes it back, as Colosseum's fightGSfloorPushData does, before the camera
++     * puts its state by (patches/series-xd/920) */
++    if (cameraGetType() == 8) {
++        fightMainAllCamera(1, 1);
++        battleGridShowModels();
++    }
+     memcpy(grid, battleGridGetPtr(), sizeof(battleGrid));
+     scan.collect = 1;
+     scan.consume = 0;

@@ -1,0 +1,271 @@
+# Generation 4's rules: what an audit against Pokemon Platinum found the game's own code still doing as Ruby and Sapphire
+# do (host/gen4.c has the port's side of each):
+# - the end of a move (finish_move_effects): a move that hits everyone around goes on to its next target when its script
+#   is one target's (Surf, Discharge, Lava Plume), as the game's own loop does for both foes; and that loop finds a port
+#   effect's script through colo_effect_script, where it read the game's 214-entry table (Heal Block and Captivate, past
+#   its end, crashed a double battle);
+# - the type check (fightSeqWazaTypeCalc) asks the port for the move's type as used (Normalize), for the target's types
+#   as the chart reads them (Roost, Gravity, Iron Ball, Ingrain, Miracle Eye, Foresight, Scrappy) and for its ability
+#   against the user (Mold Breaker gets past Levitate and Wonder Guard; and past Soundproof in fightSeqCheckTokuseiBlock);
+# - a switch-in tells the port its mode (wsCmd4D: 1 is Baton Pass, which hands on Magnet Rise, Aqua Ring, Power Trick,
+#   Gastro Acid, Heal Block and Embargo);
+# - before a move (_wsHitCheckJoutaiSub): no full paralysis with Magic Guard, the roll on confusion's self-hit, and word
+#   to the port once nothing has stopped the move (Last Resort's and the Metronome item's counts);
+# - end_move (WS_WAZAEND) tells the port, for Shell Bell and Life Orb once a move is over;
+# - Rapid Spin (wsCmdBE) blows away Toxic Spikes and Stealth Rock, Psych Up (WS_JIKOANJI) copies Focus Energy, Low Kick
+#   and Grass Knot (wsCmdDD) go by Platinum's weights, Camouflage and Secret Power (wsCmdEB, WS_HIMITUNOTIKARA) are a
+#   building's as Nature Power is, Yawn's sleep is stopped by Leaf Guard in the sun, and consume_pp (wsCmd03) counts
+#   Pressure for a move of the whole field.
+# Without Generation 4's rules each of these answers as the game would.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 49d5e86..827801d 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -7566,7 +7566,8 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+         if ((s8)next >= (s8)a) {
+             fn_80202810(ctx, (void*)0x26);
+             if ((u8)fn_80203CCC(ctx) == 1) {
+-                if ((u16)moveId != 0x48 && (u16)moveId != 0xf) {
++                extern u32 colo_gen4_yawn_ability(void* pokemon, u32 ability);   /* port: Leaf Guard in the sun (host/gen4.c) */
++                if ((u16)moveId != 0x48 && (u16)colo_gen4_yawn_ability(ctx, moveId) != 0xf) {
+                     u8 found = (u8)fn_801F37B0(0, fn_8021C638, ctx, 1) != 1;
+                     if (found == 0) {
+                         /* RULE-EXCEPTION(user-approved): duplicated helper body - fn_80230568_check / fn_80230568_count are inline copies of fn_80229704 and fightCountJoutai (fight_range_80229704.c), which retail inlines here as fn_80229704(8, ctx) - see docs/RULE_EXCEPTIONS.md */
+@@ -16134,7 +16135,15 @@ void fightSeqWazaTypeCalc(u32 r3, u8 r4, u8 r5, u8 r6)
+     }
+     {
+         extern int colo_gen4_status_ignores_types(u32 move, u32 power);   /* port: Platinum's type chart (host/gen4.c) */
++        extern u32 colo_gen4_type_used(u32 attacker, u32 type);
++        extern u32 colo_gen4_type_hit(u32 attacker, u32 defender, u32 move_type, u32 type);
++        extern u32 colo_gen4_type_ability(u32 attacker, u32 ability);
+         if (colo_gen4_status_ignores_types(move, power)) r6 = 1;
++        /* port: Normalize; Roost, Gravity, Iron Ball, Ingrain, Miracle Eye, Foresight and Scrappy; Mold Breaker */
++        moveType = (u16)colo_gen4_type_used(attacker, moveType);
++        defenderType1 = colo_gen4_type_hit(attacker, defender, moveType, defenderType1);
++        defenderType2 = colo_gen4_type_hit(attacker, defender, moveType, defenderType2);
++        defenderAbility = colo_gen4_type_ability(attacker, defenderAbility);
+     }
+     if ((move & 0xffff) != 0xa5 && (move & 0xffff) != 0x164 &&
+         (r6 != 1 || power != 0)) {
+@@ -18171,6 +18180,8 @@ u32 _wsHitCheckJoutaiSub(void)
+     extern u8 fightOutPokemonIsUseHensinBuff();
+     extern u8 fightFloorCheckHuuinWazaFightOutPokemon();
+     extern int colo_gen4_loafs(void* pokemon, int game);   /* port: Truant by Platinum's turns (host/gen4.c) */
++    extern int colo_gen4_magic_guard(void* pokemon);
++    extern void colo_gen4_move_proceeds(void* pokemon);
+     extern s32 fightWazaCheckWriteJoutaiDataId();
+     extern s32 pokemonGetStatus();
+ 
+@@ -18407,6 +18418,10 @@ u32 _wsHitCheckJoutaiSub(void)
+                         /* RULE-EXCEPTION(user-approved): codegen-only cast - (s32)ctx is a cast expression that loop-invariant code motion hoists into retail's preheader copy (r24); the plain variable gives 99.41% - see docs/RULE_EXCEPTIONS.md */
+                         fightFloorSetStatus(0, 0, 0x43, 0, (s32)ctx);
+                         effectValue = fightSeqCalcDamage((u32)ctx, (u32)ctx, subCtx, 1, 0x28, -1);
++                        {
++                            extern s32 colo_gen4_self_hit(s32 damage);   /* port: Platinum rolls it (host/gen4.c) */
++                            effectValue = (u32)colo_gen4_self_hit((s32)effectValue);
++                        }
+                         wazaSetStatus((void*)transformed, 0, 0x2d, 0, effectValue);
+                         pokemonSetStatus(ctx, 0, 0x107, 0, 1);
+                         lbl_8047B618 = lbl_8047B618 | 0x80000;
+@@ -18418,7 +18433,7 @@ u32 _wsHitCheckJoutaiSub(void)
+             lbl_8047B644++;
+             break;
+         case 10:
+-            if (fightOutPokemonIsPokemonJoutaiDataId(ctx, 5) == 1 && ((u16)GSrand__c1278() % 4) == 0) {
++            if (fightOutPokemonIsPokemonJoutaiDataId(ctx, 5) == 1 && !colo_gen4_magic_guard(ctx) && ((u16)GSrand__c1278() % 4) == 0) {   /* port: Magic Guard (host/gen4.c) */
+                 pokemonSetStatus(ctx, 0, 0x106, 0, 1);
+                 fightOutPokemonInitJoutaiKeep(ctx);
+                 result = 1;
+@@ -18517,6 +18532,9 @@ u32 _wsHitCheckJoutaiSub(void)
+         }
+     } while ((s32)lbl_8047B644 != 0xf && (u8)result == 0);
+ 
++    if ((s32)lbl_8047B644 == 0xf && (u8)result == 0) {
++        colo_gen4_move_proceeds(ctx);   /* port: Last Resort's and a Metronome's counts (host/gen4.c) */
++    }
+     if ((u8)result == 2 && fightOutPokemonIsUseHensinBuff(ctx) == 1) {
+         fightOutPokemonSetHensinPokemonStatusId(ctx, 0x7c, 0, 0);
+     }
+diff --git a/src/game/fight_range_80211A00_exact_80214450.c b/src/game/fight_range_80211A00_exact_80214450.c
+index 9ebfb85..e7e0a8a 100644
+--- a/src/game/fight_range_80211A00_exact_80214450.c
++++ b/src/game/fight_range_80211A00_exact_80214450.c
+@@ -359,7 +359,7 @@ void wsCmdEB(void)
+ 
+   uVar2 = fn_801F54A4(0,0,0xf,0);
+   uVar1 = fn_801F025C(0x11,0);
+-  uVar3 = fn_80136428(uVar2);
++  uVar3 = colo_gen4_rules() ? 0 : fn_80136428(uVar2);   /* port: Normal, as Platinum's in a building (sTerrainType) */
+   cVar4 = fn_80207AE0(uVar1,uVar3);
+   if (cVar4 == 0) {
+     for (uVar5 = 0; (uVar5 & 0xff) < 2; uVar5 = uVar5 + 1) {
+@@ -561,7 +561,7 @@ void WS_HIMITUNOTIKARA(void)
+   u32 pc;
+   u8* status;
+   uVar1 = fn_801F54A4(0,0,0xf,0);
+-  uVar2 = fn_80136468(uVar1);
++  uVar2 = colo_gen4_rules() ? 5 : fn_80136468(uVar1);   /* port: paralysis, as Platinum's in a building (sTerrainSideEffect) */
+   status = lbl_80478D78;
+   pc = *(volatile u32*)&lbl_8047B610;
+   status[3] = uVar2;
+@@ -904,6 +904,12 @@ void wsCmdDD(void) {
+         if (thr > result) break;
+     }
+     val = (thr != 0xFFFF) ? lbl_80279F88[i + 1] : 0x78;
++    {
++        /* port: under Generation 4's rules, by Platinum's weights in hectograms (host/gen4.c) */
++        extern s32 colo_gen4_weight_power(u32 defender);
++        s32 gen4 = colo_gen4_weight_power((u32)ctx2);
++        if (gen4 >= 0) val = (u16)gen4;
++    }
+     fn_8011BBD8(obj, 0, 0x2f, 0, val);
+     lbl_8047B610 += 1;
+ }
+diff --git a/src/game/fight_range_8021FAD4.c b/src/game/fight_range_8021FAD4.c
+index 7a6bb13..80e1500 100644
+--- a/src/game/fight_range_8021FAD4.c
++++ b/src/game/fight_range_8021FAD4.c
+@@ -379,6 +379,26 @@ void wsCmd49(void)
+             break;
+ 
+         case 16:
++            {
++                /* port: under Generation 4's rules a move that hits everyone around goes on to its next target, as the
++                   game's own does for both foes below (host/gen4.c) */
++                extern u32 colo_gen4_spread_next(u32 attacker, u32 defender, u32 range, u32 effect);
++                extern u32 colo_effect_script(u32 effect);
++                if ((lbl_8047B618 & 0x80000) == 0 &&
++                    (u16)fightFloorGetStatus(0, 0, 0x19, 0) >= 2 &&
++                    pokemonGetStatus(attacker, 0, 0x109, 0) == 0 &&
++                    (other = colo_gen4_spread_next(attacker, defender, moveType, moveEffect)) != 0) {
++                    fightFloorSetStatus(0, 0, 0x43, 0, other);
++                    fightWazaInitLoop(moveStatus);
++                    lbl_80478D78[3] = 0;
++                    lbl_80478D78[6] = 0;
++                    lbl_8047B618 = (lbl_8047B618 & 0xFFFFBFBF) | 0x200;
++                    lbl_8047B627 = 0;
++                    wsRunScript(lbl_8047B62C, lbl_80379BF4, 0);
++                    lbl_8047B610 = (u8*)colo_effect_script(moveEffect);
++                    return;
++                }
++            }
+             if ((lbl_8047B618 & 0x80000) == 0 &&
+                 (u16)fightFloorGetStatus(0, 0, 0x19, 0) >= 2 &&
+                 pokemonGetStatus(attacker, 0, 0x109, 0) == 0 &&
+@@ -397,7 +417,10 @@ void wsCmd49(void)
+                     lbl_8047B618 = flags2 | 0x200;
+                     lbl_8047B627 = 0;
+                     wsRunScript(lbl_8047B62C, lbl_80379BF4, 0);
+-                    lbl_8047B610 = (u8*)lbl_80379BFF[moveEffect];
++                    {
++                        extern u32 colo_effect_script(u32 effect);   /* port: the port's effects too, past the game's 214 (host/gen4.c) */
++                        lbl_8047B610 = (u8*)colo_effect_script(moveEffect);
++                    }
+                     return;
+                     }
+                 }
+diff --git a/src/game/fight_range_80229C28.c b/src/game/fight_range_80229C28.c
+index abaedee..2675057 100644
+--- a/src/game/fight_range_80229C28.c
++++ b/src/game/fight_range_80229C28.c
+@@ -110,6 +110,10 @@ static inline u8 fightSeqCheckTokuseiBlock(u32 attacker, u32 defender)
+     fightOutPokemonGetTokuseiDataId(attacker);
+     move = fightOutPokemonGetUseWazaDataId(attacker);
+     ability = fightOutPokemonGetTokuseiDataId(defender);
++    {
++        extern u32 colo_gen4_type_ability(u32 attacker, u32 ability);   /* port: Mold Breaker gets past Soundproof (host/gen4.c) */
++        ability = (u16)colo_gen4_type_ability(attacker, ability);
++    }
+     blocked = 0;
+     switch (ability) {
+     case 0x2b:
+diff --git a/src/game/fight_range_exact_80217018.c b/src/game/fight_range_exact_80217018.c
+index cfb36a9..d9f70cb 100644
+--- a/src/game/fight_range_exact_80217018.c
++++ b/src/game/fight_range_exact_80217018.c
+@@ -398,6 +398,10 @@ void wsCmdBE(void) {
+         fn_801F6EEC(sub, 0x4a);
+         wsRunScript__c500(lbl_8047B62C, (void*)lbl_80378F25, 0);
+     }
++    {
++        extern void colo_gen4_rapid_spin(u32 attacker);   /* port: Toxic Spikes and Stealth Rock too (host/gen4.c) */
++        colo_gen4_rapid_spin(ctx1);
++    }
+     lbl_8047B610 = lbl_8047B610 + 1;
+ }
+ #undef fn_801F6EEC
+@@ -425,6 +429,10 @@ void WS_JIKOANJI(void)
+   uVar1 = fn_801F025C(0x11,0);
+   uVar2 = fn_801F025C(0x12,0);
+   fn_80201600(uVar1,uVar2);
++  {
++    extern void colo_gen4_psych_up(u32 attacker, u32 defender);   /* port: Focus Energy too (host/gen4.c) */
++    colo_gen4_psych_up(uVar1, uVar2);
++  }
+   lbl_8047B610 = lbl_8047B610 + 5;
+   return;
+ }
+diff --git a/src/game/fight_range_exact_8021D9C0.c b/src/game/fight_range_exact_8021D9C0.c
+index 1a489b0..b1f13a5 100644
+--- a/src/game/fight_range_exact_8021D9C0.c
++++ b/src/game/fight_range_exact_8021D9C0.c
+@@ -1059,8 +1059,8 @@ void wsCmd4D(void) { u32 colo_r3_1 = 0;
+     context = fightTargetGetPtrAsNowFightType(
+         (targetId = lbl_8047B610[1], scriptMode = lbl_8047B610[2], targetId), 0);
+     {
+-        extern void colo_gen4_switched_in(u32 pokemon);   /* port: a Pokemon comes out in this one's place (host/gen4.c) */
+-        colo_gen4_switched_in(context);
++        extern void colo_gen4_switched_in(u32 pokemon, u32 mode);   /* port: a Pokemon comes out in this one's place; mode 1 is Baton Pass (host/gen4.c) */
++        colo_gen4_switched_in(context, scriptMode);
+     }
+     entryId = pokemonGetStatus__c1434(context, 0, 0x121, 0);
+     pokemon = pokemonGetStatus__c1434(context, 0, 0xD5, 0);
+diff --git a/src/game/fight_range_exact_80222110.c b/src/game/fight_range_exact_80222110.c
+index e46c698..aacc78b 100644
+--- a/src/game/fight_range_exact_80222110.c
++++ b/src/game/fight_range_exact_80222110.c
+@@ -191,7 +191,13 @@ void WS_SPEABIEND(void) { lbl_8047B614 = 2; }
+ 
+ void WS_SEQEND(void) { lbl_8047B614 = 1; }
+ 
+-void WS_WAZAEND(void) { lbl_8047B614 = 1; }
++void WS_WAZAEND(void) {
++    {
++        extern void colo_gen4_move_ends(void);   /* port: Shell Bell and Life Orb, once the move is over (host/gen4.c) */
++        colo_gen4_move_ends();
++    }
++    lbl_8047B614 = 1;
++}
+ 
+ void WS_SEQRET(void) { lbl_8047B614 = 2; }
+ 
+diff --git a/src/game/fight_range_exact_80226134.c b/src/game/fight_range_exact_80226134.c
+index 6bd9276..667becc 100644
+--- a/src/game/fight_range_exact_80226134.c
++++ b/src/game/fight_range_exact_80226134.c
+@@ -408,6 +408,10 @@ void wsCmd0B(void)
+                 pokemonSetStatus((void*)target, 0, 0x11b, 0, pokemon);
+             }
+             wazaSetStatus(move, 0, 0x2e, 0, pokemon);
++            {
++                extern void colo_gen4_substitute_hit(u32 target, u32 dealt);   /* port: Shell Bell counts it (host/gen4.c) */
++                colo_gen4_substitute_hit(target, pokemon);
++            }
+             fightOutPokemonSetJoutaiMigawariHp(target, substituteHp);
+             fightMenuOpenMsg__c1571(0x75b1);
+             fightMainWaitFrame(0x40);
+diff --git a/src/game/fight_range_exact_8022808C.c b/src/game/fight_range_exact_8022808C.c
+index 6eadaea..b854f8b 100644
+--- a/src/game/fight_range_exact_8022808C.c
++++ b/src/game/fight_range_exact_8022808C.c
+@@ -48,6 +48,10 @@ void wsCmd03(void)
+     if ((lbl_8047B618 & 0xa00) == 0) {
+         move = fightOutPokemonGetUseWazaDataId(attacker);
+         moveField = (u8)wazaGetStatus__c1849(0, move, 5, 0);
++        {
++            extern u32 colo_gen4_pp_range(u32 move, u32 range);   /* port: Pressure and the field's moves (host/gen4.c) */
++            moveField = (u8)colo_gen4_pp_range(move, moveField);
++        }
+         statusSlot = (s8)wazaGetStatus__c1849(statusSlot, 0, 0x26, 0);
+         pp = (u8)pokemonGetStatus(pokemon, 0, 0x80, (s8)statusSlot);
+ 

@@ -1,0 +1,28 @@
+# XD's Disc Case (Key Items > DISC CASE) would not move its cursor, and leaving it froze the game (Discord report
+# Nov 16). The list keeps its state in Data, a variable of an unnamed namespace that the decomp declares inside
+# extern "C", so clang called it plain Data. The port gives a C name the address of the retail symbol of that name,
+# and the retail global Data (0x804282E4) is the bag's state in menuPocket.cpp: the Disc Case's own is the file-local
+# Data__34@unnamed@menuPocketBattleDisk_cpp@ (0x80424058). So opening the Disc Case cleared the open bag's state
+# (trainer, hero, mode...), the bag's frame work then wrote over the list's scroll and active flags so the cursor
+# never moved, and closing the bag on that cleared state hung the field. Given C++ linkage, the name is mangled,
+# and Data is the file's own variable, as every other unnamed-namespace variable in XD is.
+--- a/src/game/menuPocketBattleDisk.cpp
++++ b/src/game/menuPocketBattleDisk.cpp
+@@ -148,6 +148,9 @@
+ bool deckDataVirtualDB_GetFlagData(u16 id);
+ void menuPtPlaySe(u32 id);
+ }
++/* C++ linkage, so the name is the file's own: in extern "C", clang called it plain Data, and the port gave it the
++   address of the retail global Data, which is menuPocket.cpp's bag state */
++extern "C++" {
+ namespace {
+ struct MenuPos {
+     s16 top;
+@@ -174,6 +177,7 @@
+ static BattleDiskData Data;
+ #endif
+ }
++}
+ 
+ extern "C" {
+ s32 menuPocketBattleDiskCtrl(void *p0);

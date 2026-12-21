@@ -1,0 +1,116 @@
+# Online battle timers (host/xd/online.c), as Colosseum's (series 63-online-timers, host/online.c): XD's VS MODE battle
+# keeps them in host/xd/online.c while online.
+# - Each player's choice time, in real time: fightTimerCommandIsOver and fightTimerCommandGetNokoriTime ask
+# colo_online_choice_over and colo_online_choice_left, and fightTimerCommandInit begins a new countdown. VS MODE's fight
+# kind is XD's link battle, whose menus close themselves when the time is up, and the menu loop chooses for the player.
+# - The battle's time, a clock both games share (XD's and Colosseum's alike), as the two games keep different time:
+# fightTimerAllIsOver asks colo_online_battle_time_up, fightTimerAllGetNokoriTime shows colo_online_battle_time_left, and
+# fightTimerAllStart starts that clock.
+# When the battle's time runs out with both sides the same, the game gives the win to the second side: online, it's a
+# draw, as in Colosseum.
+diff --git a/src/game/pxdvs/app/fight/fightFloor.cpp b/src/game/pxdvs/app/fight/fightFloor.cpp
+index 4c37a8a..559d00f 100644
+--- a/src/game/pxdvs/app/fight/fightFloor.cpp
++++ b/src/game/pxdvs/app/fight/fightFloor.cpp
+@@ -2693,6 +2693,16 @@ void fightFloorSetTimeOutAllFightResult(FIGHT_FLOOR* floor) {
+             fightFloorSetFightResultId(floor, 3);
+         }
+     }
++#ifdef COLO_XD
++    {
++        /* online (host/xd/online.c): both sides the same, which the game gives to the second side, is a draw, as in
++         * Colosseum's online battles */
++        extern s32 colo_online_time_out_draw(void);
++        if (nokori1 == nokori2 && rate1 == rate2 && colo_online_time_out_draw()) {
++            fightFloorSetFightResultId(floor, 7);
++        }
++    }
++#endif
+ }
+ }
+ 
+diff --git a/src/game/pxdvs/app/fight/fightTimer/fightTimer.cpp b/src/game/pxdvs/app/fight/fightTimer/fightTimer.cpp
+index ad3d828..51cdb20 100644
+--- a/src/game/pxdvs/app/fight/fightTimer/fightTimer.cpp
++++ b/src/game/pxdvs/app/fight/fightTimer/fightTimer.cpp
+@@ -34,6 +34,17 @@ void fightTimerThreadFunc(FightTimer* timer);
+ static FightTimer gCommandTimer;
+ static FightTimer gBattleTimer;
+ 
++#ifdef COLO_XD
++/* online battles (host/xd/online.c, as host/online.c's): this player's choice time in real time, and the battle's
++ * time by a clock both games share, -1 for the game's own timers */
++s32 colo_online_choice_over(void);
++s32 colo_online_choice_left(void);
++void colo_online_choice_timer_init(void);
++s32 colo_online_battle_time_up(void);
++s32 colo_online_battle_time_left(void);
++void colo_online_battle_timer_start(void);
++#endif
++
+ f32 fightTimerSecondsToFrames(f32 seconds) {
+     if (seconds < 0.0f) {
+         return 0.0f;
+@@ -46,10 +57,22 @@ void fightTimerCommandTerminate(void) {
+ }
+ 
+ bool fightTimerCommandIsOver(void) {
++#ifdef COLO_XD
++    s32 online = colo_online_choice_over();
++    if (online >= 0) {
++        return online;
++    }
++#endif
+     return fightTimerIsOver(&gCommandTimer);
+ }
+ 
+ f32 fightTimerCommandGetNokoriTime(void) {
++#ifdef COLO_XD
++    s32 online = colo_online_choice_left();
++    if (online >= 0) {
++        return (f32)online;
++    }
++#endif
+     return fightTimerGetNokoriTime(&gCommandTimer);
+ }
+ 
+@@ -62,14 +85,29 @@ void fightTimerCommandStart(void) {
+ }
+ 
+ void fightTimerCommandInit(void) {
++#ifdef COLO_XD
++    colo_online_choice_timer_init();
++#endif
+     fightTimerInit(&gCommandTimer, menuCBRule_GetCommandTimeLimit());
+ }
+ 
+ bool fightTimerAllIsOver(void) {
++#ifdef COLO_XD
++    s32 online = colo_online_battle_time_up();
++    if (online >= 0) {
++        return online;
++    }
++#endif
+     return fightTimerIsOver(&gBattleTimer);
+ }
+ 
+ f32 fightTimerAllGetNokoriTime(void) {
++#ifdef COLO_XD
++    s32 online = colo_online_battle_time_left();
++    if (online >= 0) {
++        return (f32)online;
++    }
++#endif
+     return fightTimerGetNokoriTime(&gBattleTimer);
+ }
+ 
+@@ -78,6 +116,9 @@ bool fightTimerAllBlock(void) {
+ }
+ 
+ void fightTimerAllStart(void) {
++#ifdef COLO_XD
++    colo_online_battle_timer_start();
++#endif
+     fightTimerStart(&gBattleTimer);
+ }
+ 

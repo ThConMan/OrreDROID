@@ -1,0 +1,640 @@
+# XD's calls that tools/check_calls.py finds disagreeing with the function's definition, other than narrowed results.
+# - order and args: the decomp's own PC declarations (its #else of __MWERKS__) for the calls that pass a mode or an
+# extra argument the definition doesn't take, or the floats in another place than the definition's: script commands
+# (AppScript cmpCamera: the camera's target, position, rotation and field of view; cmpPeople: walk to a person, inside
+# check), the battle camera, move cameras, env maps, ground planes, particles, shapes, the party menu's off-screen
+# buffer and pushed boxes. Integers and floats go in separate registers on the console and in System V, so these
+# worked on Linux and macOS but not with Microsoft's convention, where position is everything. The extra argument
+# the definitions don't read (the encounter floor, Destiny Bond's check) is 0.
+# - value: void functions whose result their callers use return the result their last call leaves in r3, as retail's
+# code does (menuOpen's menu choice, the battle's move and item messages, the script's caught Pokemon, the follower
+# checks, sound volume and stop, the off-screen flag, the bag, the menu cursor's alpha, the token of a shape).
+# - float: MusyX's sndSqrt (the stream low-pass filter's coefficient) called math.h's sqrt(float), which isn't inlined
+# here, so the call reached the host's double sqrt with a float. It takes the float square root.
+diff --git a/extern/musyx/src/musyx/runtime/snd_service.c b/extern/musyx/src/musyx/runtime/snd_service.c
+index 0024318..90bcfc2 100644
+--- a/extern/musyx/src/musyx/runtime/snd_service.c
++++ b/extern/musyx/src/musyx/runtime/snd_service.c
+@@ -251,7 +251,8 @@ skip_neg2:
+   blr
+ }
+ #else  // __MWERKS__
+-float sndSqrt(register float x) { return sqrt(x); }
++/* port: math.h's inline sqrt(float) is not inlined here, so the call reached the host's double sqrt with a float */
++float sndSqrt(register float x) { return __builtin_sqrtf(x); }
+ 
+ float sndCos(register float x) { return cos(x); }
+ #endif // __MWERKS__
+diff --git a/src/game/gbaCommand.cpp b/src/game/gbaCommand.cpp
+index 2542bfe..8c796df 100644
+--- a/src/game/gbaCommand.cpp
++++ b/src/game/gbaCommand.cpp
+@@ -121,7 +121,7 @@ FightTypeData* fightTypeDataBiosGetPtr(u16 id);
+ u8 fightTypeDataBiosGetTrainerNum(FightTypeData* data);
+ u8 gamedataAttestBiosGetLangareaId(GamedataAttest* attest);
+ s32 gbaCommandChangePokemon(s32 p0, GCsptr p1, u32 p2, s32 p3);
+-void gbaCommandChangePokemonEnd(s32 p0);
++s32 gbaCommandChangePokemonEnd(s32 p0);
+ s32 gbaCommandChangePokemonIsPrepared(s32 p0);
+ s32 gbaCommandEntryPokemon(u32 p0, void *p1);
+ void gbaCommandEntryRequest(s32 p0, s32 p1, s32 p2, s32 p3);
+@@ -198,8 +198,8 @@ u32 gba_SIProbe(s32 p0) {
+ extern "C" {
+ #pragma push
+ #pragma peephole off
+-void gbaCommandChangePokemonEnd(s32 p0) {
+-    PKJB_ExchangeEnd(p0 - 1);
++s32 gbaCommandChangePokemonEnd(s32 p0) {
++    return PKJB_ExchangeEnd(p0 - 1);
+ }
+ #pragma pop
+ }
+diff --git a/src/game/menuCB_Rule.cpp b/src/game/menuCB_Rule.cpp
+index cd6c6be..0c6ce17 100644
+--- a/src/game/menuCB_Rule.cpp
++++ b/src/game/menuCB_Rule.cpp
+@@ -642,8 +642,8 @@ s16 menuCBRule_ParticipationPokemonMax2(void) {
+     return max;
+ }
+ 
+-void menuCBRule_ParticipationPokemonMax(void) {
+-    menuCBRule_ParticipationPokemonMax2();
++s16 menuCBRule_ParticipationPokemonMax(void) {
++    return menuCBRule_ParticipationPokemonMax2();
+ }
+ 
+ CBRule* menuCBRule_ConstantRule2(s32 type) {
+diff --git a/src/game/menuPocket.cpp b/src/game/menuPocket.cpp
+index e776816..c5f8041 100644
+--- a/src/game/menuPocket.cpp
++++ b/src/game/menuPocket.cpp
+@@ -478,13 +478,13 @@ u16 menuPocket2Open(int mode, int* slot, void* arg)
+ }
+ 
+ extern "C" {
+-void menuPocket2Call(int mode, int shop, Hero* hero)
++u16 menuPocket2Call(int mode, int shop, Hero* hero)
+ {
+     memset(&Data, 0, POCKET_DATA_CLEAR);
+     Data.mode = mode;
+     Data.hero = hero;
+     Data.shop = shop;
+-    _menuPocketLoop();
++    return _menuPocketLoop();
+ }
+ }
+ 
+diff --git a/src/game/menuPokemon.cpp b/src/game/menuPokemon.cpp
+index 502819b..0903ea5 100644
+--- a/src/game/menuPokemon.cpp
++++ b/src/game/menuPokemon.cpp
+@@ -109,14 +109,14 @@ void floorSetFadeScript(u32, u32);
+ void floorWaitForChange(void);
+ void GSthreadSwitch(void);
+ u8 GSgfxVideoGetVsyncRate(void);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void menuCreateOffScreen(u8, f32, f32);
+ #else
+ void menuCreateOffScreen(f32, f32);
+ #define menuCreateOffScreen(a, ...) ((void)(a), menuCreateOffScreen(__VA_ARGS__))
+ #endif
+ u8 menuGetOffScreenFlag(void);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void menuReleaseOffScreen(u8, f32);
+ #else
+ void menuReleaseOffScreen(f32);
+diff --git a/src/game/menuSub.cpp b/src/game/menuSub.cpp
+index 1b8c0bd..2cfbc71 100644
+--- a/src/game/menuSub.cpp
++++ b/src/game/menuSub.cpp
+@@ -327,8 +327,8 @@ static void _menuSubDrawCursorBackSub(GSgfxLayerID layer, s32 x, s32 y, s32 w, s
+ 
+ extern "C" {
+ 
+-void menuSubAnimAlpha(void) {
+-    _animAlpha();
++s32 menuSubAnimAlpha(void) {
++    return _animAlpha();
+ }
+ 
+ }
+@@ -578,13 +578,13 @@ s32 menuSubGetPokemonSexForDisp(void* pokemon) {
+     return pokemonGetSex(pokemon);
+ }
+ 
+-void menuSubOpenColosseumEnter(void) {
++u32 menuSubOpenColosseumEnter(void) {
+     s32 values[3];
+ 
+     values[0] = *(s32*)((u8*)menuItemBiosGetPtr(0x13, 0x34) + 0x10);
+     values[1] = *(s32*)((u8*)menuItemBiosGetPtr(0x13, 0x35) + 0x10);
+     values[2] = *(s32*)((u8*)menuItemBiosGetPtr(0x13, 0x36) + 0x10);
+-    menuSubOpenSelect2(0, values, 3, 0x32, 0x32, 0, 3, 1);
++    return menuSubOpenSelect2(0, values, 3, 0x32, 0x32, 0, 3, 1);
+ }
+ 
+ PCRET(s8) menuSubOpenYesNo(u8 type, s16 x, s16 y, s32 initial) {
+diff --git a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
+index f206748..5f9368f 100644
+--- a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
++++ b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
+@@ -98,11 +98,11 @@ f32 PSVECDistance(const register Vec* a, const register Vec* b);
+ void PSVECScale(const register Vec* src, register Vec* dst, register f32 scale);
+ asm void PSVECSubtract(const register Vec* a, const register Vec* b, register Vec* a_b);
+ double cos(double x);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ u8 gimmickBoxFixDistanceForPushBox(f32*, s32, f32, f32, f32);
+ #else
+ s32 gimmickBoxFixDistanceForPushBox(f32 fx, f32 fz, f32* dist, void* w);
+-#define gimmickBoxFixDistanceForPushBox(d, w, fx, fz, extra) ((void)(extra), gimmickBoxFixDistanceForPushBox((fx), (fz), (d), (void*)(uintptr_t)(u32)(w)))
++#define gimmickBoxFixDistanceForPushBox(d, w, fx, fz, extra) ((void)(extra), gimmickBoxFixDistanceForPushBox((fx), (fz), (d), (void*)(__UINTPTR_TYPE__)(u32)(w)))
+ #endif
+ u8 gimmickBoxIsBox(s32);
+ s32 heroGetFollower();
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/c_func.cpp b/src/game/pxdvs/GSAPI/GSgfxM/c_func.cpp
+index c5e048e..97bec1d 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/c_func.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/c_func.cpp
+@@ -110,8 +110,8 @@ Mtx* GSgfxMatrixGetPtr(int which) {
+     return NULL;
+ }
+ 
+-void GSgfxTokenMark(void) {
+-    gsgfxState->layer->tokenMark();
++u16 GSgfxTokenMark(void) {
++    return gsgfxState->layer->tokenMark();
+ }
+ 
+ void GSgfxDLDraw(GSgfxDL* dl) {
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/GSmodelExt.cpp b/src/game/pxdvs/GSAPI/GSmodel/GSmodelExt.cpp
+index f2cc079..9ff5878 100644
+--- a/src/game/pxdvs/GSAPI/GSmodel/GSmodelExt.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/GSmodelExt.cpp
+@@ -194,7 +194,7 @@ void GSmaterialGetModulate(GSmaterial* mat, void* color);
+ void GSmaterialSetModulate(GSmaterial* mat, void* color);
+ void GSmaterialSetColorChannels(GSmaterial* mat, void* channels);
+ void GSmaterialSetEnvMapBlendValue(GSmaterial* mat, f32 value);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void GSmaterialSetEnvMapParams(GSmaterial* mat, u32 a, u32 b, GStexture* tex, f32 blend);
+ #else
+ void GSmaterialSetEnvMapParams(GSmaterial* mat, u32 a, u32 b, f32 blend, GStexture* tex);
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+index c7c728a..c9d4512 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+@@ -343,7 +343,7 @@ void* memset(void* dst, int val, size_t n);
+ s32 particleEngineInit();
+ s32 particleEnginePostUpdate();
+ s32 particleEngineRender(void*);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ s32 particleEngineUpdate(u8, f32);
+ #else
+ void particleEngineUpdate(f32 dt);
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/peModel.cpp b/src/game/pxdvs/GSAPI/GSparticle/peModel.cpp
+index e5b5b6c..43194ac 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/peModel.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/peModel.cpp
+@@ -315,7 +315,7 @@ void HSD_JObjReqAnimAll(HSD_JObj* jobj, f32 frame);
+ void HSD_JObjAnimAll(HSD_JObj* jobj);
+ void HSD_JObjDispAll(HSD_JObj* jobj, Mtx34* vmtx, u32 flags, u32 rendermode);
+ u8 GSgfxVideoGetVsyncRate();
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void shapeUpdate(u16 id, s16 instance, f32 dt);
+ #else
+ void shapeUpdate(u16 id, f32 dt, s16 instance);
+diff --git a/src/game/pxdvs/app/battleGrid/battleCamera.cpp b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+index 527ce72..0fb377b 100644
+--- a/src/game/pxdvs/app/battleGrid/battleCamera.cpp
++++ b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+@@ -160,13 +160,13 @@ void cameraSetOffsetScale(GSvec* scale);
+ void cameraSetMirrorFlag(u8 flag);
+ void cameraSetPosition(GSvec* pos);
+ void cameraMovePosition(int mode, GSvec* pos, f32 time);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void cameraMoveRotationXYZ(int mode, f32 x, f32 y, f32 z, f32 time);
+ #else
+ void cameraMoveRotationXYZ(f32 x, f32 y, f32 z, f32 time);
+ #define cameraMoveRotationXYZ(mode, ...) ((void)(mode), cameraMoveRotationXYZ(__VA_ARGS__))
+ #endif
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void cameraMoveFov(int mode, f32 fov, f32 time);
+ #else
+ void cameraMoveFov(f32 fov, f32 time);
+diff --git a/src/game/pxdvs/app/battleGrid/wazaSequenceCamera.cpp b/src/game/pxdvs/app/battleGrid/wazaSequenceCamera.cpp
+index 88ce2e3..0bb6ce0 100644
+--- a/src/game/pxdvs/app/battleGrid/wazaSequenceCamera.cpp
++++ b/src/game/pxdvs/app/battleGrid/wazaSequenceCamera.cpp
+@@ -215,7 +215,7 @@ static inline void FovMix(u8 choice, f32* mixStart, f32* mixEnd) {
+     }
+ }
+ 
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ extern "C" void cameraMoveRotationXYZ(int, f32 x, f32 y, f32 z, f32 time);
+ #else
+ extern "C" void cameraMoveRotationXYZ(f32 x, f32 y, f32 z, f32 time);
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+index 7117868..e434070 100644
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -267,7 +267,7 @@ u16* GSmsgGetGSchar(u32);
+ u32 floorGetCurrentGroupID(void);
+ u8 menuCBBios_CurrentlyWorkingToolBattle(void);
+ u32 fightFloor_GetEncountDataId(FIGHT_FLOOR*);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ u32 fightFloor_GetEncountFloorId();
+ #else
+ u32 fightFloor_GetEncountFloorId(void* floor);
+diff --git a/src/game/pxdvs/app/fight/fightMenu.cpp b/src/game/pxdvs/app/fight/fightMenu.cpp
+index 952a336..30bbea3 100644
+--- a/src/game/pxdvs/app/fight/fightMenu.cpp
++++ b/src/game/pxdvs/app/fight/fightMenu.cpp
+@@ -244,8 +244,8 @@ extern "C" void fightMenuSubMenuLvupStatus(s16* now, s16* old, s16* diff);
+ extern "C" s32 fightMenuWazaWasure(void* pokemon, void* waza);
+ extern "C" void fightMenuCloseLevelUpStatusMenu(void);
+ extern "C" u8 fightMenuYesNo(void);
+-extern "C" void fightMenuWazaKoukaMsg(u32 msg, GCuptr value, u16 item);
+-extern "C" void fightMenuWazaOutMsg(GCuptr value, u16 waza);
++extern "C" u32 fightMenuWazaKoukaMsg(u32 msg, GCuptr value, u16 item);
++extern "C" u32 fightMenuWazaOutMsg(GCuptr value, u16 waza);
+ extern "C" void fightMsgctrlSetValue(s32 id, GCuptr value);
+ extern "C" void fightMenuCloseMsg(void);
+ extern "C" u32 fightMenuOpenTrainerMsg(u32 msg);
+@@ -1349,7 +1349,7 @@ void fightMsgctrlSetValue(s32 id, GCuptr value)
+ }
+ 
+ extern "C" {
+-void fightMenuWazaOutMsg(GCuptr value, u16 waza)
++u32 fightMenuWazaOutMsg(GCuptr value, u16 waza)
+ {
+     GCuptr type;
+ 
+@@ -1358,19 +1358,19 @@ void fightMenuWazaOutMsg(GCuptr value, u16 waza)
+     fightMsgctrlSetValue(0xD, type);
+     fightMsgctrlSetValue(0x28, GSmsgGetGSchar(wazaGetStatus(0, waza, 1, 0)));
+     fightMsgctrlSetValue(0xE, GSmsgGetGSchar(wazaGetStatus(0, waza, 0xB, 0)));
+-    fightMenuOpenMsg(0x4F6D);
++    return fightMenuOpenMsg(0x4F6D);
+ }
+ }
+ 
+ extern "C" {
+-void fightMenuWazaKoukaMsg(u32 msg, GCuptr value, u16 item)
++u32 fightMenuWazaKoukaMsg(u32 msg, GCuptr value, u16 item)
+ {
+     GCuptr name;
+ 
+     fightMsgctrlSetValue(0x10, value);
+     name = GSmsgGetGSchar(itemGetStatus(0, item, 1, 0));
+     fightMsgctrlSetValue(0x29, name);
+-    fightMenuOpenMsg(msg);
++    return fightMenuOpenMsg(msg);
+ }
+ }
+ 
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 7f6c9be..ed23101 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -113,7 +113,7 @@ u8 menuCBRule_EnableSkillSwap(void);
+ u8 menuCBRule_EnableSkill_Michidure(void);
+ u8 menuCBRule_EnableSkill_SonicBoom(void);
+ void fightSeqWazaSeqSet(u8 arg, s32 flag);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ u8 fightSeqMichidureCheckAct(void);
+ #else
+ void fightSeqMichidureCheckAct(void* cmd);
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
+index 33bfa73..3fb0982 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
+@@ -43,7 +43,7 @@ void fightSeq_JumpWazaSeq(void* target);
+ FightOutPokemon* fightTargetGetPtrAsNowFightType(u16 slotType, void* ptr);
+ s32 fightFloor_GetFightType(void* floor);
+ u8 fightFloor_GetFightKind(void* floor);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ u32 fightFloor_GetEncountFloorId(void);
+ #else
+ u32 fightFloor_GetEncountFloorId(void* floor);
+diff --git a/src/game/pxdvs/app/hero/heroMove.cpp b/src/game/pxdvs/app/hero/heroMove.cpp
+index 7c32995..522505e 100644
+--- a/src/game/pxdvs/app/hero/heroMove.cpp
++++ b/src/game/pxdvs/app/hero/heroMove.cpp
+@@ -321,7 +321,7 @@ extern "C" f32 peopleInfoBiosGetColBallSize(void*);
+ extern "C" bool GScolsys2HitCollision(Vec3*, Vec3*, f32, Vec3*);
+ extern "C" s32 GScolsys2HumanCollision(s32, Vec3*, Vec3*, void*);
+ extern "C" s32 heroGetFollower(void);
+-extern "C" void heroMoveGetResID(u32*, u32*, HEROMOVE_MEMBER);
++extern "C" u8 heroMoveGetResID(u32*, u32*, HEROMOVE_MEMBER);
+ extern "C" u8 peopleCheckFlag(u32, u32, u32);
+ extern "C" u32 peopleGetHumanID(u32, u32);
+ extern "C" PeopleWork* peopleSearchID(u32);
+@@ -389,7 +389,7 @@ static void remakeFormation();
+ extern "C" bool heroMoveIsMember(HEROMOVE_MEMBER member);
+ extern "C" u8 heroMoveSetNeckMode(s32 member, s32 mode);
+ extern "C" s32 heroMoveGetNeckMode(s32 member);
+-extern "C" void heroMoveGetResID(u32* group, u32* id, HEROMOVE_MEMBER member);
++extern "C" u8 heroMoveGetResID(u32* group, u32* id, HEROMOVE_MEMBER member);
+ extern "C" s32 heroMoveMain();
+ static f32 moveLeader(HEROMOVE_MEMBER member);
+ static f32 moveLeaderPosition(HEROMOVE_MEMBER member);
+@@ -960,7 +960,7 @@ s32 heroMoveGetNeckMode(s32 member) {
+ }
+ 
+ extern "C" {
+-void heroMoveGetResID(u32* group, u32* id, HEROMOVE_MEMBER member) { getResID(group, id, member); }
++u8 heroMoveGetResID(u32* group, u32* id, HEROMOVE_MEMBER member) { return getResID(group, id, member); }
+ }
+ 
+ extern "C" {
+diff --git a/src/game/pxdvs/app/hero/heroPokemonGet.cpp b/src/game/pxdvs/app/hero/heroPokemonGet.cpp
+index 6a37987..3050466 100644
+--- a/src/game/pxdvs/app/hero/heroPokemonGet.cpp
++++ b/src/game/pxdvs/app/hero/heroPokemonGet.cpp
+@@ -21,14 +21,14 @@ s32 pokemonCreateRndFit(void*, s32, s32, s32, s32);
+ void pokemonDoItemSoubi(void*, s32, s32);
+ void pokemonResetBasisStatus(void*);
+ void memoDataSet(s32, void*);
+-void heroGetPokemon(Hero*, void*, s32);
++s32 heroGetPokemon(Hero*, void*, s32);
+ StatusS32 heroGetStatus(Hero*, s32, s32);
+ void pokemonWazaCreate(void*, s32, s32);
+-void heroCatchPokemon(Hero*, void*, s32, s32, s32);
++s32 heroCatchPokemon(Hero*, void*, s32, s32, s32);
+ }
+ 
+ extern "C" {
+-void heroPokemonGetCelebi(Hero* hero)
++s32 heroPokemonGetCelebi(Hero* hero)
+ {
+     GamedataAttest attest;
+     Pokemon pokemon;
+@@ -45,10 +45,10 @@ void heroPokemonGetCelebi(Hero* hero)
+     pokemonSetStatus(&pokemon, 0, 0x6F, 0, fit);
+     pokemonResetBasisStatus(&pokemon);
+     memoDataSet(0, &pokemon);
+-    heroGetPokemon(hero, &pokemon, 1);
++    return heroGetPokemon(hero, &pokemon, 1);
+ }
+ 
+-void heroPokemonGetPikachu(Hero* hero)
++s32 heroPokemonGetPikachu(Hero* hero)
+ {
+     GamedataAttest attest;
+     Pokemon pokemon;
+@@ -66,10 +66,10 @@ void heroPokemonGetPikachu(Hero* hero)
+     pokemonDoItemSoubi(&pokemon, 0xCA, 1);
+     pokemonResetBasisStatus(&pokemon);
+     memoDataSet(0, &pokemon);
+-    heroGetPokemon(hero, &pokemon, 1);
++    return heroGetPokemon(hero, &pokemon, 1);
+ }
+ 
+-void heroPokemonGetHouou(Hero* hero)
++s32 heroPokemonGetHouou(Hero* hero)
+ {
+     GamedataAttest attest;
+     Pokemon pokemon;
+@@ -86,10 +86,10 @@ void heroPokemonGetHouou(Hero* hero)
+     pokemonSetStatus(&pokemon, 0, 0x6F, 0, fit);
+     pokemonResetBasisStatus(&pokemon);
+     memoDataSet(0, &pokemon);
+-    heroGetPokemon(hero, &pokemon, 1);
++    return heroGetPokemon(hero, &pokemon, 1);
+ }
+ 
+-void heroPokemonGetPrasle(Hero* hero)
++s32 heroPokemonGetPrasle(Hero* hero)
+ {
+     Pokemon pokemon;
+ #ifndef __MWERKS__
+@@ -102,10 +102,10 @@ void heroPokemonGetPrasle(Hero* hero)
+     pokemonSetStatus(&pokemon, 0, 0x6F, 0, fit);
+     pokemonResetBasisStatus(&pokemon);
+     memoDataSet(0, &pokemon);
+-    heroGetPokemon(hero, &pokemon, 1);
++    return heroGetPokemon(hero, &pokemon, 1);
+ }
+ 
+-void heroPokemonGetEifie(Hero* hero)
++s32 heroPokemonGetEifie(Hero* hero)
+ {
+     Pokemon pokemon;
+ #ifndef __MWERKS__
+@@ -122,10 +122,10 @@ void heroPokemonGetEifie(Hero* hero)
+     pokemonSetStatus(&pokemon, 0, 0x79, 0, 0x7148);
+     pokemonSetStatus(&pokemon, 0, 0x99, 0, 0xDC);
+     pokemonResetBasisStatus(&pokemon);
+-    heroCatchPokemon(hero, &pokemon, 0x259, 4, 0);
++    return heroCatchPokemon(hero, &pokemon, 0x259, 4, 0);
+ }
+ 
+-void heroPokemonGetBlacky(Hero* hero)
++s32 heroPokemonGetBlacky(Hero* hero)
+ {
+     Pokemon pokemon;
+ #ifndef __MWERKS__
+@@ -142,7 +142,7 @@ void heroPokemonGetBlacky(Hero* hero)
+     pokemonSetStatus(&pokemon, 0, 0x79, 0, 0x4A6F);
+     pokemonSetStatus(&pokemon, 0, 0x99, 0, 0xDC);
+     pokemonResetBasisStatus(&pokemon);
+-    heroCatchPokemon(hero, &pokemon, 0x259, 4, 0);
++    return heroCatchPokemon(hero, &pokemon, 0x259, 4, 0);
+ }
+ }
+ 
+diff --git a/src/game/pxdvs/app/menu/menu.cpp b/src/game/pxdvs/app/menu/menu.cpp
+index 56f4cda..571a701 100644
+--- a/src/game/pxdvs/app/menu/menu.cpp
++++ b/src/game/pxdvs/app/menu/menu.cpp
+@@ -258,8 +258,8 @@ s32 menuGetLastError(void) {
+     return winSysWork.lastError;
+ }
+ 
+-void menuGetOffScreenFlag(void) {
+-    menuOffScreenCheckEnable(0);
++u8 menuGetOffScreenFlag(void) {
++    return menuOffScreenCheckEnable(0);
+ }
+ 
+ void menuReleaseOffScreen(f32 time) {
+@@ -450,8 +450,8 @@ s32 menuIsCheck(s32 id) {
+     return windowSearchID(id) != 0;
+ }
+ 
+-void menuOpen(s32 menu_id, u8 check_cursor) {
+-    menuOpenCustom(menu_id, windowGetActiveID(), 0, 0, check_cursor, 0);
++s32 menuOpen(s32 menu_id, u8 check_cursor) {
++    return menuOpenCustom(menu_id, windowGetActiveID(), 0, 0, check_cursor, 0);
+ }
+ 
+ s32 menuOpenCustom(s32 menu_id, s32 parent_id, s32* cursor_out, u32 close_flags, u8 check_cursor, s32 open_param, ...) {
+diff --git a/src/game/pxdvs/app/script/objCamera.cpp b/src/game/pxdvs/app/script/objCamera.cpp
+index 13e41eb..3906f7b 100644
+--- a/src/game/pxdvs/app/script/objCamera.cpp
++++ b/src/game/pxdvs/app/script/objCamera.cpp
+@@ -75,21 +75,21 @@ void cameraResumeAnime();
+ u8 cameraWaitSyncAnime(u8);
+ void cameraSetAnimeRate(f32);
+ void cameraMoveTarget(u8, s32, s32, f32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void cameraMoveTargetXYZ(u8, f32, f32, f32, f32);
+ #else
+ void cameraMoveTargetXYZ(f32 x, f32 y, f32 z, f32 time);
+ #define cameraMoveTargetXYZ(mode, ...) ((void)(mode), cameraMoveTargetXYZ(__VA_ARGS__))
+ #endif
+ void cameraMoveTargetPosAcc(f32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void cameraMovePositionXYZ(u8, f32, f32, f32, f32);
+ #else
+ void cameraMovePositionXYZ(f32 x, f32 y, f32 z, f32 time);
+ #define cameraMovePositionXYZ(mode, ...) ((void)(mode), cameraMovePositionXYZ(__VA_ARGS__))
+ #endif
+ void cameraMovePositionAcc(f32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void cameraMoveRotationXYZ(u8, f32, f32, f32, f32);
+ #else
+ void cameraMoveRotationXYZ(f32 x, f32 y, f32 z, f32 time);
+@@ -97,7 +97,7 @@ void cameraMoveRotationXYZ(f32 x, f32 y, f32 z, f32 time);
+ #endif
+ void cameraMoveRotationAcc(f32);
+ u8 cameraMoveEndCheck(u8);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void cameraMoveFov(u8, f32, f32);
+ #else
+ void cameraMoveFov(f32 fov, f32 time);
+diff --git a/src/game/pxdvs/app/script/objPeople.cpp b/src/game/pxdvs/app/script/objPeople.cpp
+index 04a6d27..a813751 100644
+--- a/src/game/pxdvs/app/script/objPeople.cpp
++++ b/src/game/pxdvs/app/script/objPeople.cpp
+@@ -83,7 +83,7 @@ void peopleSetRotXYZ(s32, s32, f32, f32, f32);
+ void peopleSetRot(s32, s32, GSvec*);
+ void peopleGetPos(s32, s32, GSvec*);
+ void peopleWalkToXYZ(s32, s32, u8, f32, f32, f32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void peopleWalkToTarget(s32, s32, s32, s32, f32, u8);
+ #else
+ void peopleWalkToTarget(s32, s32, s32, s32, u8, f32);
+@@ -162,7 +162,7 @@ void scriptGetItem(s32, s32);
+ void scriptPlayPokemonNakigoe(u16);
+ void scriptSetEndedMotion(s32, s32, s32, u8);
+ void scriptModelPartPaticle(s32, s32, s32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ u8 scriptPeopleInsideCheck(GSvec*, GSvec*, f32, GSvec*);
+ #else
+ u8 scriptPeopleInsideCheck(GSvec*, GSvec*, GSvec*, f32);
+diff --git a/src/game/pxdvs/app/script/script.cpp b/src/game/pxdvs/app/script/script.cpp
+index 6055b55..ff2f409 100644
+--- a/src/game/pxdvs/app/script/script.cpp
++++ b/src/game/pxdvs/app/script/script.cpp
+@@ -136,12 +136,12 @@ u8 pokemonBiosGetDarkFlag(Pokemon*);
+ f32 pokemonGetDp(Pokemon*);
+ StatusS32 pokemonGetStatus(Pokemon*, s32, s32, s32);
+ void etctoolSetPokemonNakigoe(u16);
+-s16 heroPokemonGetBlacky(Hero*, s32);
+-s16 heroPokemonGetEifie(Hero*, s32);
+-s16 heroPokemonGetPrasle(Hero*, s32);
+-s16 heroPokemonGetHouou(Hero*, s32);
+-s16 heroPokemonGetPikachu(Hero*, s32);
+-s16 heroPokemonGetCelebi(Hero*, s32);
++s32 heroPokemonGetBlacky(Hero*, s32);
++s32 heroPokemonGetEifie(Hero*, s32);
++s32 heroPokemonGetPrasle(Hero*, s32);
++s32 heroPokemonGetHouou(Hero*, s32);
++s32 heroPokemonGetPikachu(Hero*, s32);
++s32 heroPokemonGetCelebi(Hero*, s32);
+ void* memset(void*, int, u32);
+ u8 heroBiosGetSexDataId(Hero*);
+ u32 heroBiosGetRnd(Hero*);
+@@ -208,7 +208,7 @@ void GSlightStartAnimation(GSlight*);
+ void GSlightStopAnimation(GSlight*);
+ u8 GSlightHasAnimationEnded(GSlight*);
+ u8 heroMoveGetResID(s32*, s32*, u8);
+-void heroMoveChkHinderClear(PCARG(u8, s32));
++u8 heroMoveChkHinderClear(PCARG(u8, s32));
+ 
+ struct _GSmodel;
+ struct GSpart;
+@@ -893,14 +893,15 @@ s32 scriptLighgtWaitMotion(s32 id, s32 wait)
+     return 0;
+ }
+ 
+-void scriptCheckHizukiFollow()
++u8 scriptCheckHizukiFollow()
+ {
+     s32 group;
+     s32 id;
+     Hero* hero = getHeroPtr__4HeroFv();
+     if (heroMoveGetResID(&group, &id, getFollowerID__4HeroFv(hero))) {
+-        heroMoveChkHinderClear(getFollowerID__4HeroFv(hero));
++        return heroMoveChkHinderClear(getFollowerID__4HeroFv(hero));
+     }
++    return 0;
+ }
+ 
+ s32 floorEventCtrlElevatorFollower(s32 floorID, u32 doorIndex, u16 mode, u32 type);
+diff --git a/src/game/pxdvs/app/sound/sound.cpp b/src/game/pxdvs/app/sound/sound.cpp
+index 04e6540..0ab0b05 100644
+--- a/src/game/pxdvs/app/sound/sound.cpp
++++ b/src/game/pxdvs/app/sound/sound.cpp
+@@ -122,14 +122,14 @@ PCRET(u8) soundGetVolume(u32 id) {
+     return GSsndGetVolume(id);
+ }
+ 
+-void soundSetVolumeID(u32 id, s32 time, s32 vol);
++u8 soundSetVolumeID(u32 id, s32 time, s32 vol);
+ 
+-void soundSetVolume(s32 vol, s32 time) {
+-    soundSetVolumeID(soundGetBGMID(), time, vol);
++u8 soundSetVolume(s32 vol, s32 time) {
++    return soundSetVolumeID(soundGetBGMID(), time, vol);
+ }
+ 
+-void soundSetVolumeID(u32 id, s32 time, s32 vol) {
+-    GSsndSetOriginalVolume(id, time, vol);
++u8 soundSetVolumeID(u32 id, s32 time, s32 vol) {
++    return GSsndSetOriginalVolume(id, time, vol);
+ }
+ 
+ u32 soundCreateListener(void) {
+@@ -152,8 +152,8 @@ u32 soundCreateEmitter(u32 id, f32 x, f32 y, f32 z) {
+ 
+ s32 soundStop(u32 id, u32 time);
+ 
+-void soundStopEnv(u32 time) {
+-    soundStop(soundPlayEnvID, time);
++s32 soundStopEnv(u32 time) {
++    return soundStop(soundPlayEnvID, time);
+ }
+ 
+ s32 soundStop(u32 id, u32 time) {
+diff --git a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+index a009289..f9d191a 100644
+--- a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+@@ -197,7 +197,7 @@ void GSresFreeResource(u32 group, u32 id);
+ void GSresIsUniqueID(u32 group, u32 id, u32 x);
+ void* GSresGetResource(u32 group, u32 id);
+ s32 wazaSequenceSysGetResID(void);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void GSmodelSetGroundPlane(_GSmodel* model, s32 a, f32 b);
+ #else
+ void GSmodelSetGroundPlane(_GSmodel* model, f32 plane, bool enable);

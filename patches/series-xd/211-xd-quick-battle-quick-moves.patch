@@ -1,0 +1,75 @@
+# Quick moves in VS MODE's Quick Battle (host/quickmoves.c, colo_quick_moves_vs). Its move panel (0x9E, 0xA1 for the
+# second player) has no command menu or cursor: the C-stick picks a move (up, right, down, left for the first to the
+# fourth), X held shows the Pokemon list, R with the C-stick a move's details. With Quick moves on, Z there turns the
+# quick buttons on and off as it opens and leaves Colosseum's quick move window: once on, A, B, X and Y count as the
+# C-stick's directions for the first to the fourth move (picking it, or with R its details), and X no longer opens the
+# Pokemon list. Without Quick moves the panel is as before.
+diff --git a/src/game/menuFight.cpp b/src/game/menuFight.cpp
+index 5ee6da9..03abcd5 100644
+--- a/src/game/menuFight.cpp
++++ b/src/game/menuFight.cpp
+@@ -1981,9 +1981,16 @@ void menuFightCurIkousan(void)
+     }
+ }
+ 
++#ifdef COLO_XD
++/* Quick moves (host/quickmoves.c): Z, then A, B, X or Y picks a move here as the C-stick does */
++extern "C" u32 colo_quick_moves_vs(s32 id, u32 trigger, u32 press);
++#endif
+ void menuFightButtonIwaza1p(tagWINDOW_WORK* window)
+ {
+     static s32 waza_no[2] = { -1, -1 };
++#ifdef COLO_XD
++    u32 quick;
++#endif
+     WazaAlloc* alloc;
+     TargetArg* arg;
+     WindowKeyInfo* key;
+@@ -2061,6 +2068,11 @@ void menuFightButtonIwaza1p(tagWINDOW_WORK* window)
+                 stick = _menuFightGetRightStickInfo(1, 1);
+                 stick2 = _menuFightGetRightStickInfo(1, 0);
+             }
++#ifdef COLO_XD
++            quick = colo_quick_moves_vs(0xa1, key->trigger, key->press);
++            stick |= quick & 0xF;
++            stick2 |= (quick >> 8) & 0xF;
++#endif
+             if (menuIsCheck(0xa2)) {
+                 if (!(key->press & 0x40)) {
+                     menuClose(0xa2);
+@@ -2102,7 +2114,11 @@ void menuFightButtonIwaza1p(tagWINDOW_WORK* window)
+                 if (!(key->press & 0x400) || stick2 == 0) {
+                     menuClose(0x115);
+                 }
++#ifdef COLO_XD
++            } else if ((key->press & 0x40) && !(quick & 0x10000)) {   /* (X picks a move instead) */
++#else
+             } else if (key->press & 0x40) {
++#endif
+                 menuSetDisp(0xa1, 0);
+                 menuOpen(0xa2, 0);
+             } else if (key->trigger & 0x200) {
+@@ -2124,6 +2140,11 @@ void menuFightButtonIwaza1p(tagWINDOW_WORK* window)
+             key = windowGetPortKeyInfo(1);
+             stick = _menuFightGetRightStickInfo(0, 1);
+             stick2 = _menuFightGetRightStickInfo(0, 0);
++#ifdef COLO_XD
++            quick = colo_quick_moves_vs(0x9e, key->trigger, key->press);
++            stick |= quick & 0xF;
++            stick2 |= (quick >> 8) & 0xF;
++#endif
+             if (menuIsCheck(0x9f)) {
+                 if (!(key->press & 0x40)) {
+                     menuClose(0x9f);
+@@ -2163,7 +2184,11 @@ void menuFightButtonIwaza1p(tagWINDOW_WORK* window)
+                 if (!(key->press & 0x400) || stick2 == 0) {
+                     menuClose(0x114);
+                 }
++#ifdef COLO_XD
++            } else if ((key->press & 0x40) && !(quick & 0x10000)) {   /* (X picks a move instead) */
++#else
+             } else if (key->press & 0x40) {
++#endif
+                 menuSetDisp(0x9e, 0);
+                 menuOpen(0x9f, 0);
+             } else if (key->trigger & 0x200) {

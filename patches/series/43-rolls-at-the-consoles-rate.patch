@@ -1,0 +1,100 @@
+# All the game's random numbers come from one generator. Two things roll it once a frame with no regard to the frame's length: a
+# Pokemon's idle blink, and the lightning, bolt and electron effects. At 60 fps, in a scene the console runs at 30, they took twice
+# the rolls, and everything else, a battle's rolls among them, moved on with them; Pokemon blinked twice as often too. Blinks now
+# roll only on the frames the console would have run. The effects still change every frame, but roll from a generator of their own
+# on the others (host/sdk.c). At 30 fps, and in scenes the console runs at 60, nothing changes.
+diff --git a/src/game/effect/effect_visual.c b/src/game/effect/effect_visual.c
+index cf6b632..5bbc9df 100644
+--- a/src/game/effect/effect_visual.c
++++ b/src/game/effect/effect_visual.c
+@@ -519,7 +519,17 @@ extern u32 lbl_8047D158;
+  */
+ #pragma push
+ #pragma opt_common_subs off
++static u32 lightningRenderMainBody(void* ptr);
++/* Port: rolls for every frame; see colo_effect_rolls_begin */
+ u32 _lightningRenderMain(void* ptr) {
++    extern u32 colo_effect_rolls_begin(void);
++    extern void colo_effect_rolls_end(u32 own);
++    u32 own = colo_effect_rolls_begin();
++    u32 result = lightningRenderMainBody(ptr);
++    colo_effect_rolls_end(own);
++    return result;
++}
++static u32 lightningRenderMainBody(void* ptr) {
+     u8* point;
+     u32 j;
+     u32 segments;
+@@ -753,7 +763,17 @@ void fn_801387C0(void* ptr, u32 delta) { colo_asm_missing("fn_801387C0"); }
+ 
+ 
+ #else
++static u32 lightningUpdateBody(void* ptr, u32 delta);
++/* Port: rolls for every frame; see colo_effect_rolls_begin */
+ u32 _lightningUpdate(void* ptr, u32 delta) {
++    extern u32 colo_effect_rolls_begin(void);
++    extern void colo_effect_rolls_end(u32 own);
++    u32 own = colo_effect_rolls_begin();
++    u32 result = lightningUpdateBody(ptr, delta);
++    colo_effect_rolls_end(own);
++    return result;
++}
++static u32 lightningUpdateBody(void* ptr, u32 delta) {
+     u8* p;
+     u32 d;
+     u16 limit;
+@@ -1539,7 +1559,17 @@ u32 _boltRender(void* ptr) { /* TODO */ }
+ extern u32 lbl_8047D198;
+ extern u32 lbl_8047D1A0;
+ 
++static BOOL boltUpdateBody(void* ptr, u32 tick);
++/* Port: rolls for every frame; see colo_effect_rolls_begin */
+ BOOL _boltUpdate(void* ptr, u32 tick) {
++    extern u32 colo_effect_rolls_begin(void);
++    extern void colo_effect_rolls_end(u32 own);
++    u32 own = colo_effect_rolls_begin();
++    BOOL result = boltUpdateBody(ptr, tick);
++    colo_effect_rolls_end(own);
++    return result;
++}
++static BOOL boltUpdateBody(void* ptr, u32 tick) {
+     u8* p;
+     u32 frame;
+     u16 endFrame;
+@@ -1940,7 +1970,17 @@ void fn_8013A520() { colo_asm_missing("fn_8013A520"); }
+ 
+ 
+ #else
++static u32 electronRenderBody(void* ptr);
++/* Port: rolls for every frame; see colo_effect_rolls_begin */
+ u32 _electronRender(void* ptr) {
++    extern u32 colo_effect_rolls_begin(void);
++    extern void colo_effect_rolls_end(u32 own);
++    u32 own = colo_effect_rolls_begin();
++    u32 result = electronRenderBody(ptr);
++    colo_effect_rolls_end(own);
++    return result;
++}
++static u32 electronRenderBody(void* ptr) {
+     extern f64 sin(f64);
+     extern f64 cos(f64);
+     u32 segment;
+diff --git a/src/game/gs_range_candidate_801DF1D0.c b/src/game/gs_range_candidate_801DF1D0.c
+index 1ea1ed8..930257d 100644
+--- a/src/game/gs_range_candidate_801DF1D0.c
++++ b/src/game/gs_range_candidate_801DF1D0.c
+@@ -52,6 +52,14 @@ void wazaSequenceOwnerUpdateBlink(void* obj) {
+     if (timer < 10) {
+         return;
+     }
++    {
++        /* Port: this rolls once a frame, so at 60 fps a scene the console
++         * runs at 30 blinked twice as often and took twice the rolls. */
++        extern u32 colo_console_frame(void);
++        if (!colo_console_frame()) {
++            return;
++        }
++    }
+     if (timer >= 60) {
+         if (timer >= 180) {
+             threshold = 1.0f;

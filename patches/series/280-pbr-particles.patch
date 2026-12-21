@@ -1,0 +1,88 @@
+# Battle Revolution models' own fire, gas and sparkles (port_src/pbrfx.c): gsParticleBankLoad takes a model's PBRX section (tools/pbr2pkx/pbrfx.py) as a bank with no generators, GSmodelLinkToGSparticleBank tells the port's player which model shows it, and gsParticleUpdate and gsParticleDraw step and draw it with the game's own particles.
+diff --git a/src/game/field_range_80117E58.c b/src/game/field_range_80117E58.c
+index 1646a29..a036ebe 100644
+--- a/src/game/field_range_80117E58.c
++++ b/src/game/field_range_80117E58.c
+@@ -1744,6 +1744,11 @@ void gsParticleDraw(u32 a, u8 b) {
+         } else {
+             psDispMain(2, val);
+         }
++        /* Port: Battle Revolution models' own particles, in the same pass (port_src/pbrfx.c) */
++        if (val == 2) {
++            extern void colo_pbrfx_draw(u32 link);
++            colo_pbrfx_draw((u8)b);
++        }
+     }
+ }
+ /* 0x801181B0 | 0x23C */
+@@ -1951,6 +1956,11 @@ void gsParticleUpdate(u32 particleCount) {
+         psInterpretParticles(0);
+         psExecGenerator(0);
+     }
++    /* Port: Battle Revolution models' own particles take the same steps (port_src/pbrfx.c) */
++    {
++        extern void colo_pbrfx_update(u32 steps);
++        colo_pbrfx_update(particleCount);
++    }
+ 
+     if (GSgetVersionMajor() == 2) {
+         if (++lbl_8047ADB0 >= 5) {
+@@ -2341,6 +2351,25 @@ void* gsParticleBankLoad(void* resource)
+     char* messages = (char*)lbl_802727D8;
+     s32 version;
+ 
++    /* Port: a Battle Revolution model's own particle files (port_src/pbrfx.c): a bank with no generators, whose
++     * file the model's link and the port's player read */
++    {
++        extern s32 colo_pbrfx_is_section(void* file);
++        if (colo_pbrfx_is_section(file)) {
++            bank = fieldParticleGetFreeBank();
++            if (bank == NULL) {
++                return NULL;
++            }
++            bank->active = 1;
++            bank->texture_type = 0xFE;
++            bank->file = file;
++            for (i = 0; i < 0x40; i++) {
++                bank->slots[i] = NULL;
++            }
++            return bank;
++        }
++    }
++
+     switch (file->magic) {
+     case 0x47505430:
+         GSlogWrite(messages + 0x50);
+@@ -2487,6 +2516,16 @@ void gsParticlePtclHook(u32 arg1, u32 arg2, u32 arg5, u8* arg6) {
+     if (texture == NULL) {
+         return;
+     }
++    /* Port: a key of a Battle Revolution model's own particles (port_src/pbrfx.c): start, stop, hide or show the effect
++     * of the node on this joint */
++    {
++        extern s32 colo_pbrfx_is_section(void* file);
++        extern void colo_pbrfx_key(void* model, void* jobj, u32 what);
++        if (colo_pbrfx_is_section(*(void**)(texture + 4))) {
++            colo_pbrfx_key(resource, arg6, arg5);
++            return;
++        }
++    }
+ 
+     if ((GSmodelIsRootNullAdded(resource) & 0xFF) != 0) {
+         node = *(u8**)(node + 0x10);
+diff --git a/src/game/gs_model_main_exact_800E3928.c b/src/game/gs_model_main_exact_800E3928.c
+index 782bdad..8c9efaa 100644
+--- a/src/game/gs_model_main_exact_800E3928.c
++++ b/src/game/gs_model_main_exact_800E3928.c
+@@ -415,6 +415,11 @@ void GSmodelLinkToGSparticleBank(GSmodel* model, void* bank)
+             GSmodelSetAnimFrame(model, model->animFrame);
+             fn_800EC134(model);
+         }
++        /* Port: a Battle Revolution model's own particles play on it (port_src/pbrfx.c) */
++        {
++            extern void colo_pbrfx_link(void* model, void* bank);
++            colo_pbrfx_link(model, bank);
++        }
+     }
+ }
+ 

@@ -1,0 +1,103 @@
+Level-up moves past a species row's twenty: the game's loops over them go on to 60, and its accessors ask the port for those
+past the row's (the expansion file's MORE chunk: host/evolutions.c colo_more_level_move), so Deoxys learns Psycho Boost.
+
+diff --git a/src/game/menuScript.cpp b/src/game/menuScript.cpp
+index 535bae3..fb35170 100644
+--- a/src/game/menuScript.cpp
++++ b/src/game/menuScript.cpp
+@@ -166,7 +166,7 @@ static u16 _WazaNum = 3;
+ static s32 _tutorialSelect = -1;
+ 
+ static WAZAOSHIEDEF _wazawork;
+-static u16 _tempwazaid[21];
++static u16 _tempwazaid[61];   /* port: 20 level-up moves, and those past (host/evolutions.c) */
+ 
+ static WAZAOSHIEDEF* _wazalist;
+ static s32 _menuScriptWork;
+@@ -690,9 +690,9 @@ static u16 _checkWazaSub(Pokemon* p)
+ {
+     POKEMON_DATA_dd_* pd = pokemonDataBiosGetPtr(pokemonBiosGetPokemonDataId(p));
+     u16 n = 0;
+-    memset(_tempwazaid, 0, 0x2A);
++    memset(_tempwazaid, 0, sizeof _tempwazaid);
+     if (pd != 0) {
+-        for (u16 i = 0; i < 20; i++) {
++        for (u16 i = 0; i < 60; i++) {
+             u8 lv = pokemonDataBiosGetGetWazaLevel(pd, i);
+             if (lv == 0) {
+                 break;
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index 707bb56..3c2889d 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -2744,7 +2744,7 @@ u16 pokemonGetOboeWazaDataId(Pokemon* pokemon, u8 level, u8* cursor)
+         return 0;
+     }
+     pokemonDataId = pokemon_GetPokemonDataId(pokemon);
+-    for (; *cursor < 20; (*cursor)++) {
++    for (; *cursor < 60; (*cursor)++) {   /* port: 20, and those past (host/evolutions.c) */
+         if (level == pokemonDB_GetGetWazaLevel(pokemonDataId, *cursor)) {
+             return pokemonDB_GetGetWazaDataId(pokemonDataId, *cursor);
+         }
+@@ -2775,7 +2775,7 @@ u8 pokemonGetOboeWazaDataBanme(Pokemon* pokemon, u8 level)
+         return 0;
+     }
+     pokemonDataId = pokemon_GetPokemonDataId(pokemon);
+-    for (i = 0; i < 20; i++) {
++    for (i = 0; i < 60; i++) {   /* port: 20, and those past (host/evolutions.c) */
+         if (level == pokemonDB_GetGetWazaLevel(pokemonDataId, i)) {
+             break;
+         }
+diff --git a/src/game/pxdvs/app/pokemon/pokemonBios.cpp b/src/game/pxdvs/app/pokemon/pokemonBios.cpp
+index b5e7496..4994efc 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonBios.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonBios.cpp
+@@ -1141,7 +1141,12 @@ bool pokemonDataBiosGetWazaMcn(PokemonData* pdata, u16 index) {
+     return pdata->wazaMcn[index];
+ }
+ 
++extern "C" unsigned int colo_more_level_move_row(void* row, unsigned int idx, int level);   /* port: past the row's twenty (host/evolutions.c) */
++extern "C" unsigned int colo_more_level_move(unsigned int species, unsigned int idx, int level);
+ u16 pokemonDataBiosGetGetWazaDataId(PokemonData* pdata, u16 wazaIdx) {
++    if (pdata != nullptr && wazaIdx >= 20) {
++        return (u16)colo_more_level_move_row(pdata, wazaIdx, 0);
++    }
+     PokemonDataWaza* waza = pokemonDataBiosGetGetWazaPtr(pdata, wazaIdx);
+     if (waza == nullptr) {
+         return 0;
+@@ -1151,6 +1156,9 @@ u16 pokemonDataBiosGetGetWazaDataId(PokemonData* pdata, u16 wazaIdx) {
+ }
+ 
+ u8 pokemonDataBiosGetGetWazaLevel(PokemonData* pdata, u16 wazaIdx) {
++    if (pdata != nullptr && wazaIdx >= 20) {
++        return (u8)colo_more_level_move_row(pdata, wazaIdx, 1);
++    }
+     PokemonDataWaza* waza = pokemonDataBiosGetGetWazaPtr(pdata, wazaIdx);
+     if (waza == nullptr) {
+         return 0;
+diff --git a/src/game/pxdvs/app/pokemon/pokemonDB.cpp b/src/game/pxdvs/app/pokemon/pokemonDB.cpp
+index aa3c5c5..23ed6ca 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonDB.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonDB.cpp
+@@ -2015,7 +2015,11 @@ u8 pokemonDB_GetTeachWaza(u16 id, u16 idx) {
+     return data->teachWaza[idx] != 0;
+ }
+ 
++extern "C" unsigned int colo_more_level_move(unsigned int species, unsigned int idx, int level);   /* port: past the row's twenty (host/evolutions.c) */
+ u16 pokemonDB_GetGetWazaDataId(u16 id, u16 idx) {
++    if (idx >= 20) {
++        return (u16)colo_more_level_move(id, idx, 0);
++    }
+     PokemonDataWaza* waza = pokemonDataBiosGetGetWazaPtr(pokemonDataBiosGetPtr(id), idx);
+     if (waza == nullptr) {
+         return 0;
+@@ -2024,6 +2028,9 @@ u16 pokemonDB_GetGetWazaDataId(u16 id, u16 idx) {
+ }
+ 
+ u8 pokemonDB_GetGetWazaLevel(u16 id, u16 idx) {
++    if (idx >= 20) {
++        return (u8)colo_more_level_move(id, idx, 1);
++    }
+     PokemonDataWaza* waza = pokemonDataBiosGetGetWazaPtr(pokemonDataBiosGetPtr(id), idx);
+     if (waza == nullptr) {
+         return 0;

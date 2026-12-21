@@ -1,0 +1,70 @@
+# Online players' own heroes (host/xd/online.c): the battle makes each trainer's model knowing its encounter slot,
+# so colo_trainer_sequence can give an online side its player's hero; ModelSequence asks colo_trainer_model about a
+# model id first, for one past the trainer model table that names a hero's archive and resource.
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -432,6 +432,8 @@
+ void fightTrainerCreate(FightTrainer* trainer, Hero* src, u16 id, u32 controllerId, u32 seq);
+ void fightTrainerCreateFightTrainerDataIdToHero(u16 id, s32 allowNoAi, Hero* hero, u16 encountId);
+ GCuptr fightTrainerCreateSequence(u16 id);
++/* Port: an online player's own hero (host/xd/online.c), or 0 */
++GCuptr colo_trainer_sequence(s32 slot, u16 id);
+ u8 fightTrainerDB_GetKindDataId(u16 id);
+ int fightTrainerGetDoFightOutFightOutPokemonCount(FightTrainer* trainer);
+ void fightTrainerSortFightTrainerDataIdToHeroTemotiPokemon(FightTrainer* trainer, u32 num, u32 mode);
+@@ -1838,7 +1840,11 @@
+             } else {
+                 fightTrainerCreateFightTrainerDataIdToHero(temp_r17_2, temp_r3_2, (Hero*)(&unkspC), 0U);
+             }
+-            temp_r3_6 = fightTrainerCreateSequence(temp_r17_2);
++            /* Port: an online player's own hero (host/xd/online.c) for this encounter slot */
++            temp_r3_6 = colo_trainer_sequence(temp_r0, temp_r17_2);
++            if (temp_r3_6 == 0) {
++                temp_r3_6 = fightTrainerCreateSequence(temp_r17_2);
++            }
+             fightTrainerCreate((FightTrainer*)(temp_r31), (Hero*)(&unkspC), temp_r17_2, (u32) temp_r3_2, temp_r3_6);
+             temp_r25 = fightTrainer_GetHeroPtr((FIGHT_TRAINER *)((u8*)((u8 *) temp_r31)));
+             if (fightTrainerCheckValid((FightTrainer*)(temp_r31)) != 0) {
+diff --git a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+--- a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+@@ -667,6 +667,9 @@
+     }
+ }
+ 
++/* Port: host/xd/online.c */
++extern "C" u32 colo_trainer_model(u32 index, u32* group, u32* resource);
++
+ ModelSequence::ModelSequence(u16 id) {
+     m_unk3C = 0;
+     m_seed = 0;
+@@ -713,12 +716,18 @@
+     m_kind = 1;
+     m_pachiruB = 0;
+     m_pachiruA = 0;
++    u32 resA;
++    u32 resB;
++    /* Port: a model past the table, an online player's own hero (host/xd/online.c) */
++    if (colo_trainer_model(id, &resA, &resB)) {
++        goto load;
++    }
+     if (id == 0 || id >= trainer_pkx_data_number) {
+         m_unk7 = 1;
+         return;
+     }
+-    u32 resA = trainer_pkx_data[id].a;
+-    u32 resB = trainer_pkx_data[id].b;
++    resA = trainer_pkx_data[id].a;
++    resB = trainer_pkx_data[id].b;
+     if (resA == 0 || resB == 0) {
+         resA = trainer_pkx_data[1].a;
+         resB = trainer_pkx_data[1].b;
+@@ -727,6 +736,7 @@
+             return;
+         }
+     }
++load:
+     u8* res = wazaSequenceSysLoadResource(resA, resB);
+     m_resID = resA;
+     if (res == 0) {

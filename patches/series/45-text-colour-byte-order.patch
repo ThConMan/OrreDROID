@@ -1,0 +1,29 @@
+# Coloured text came out the wrong colour: the gold labels on the save and Continue screens (Name, Play Time, Snagged
+# POKéMON) were red. While GSgfx records commands for the frame, fn_800DBEB4 (set colour register) records its GXColor
+# through gfxRecordCommand's format 20. The colour arrives as one register word, r in the top byte; read back with
+# va_arg(ap, GXColor), its bytes landed in the request buffer reversed, so the palette's FFD200FF replayed as FF00D2FF.
+# Read as a u32 and stored like every other word, it replays as given. White is the same either way, which hid it.
+diff --git a/src/game/gs_gfx_exact_800D4F98.c b/src/game/gs_gfx_exact_800D4F98.c
+index 6c6b276..50d6745 100644
+--- a/src/game/gs_gfx_exact_800D4F98.c
++++ b/src/game/gs_gfx_exact_800D4F98.c
+@@ -46,7 +46,6 @@ void gfxRecordCommand(u32 command, u32 format, ...)
+ {
+     va_list ap;
+     f32 value;
+-    GXColor color;
+ 
+     *lbl_8047AA80->requestBufferPos++ = command;
+     va_start(ap, format);
+@@ -117,8 +116,9 @@ void gfxRecordCommand(u32 command, u32 format, ...)
+         break;
+     case 20:
+         *lbl_8047AA80->requestBufferPos++ = va_arg(ap, u32);
+-        color = va_arg(ap, GXColor);
+-        *lbl_8047AA80->requestBufferPos++ = *(u32*)&color;
++        /* port: the GXColor arrives as one register word holding r,g,b,a from the top byte down. Read as a struct
++         * here, its bytes came out reversed, so fn_800DBEB4 replayed FFD200FF (gold) as FF00D2FF. */
++        *lbl_8047AA80->requestBufferPos++ = va_arg(ap, u32);
+         break;
+     }
+     va_end(ap);

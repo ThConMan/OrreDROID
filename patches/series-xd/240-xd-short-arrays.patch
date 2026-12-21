@@ -1,0 +1,118 @@
+# XD crashed on Windows when an opponent's Shadow Pokemon came out: the HP box's level drew with a NULL sprite
+# (winSpriteGetLayerID reading 0x74, called from menuFightDrawParam). fightFloorGetFightTrainerFightOutPokemonPtrAry
+# always zeroes eight Pokemon pointers first, and fightTrainerAiGetFightOutPokemonWazaDataIdAry eight move ids and eight
+# move slots, but under __MWERKS__ (as XD is built) some callers give them less: menuFightDrawParam's ary of six (the
+# Shadow panel's check), fightAiCombo_GetAllWazaTableDefValue's ary of six, EscapeNGCheck's ary of two, and the four
+# combo continue checks' move ids and slots of four. On the console the extra writes land in other locals of the same
+# frame; clang lays the frame out differently, and on Windows menuFightDrawParam's ary[6] is where it keeps the sprite
+# across the call, so the level print after it got sprite 0. As 150-xd-ai-move-buffers did for
+# fightAi_CreateAllWazaValid, the port's build gives these arrays the eight entries the callees write; every other call
+# to the three fillers already passes eight or none.
+diff --git a/src/game/menuFightStatus.cpp b/src/game/menuFightStatus.cpp
+index 968f313..68ff136 100644
+--- a/src/game/menuFightStatus.cpp
++++ b/src/game/menuFightStatus.cpp
+@@ -296,7 +296,7 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
+     s32 bar;
+     s32 hp;
+     void* trainer;
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     void* ary[6];
+ #else
+     void* ary[8];
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+index 635731c..7d039f8 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+@@ -1561,7 +1561,7 @@ void SCA_EndCheck(void) {
+ }
+ 
+ u8 EscapeNGCheck(FightOutPokemon* pokemon) {
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     FightOutPokemon* ary[2];
+ #else
+     FightOutPokemon* ary[8];
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp b/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp
+index 873ae8a..fa6e2c9 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp
+@@ -409,7 +409,7 @@ static void _GetAllWazaTableValue_StatusUpWaza(FIGHT_TRAINER* t, AI_ALLWAZA_VALI
+ 
+ extern "C" {
+ s16 fightAiCombo_GetAllWazaTableDefValue(FIGHT_TRAINER* t, FightOutPokemon** foes, AI_ALLWAZA_VALID_TBL* tbl, s16 base, s8 mode) {
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     FightOutPokemon* ary[6];
+ #else
+     FightOutPokemon* ary[8];
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp b/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp
+index 0f534d5..9e6fd36 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp
+@@ -46,7 +46,7 @@ s32 fightAiCombo_Batontatti_Zikoanzi_Continue(FIGHT_TRAINER* t, FightOutPokemon*
+     u16 count;
+     u16 want;
+     u8 speed;
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     u16 waza[4];
+ #else
+     u16 waza[8];
+@@ -54,7 +54,7 @@ s32 fightAiCombo_Batontatti_Zikoanzi_Continue(FIGHT_TRAINER* t, FightOutPokemon*
+     FightOutPokemon* target;
+     s8 best;
+     u8 attack;
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     s16 slot[4];
+ #else
+     s16 slot[8];
+@@ -126,12 +126,12 @@ s32 fightAiCombo_Batontatti_Nekodamasi_Continue(FIGHT_TRAINER* t, FightOutPokemo
+     u16 want;
+     u8 value[4];
+     u8 i;
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     u16 waza[4];
+ #else
+     u16 waza[8];
+ #endif
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     s16 slot[4];
+ #else
+     s16 slot[8];
+@@ -176,12 +176,12 @@ s32 fightAiCombo_Batontatti_Nekodamasi_Continue(FIGHT_TRAINER* t, FightOutPokemo
+ 
+ s32 fightAiCombo_Sukirusuwappu_Irekae_Continue(FIGHT_TRAINER *arg0, FightOutPokemon *arg1)
+ {
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     u16 wazaIds[4];
+ #else
+     u16 wazaIds[8];
+ #endif
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     s16 wazaVals[4];
+ #else
+     s16 wazaVals[8];
+@@ -210,14 +210,14 @@ s32 fightAiCombo_Sukirusuwappu_Irekae_Continue(FIGHT_TRAINER *arg0, FightOutPoke
+ s32 fightAiCombo_Amaikaori_Hubuki_Continue(FIGHT_TRAINER* t, FightOutPokemon* p, FightOutPokemon** opp, u16 oppCnt)
+ {
+     u8 value[4];
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     u16 waza[4];
+ #else
+     u16 waza[8];
+ #endif
+     s8 best;
+     u16 count;
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     s16 slot[4];
+ #else
+     s16 slot[8];

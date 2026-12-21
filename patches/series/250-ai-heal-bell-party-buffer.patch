@@ -1,0 +1,101 @@
+# fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 Pokemon pointers before it fills them, but eight of the AI's
+# callers give it 0x17: fightTrainerAiWazaHit102 (Heal Bell and Aromatherapy: does any of the party have a status to
+# cure) and the move values Aroma (the same moves), Sunaarasi, Arare, Nihonbare, Amagoi (Sandstorm, Hail, Sunny Day,
+# Rain Dance), TuikaKoori (a freeze chance) and Jibaku (Selfdestruct, Explosion). On the console the extra write lands
+# in another local; on Windows (clang 19, llvm-mingw) the 0x18th zero lands on the caller's saved rbx in Hit102, Aroma
+# and TuikaKoori, and on another local in the rest. XD crashed that way (series-xd 360-xd-ai-heal-bell-party-buffer:
+# fightAi_CreateAllWazaValid read its move array from address 4, in the last Miror B. battle); XD's own copies of the
+# value functions already have 0x18. Each array gets the 0x18 entries the callee writes; every other call already
+# passes 0x18 or more.
+diff --git a/src/game/fight_trainer_ai_waza_hit_exact_802570D0.c b/src/game/fight_trainer_ai_waza_hit_exact_802570D0.c
+index f7b1f92..7b7db63 100644
+--- a/src/game/fight_trainer_ai_waza_hit_exact_802570D0.c
++++ b/src/game/fight_trainer_ai_waza_hit_exact_802570D0.c
+@@ -311,7 +311,7 @@ s32 fightTrainerAiWazaHit102(void* ctx, u32 param1, u32 param2, u32 param3) {
+     extern u32 fightFloorGetFightTrainerFightPokemonPtrAry(u32 zero, void* ctx, void* buf, u32 one1, u32 one2);
+     extern u8 fn_80239058(void* ctx, u32 elem, u32 type);
+     extern s32 fightAiIsJoutaiNormal(void* ctx, u32 elem);
+-    u32 buf[0x17];
++    u32 buf[0x18];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     u32 count = fightFloorGetFightTrainerFightPokemonPtrAry(0, ctx, buf, 1, 1);
+     u32 *bufPtr;
+     u16 i;
+diff --git a/src/game/fight_trainer_ai_waza_value_exact_802451C0.c b/src/game/fight_trainer_ai_waza_value_exact_802451C0.c
+index fa166e8..98b1bc8 100644
+--- a/src/game/fight_trainer_ai_waza_value_exact_802451C0.c
++++ b/src/game/fight_trainer_ai_waza_value_exact_802451C0.c
+@@ -92,7 +92,7 @@ void fn_80239EE8(u32, void*, u32, u32, u32, u32, u32, u32);
+ 
+ /* Address: 0x802451C0 | Size: 0x258 (600 bytes) */
+ u32 fightTrainerAiWazaValueAmagoi(void* ctx, u32 param1, u32 param2, u32 param3) {
+-    u32 pokemon[23];
++    u32 pokemon[24];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     u32 handle;
+     u8 weather;
+     u16 count;
+diff --git a/src/game/fight_trainer_ai_waza_value_exact_80247048.c b/src/game/fight_trainer_ai_waza_value_exact_80247048.c
+index 7a929ce..3eb976d 100644
+--- a/src/game/fight_trainer_ai_waza_value_exact_80247048.c
++++ b/src/game/fight_trainer_ai_waza_value_exact_80247048.c
+@@ -563,7 +563,7 @@ u32 fightTrainerAiWazaValueTuikaKoori(void* ctx, u32 param1, u32 param2, u32 par
+         u32 value;
+         void* ptr;
+     } PokemonRef;
+-    PokemonRef pokemon[23];
++    PokemonRef pokemon[24];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     u32 handle;
+     u32 value;
+     u16 count;
+diff --git a/src/game/fight_trainer_ai_waza_value_middle.c b/src/game/fight_trainer_ai_waza_value_middle.c
+index 047f156..8014881 100644
+--- a/src/game/fight_trainer_ai_waza_value_middle.c
++++ b/src/game/fight_trainer_ai_waza_value_middle.c
+@@ -383,7 +383,7 @@ u32 fightTrainerAiWazaValueAroma(void* ctx, u32 param1, u32 param2, u32 param3)
+     extern s32 fightAiIsJoutaiNormal(void*, u32);
+     extern u32 fn_80239984(u32, void*, u32);
+     extern void fn_80239EE8(u32, void*, u32, u32, u32, u32, u32, u32);
+-    u32 list[23];
++    u32 list[24];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     void* battleCtx = ctx;
+     u32 trainer = param1;
+     u32 sequenceArg = param2;
+@@ -428,7 +428,7 @@ u32 fightTrainerAiWazaValueRihuressyu(void* ctx, u32 param1, u32 param2) {
+ u32 fightTrainerAiWazaValueSunaarasi(void* ctx, u32 param1, u32 param2, u32 param3) {
+     u16 fightFloorGetFightTrainerFightOutPokemonPtrAry(u32, void*, u32*, u32, u32);
+     u16 fightTrainerAiGetPokemonDataId(void*, u32);
+-    u32 pokemon[23];
++    u32 pokemon[24];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     u32 outPokemon[8];
+     u32 handle;
+     u8 weather;
+@@ -483,7 +483,7 @@ u32 fightTrainerAiWazaValueSunaarasi(void* ctx, u32 param1, u32 param2, u32 para
+ u32 fightTrainerAiWazaValueArare(void* ctx, u32 param1, u32 param2, u32 param3) {
+     u16 fightFloorGetFightTrainerFightOutPokemonPtrAry(u32, void*, u32*, u32, u32);
+     u16 fightTrainerAiGetPokemonDataId(void*, u32);
+-    u32 pokemon[23];
++    u32 pokemon[24];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     u32 outPokemon[8];
+     u32 handle;
+     u8 weather;
+@@ -533,7 +533,7 @@ u32 fightTrainerAiWazaValueArare(void* ctx, u32 param1, u32 param2, u32 param3)
+ }
+ /* Address: 0x80244F68 | Size: 0x258 (600 bytes) */
+ u32 fightTrainerAiWazaValueNihonbare(void* ctx, u32 param1, u32 param2, u32 param3) {
+-    u32 pokemon[23];
++    u32 pokemon[24];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     u32 handle;
+     u8 weather;
+     u16 count;
+diff --git a/src/game/fight_trainer_ai_waza_value_residual_8024B474.c b/src/game/fight_trainer_ai_waza_value_residual_8024B474.c
+index dfbfc09..adcc46b 100644
+--- a/src/game/fight_trainer_ai_waza_value_residual_8024B474.c
++++ b/src/game/fight_trainer_ai_waza_value_residual_8024B474.c
+@@ -333,7 +333,7 @@ u32 fightTrainerAiWazaValueJibaku(void* ctx, u32 param1, u32 param2, u32 param3)
+     u32 fn_80239984(u32, void*, u32);
+     s32 fightTrainerAiGetWazaDamageValue(void*, u32, u32, u32, u32);
+     void fn_80239EE8(u32, void*, u32, u32, u32, u32, u32, u32);
+-    u32 pokemon[23];
++    u32 pokemon[24];   /* port: fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     u32 enemy[8];
+     u32 own[8];
+     u16 waza[10];

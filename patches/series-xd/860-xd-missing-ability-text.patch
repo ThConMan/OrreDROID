@@ -1,0 +1,147 @@
+# An ability whose description message the game's text hasn't crashed XD's EEVEE item picker in Gateon Port (player
+# reports f6441132 and 63916297, Dec 9-10, Windows): the PARTS SHOP navigator's menu wraps the description itself
+# (_menuScriptTokuseiSetumei), and GSmsgGetGSchar answers 0 for a key it can't find ("_msgGetSize() failed"), so copyWords
+# read the text at address 0. The player's disc isn't the retail one (its moves' description keys differ: Pound's is
+# 0x2994, retail's 0x2905), so its ability table can name descriptions the game hasn't. Retail's never does. The three
+# boxes that show an ability's description (the picker, the summary's ability page, the Strategy Memo's Matchup page) now
+# leave it blank and log it once (host/gen4.c colo_ability_text_missing). The picker also splits a description at a line
+# break, as the memo does (series-xd/340): the port's later generations' descriptions have one, and its wrap would loop
+# on it.
+diff --git a/src/game/menuPdaMemoXD.cpp b/src/game/menuPdaMemoXD.cpp
+index ebbb367..e9faacb 100644
+--- a/src/game/menuPdaMemoXD.cpp
++++ b/src/game/menuPdaMemoXD.cpp
+@@ -730,6 +730,7 @@ static inline void splitLines(u16* text, u16* buf1, u16* buf2, int best) {
+ }
+ 
+ #ifdef COLO_XD
++extern "C" void colo_ability_text_missing(u32 ability, u32 key);   /* port: host/gen4.c, logged once */
+ /* The port's text for Generation 4's abilities (host/gen4_abilities.h) is Platinum's: two lines and a line break, the
+  * control code 0xFFFF and then the byte 0, three bytes. The wrap below reads the text two bytes at a time, so past the
+  * code it reads that 0 as the text's end, never reaches the length the message system counts, and the Matchup page
+@@ -780,6 +781,12 @@ void menuPdaMemoXD::PokemonTokuseiSetumei(tagWINDOW_WORK* window, tagSPRITE_WORK
+     if (tid != 0) {
+         u32 k;
+         u16* text = GSmsgGetGSchar(pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr(tid)));
++#ifdef COLO_XD
++        if (text == 0) {   /* port: no such message (a disc whose ability table was changed): the box stays blank */
++            colo_ability_text_missing(tid, pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr(tid)));
++            return;
++        }
++#endif
+         u32 len = GSmsgGetCharLength(text);
+         u16* buf1 = new u16[len + 2];
+         u16* buf2 = new u16[len + 2];
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index 0ce3820..2ca31fd 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -122,6 +122,7 @@ void colo_xd_summary_category(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite, u32 w
+ /* port: a Pokemon Mega Evolved this battle is shown in its form (host/gen6_mega.inc) */
+ u32 colo_gen6_summary_stat(Pokemon* pokemon, u32 kind, u32 value);
+ u32 colo_gen6_summary_ability(Pokemon* pokemon, u32 id);
++void colo_ability_text_missing(u32 ability, u32 key);   /* port: an ability with no description text (host/gen4.c) */
+ u32 colo_gen6_summary_type(Pokemon* pokemon, u32 slot, u32 type);
+ bool menuIsCheck(s32);
+ void menuSetDisp(s32, s32);
+@@ -1407,10 +1408,21 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+         msgctrlSetValue(0x34, (s16)pokemonGetStatus(pk, 0, 0x87, 0));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+-    case 0x843:
++    case 0x843: {
++#ifdef COLO_XD
++        /* port: an ability whose description the game's text hasn't (a disc whose ability table was changed) leaves the
++         * box blank, logged once (host/gen4.c), not the menu text's read of address 0 */
++        const u16 shown = (u16)colo_gen6_summary_ability(pk, (u16)pokemonGetTokuseiDataId(pk));
++        const u32 doc = pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr(shown));
++        if (GSmsgGetGSchar(doc) == 0) {
++            colo_ability_text_missing(shown, doc);
++            break;
++        }
++#endif
+         msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr((u16)colo_gen6_summary_ability(pk, (u16)pokemonGetTokuseiDataId(pk))))));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4276);
+         break;
++    }
+     case 0x844:
+         msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(pokemonTokuseiDataBiosGetName(pokemonTokuseiDataBiosGetPtr((u16)colo_gen6_summary_ability(pk, (u16)pokemonGetTokuseiDataId(pk))))));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4276);
+diff --git a/src/game/menuScript.cpp b/src/game/menuScript.cpp
+index 2367014..3c28d6b 100644
+--- a/src/game/menuScript.cpp
++++ b/src/game/menuScript.cpp
+@@ -886,6 +886,43 @@ static inline void splitLines(u16* text, u16* buf1, u16* buf2, int best)
+     buf2[n2] = 0;
+ }
+ 
++#ifdef COLO_XD
++/* port: an ability whose description the game's text hasn't (a disc whose ability table was changed: player reports
++ * f6441132 and 63916297): its box is left blank, logged once (host/gen4.c) */
++extern "C" void colo_ability_text_missing(u32 ability, u32 key);
++/* port: a description with a line break, the control code 0xFFFF and then the byte 0 (the port's later generations'
++ * abilities, host/gen4_abilities.h), is split there, as the Strategy Memo's (series-xd/340): the wrap below reads two
++ * bytes at a time, would take that 0 for the text's end and never reach the length the message system counts. 1: split
++ * into buf1 and buf2; 0: no control code (retail's text), for the game's wrap; -1: printed as it is. */
++static int eeveeSplitAtBreak(const u16* text, u16* buf1, u16* buf2) {
++    const u8* p = (const u8*)text;
++    u16* out = buf1;
++    int n = 0;
++    int found = 0;
++    for (;;) {
++        u16 ch = (u16)(p[0] << 8 | p[1]);
++        if (ch == 0) {
++            break;
++        }
++        if (ch == 0xFFFF) {
++            if (p[2] != 0 || found) {
++                return -1;
++            }
++            out[n] = 0;
++            out = buf2;
++            n = 0;
++            found = 1;
++            p += 3;
++            continue;
++        }
++        out[n++] = ch;
++        p += 2;
++    }
++    out[n] = 0;
++    return found;
++}
++#endif
++
+ static void _menuScriptTokuseiSetumei(tagWINDOW_WORK* w, tagSPRITE_WORK* sprite, CURSOR* c, POKEMON_DATA_dd_* pd)
+ {
+     u8 second;
+@@ -896,9 +933,29 @@ static void _menuScriptTokuseiSetumei(tagWINDOW_WORK* w, tagSPRITE_WORK* sprite,
+     if (tid != 0) {
+         u32 k;
+         u16* text = (u16*)GSmsgGetGSchar(pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr(tid)));
++#ifdef COLO_XD
++        if (text == 0) {   /* port: no such message: nothing to copy (copyWords read address 0) */
++            colo_ability_text_missing(tid, pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr(tid)));
++            return;
++        }
++#endif
+         u32 len = GSmsgGetCharLength(text);
+         u16* buf1 = new u16[len + 2];
+         u16* buf2 = new u16[len + 2];
++#ifdef COLO_XD
++        int split = eeveeSplitAtBreak(text, buf1, buf2);
++        if (split != 0) {
++            msgctrlSetValue(0x37, (GCuptr)(split > 0 ? buf1 : text));
++            GSmsgPrint2(w->layer, 0, 0, w->alpha | 0xFFFFFF00, 0x4276);
++            if (split > 0) {
++                msgctrlSetValue(0x37, (GCuptr)buf2);
++                GSmsgPrint2(w->layer, 0, 0x12, w->alpha | 0xFFFFFF00, 0x4276);
++            }
++            delete[] buf1;
++            delete[] buf2;
++            return;
++        }
++#endif
+         u16* name = buf1;
+         int n = 0;
+         int best = 0;

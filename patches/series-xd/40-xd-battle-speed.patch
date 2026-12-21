@@ -1,0 +1,112 @@
+# Battle animation speed and Skip battle animations in XD (host/battlespeed.c, shared with Colosseum; COLO_BATTLE_SPEED):
+# - XD times a frame by the console's timer (GSgfxVideoGetLastRenderTime is OSGetTime between two frames, as the game
+# locks its frame rate at boot), so the faster retrace clock that speeds Colosseum up would only draw more frames of the
+# same game: the frame's time is scaled by the clock's speed (colo_xd_clock_scale: the battle speed, or fast-forward's
+# when faster; 1 otherwise, so nothing else changes);
+# - the battle script's waits (_fightMainWaitFrameSub, how long a message stays up) count normal time
+# (colo_battle_wait_stepf), as Colosseum's fightMainWaitFrame does;
+# - an HP or EXP bar moving (menuFightStatusWaitAnimeHP/EXP) says so, as menuFightStatus does in Colosseum;
+# - a sequence part's sound (SoundEntry::Start) is not played while the sequence is skipped: the part is over at once.
+# Sequences, the messages and quick status effects are wraps (tools/link.py).
+diff --git a/src/game/menuFightStatus.cpp b/src/game/menuFightStatus.cpp
+index c7f0ef9..f046ef9 100644
+--- a/src/game/menuFightStatus.cpp
++++ b/src/game/menuFightStatus.cpp
+@@ -1,3 +1,7 @@
++/* port: battle speed (host/battlespeed.c) */
++extern "C" {
++void colo_battle_anim(unsigned int what);
++}
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ #include <game/gcdata.h>
+@@ -177,6 +181,7 @@ s32 menuFightStatusWaitAnimeEXP(s32 id, u8 wait) {
+             return 0;
+         }
+         if (wait != 0) {
++            colo_battle_anim(2);   /* port: an HP or EXP bar is moving (host/battlespeed.c) */
+             GSthreadSwitch();
+         } else {
+             return 1;
+@@ -225,6 +230,7 @@ s32 menuFightStatusWaitAnimeHP(s32 id, u8 wait) {
+             return 0;
+         }
+         if (wait != 0) {
++            colo_battle_anim(2);   /* port: an HP or EXP bar is moving (host/battlespeed.c) */
+             GSthreadSwitch();
+         } else {
+             return 1;
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/video.cpp b/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
+index cf55015..190c0c6 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
+@@ -1,3 +1,7 @@
++/* port: battle speed (host/battlespeed.c) */
++extern "C" {
++float colo_xd_clock_scale(void);
++}
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ #include <dolphin/os.h>
+@@ -296,7 +300,7 @@ static inline bool setXFBReadyImpl(void* xfb) {
+             }
+         }
+         OSTime now = OSGetTime();
+-        _videoState.renderTime = (f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate);
++        _videoState.renderTime = (f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate) * colo_xd_clock_scale();   /* port: the game's clock runs at the battle speed or fast-forward's (host/battlespeed.c) */
+         _videoState.lastTime = now;
+     }
+     e->state = 2;
+@@ -436,7 +440,7 @@ bool GSgfxVideoSetXFBReady(void* xfb) {
+             }
+         }
+         OSTime now = OSGetTime();
+-        _videoState.renderTime = (f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate);
++        _videoState.renderTime = (f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate) * colo_xd_clock_scale();   /* port: the game's clock runs at the battle speed or fast-forward's (host/battlespeed.c) */
+         _videoState.lastTime = now;
+     }
+     e->state = 2;
+diff --git a/src/game/pxdvs/app/fight/fightMain.cpp b/src/game/pxdvs/app/fight/fightMain.cpp
+index abe7fd8..e5b17c2 100644
+--- a/src/game/pxdvs/app/fight/fightMain.cpp
++++ b/src/game/pxdvs/app/fight/fightMain.cpp
+@@ -1,3 +1,7 @@
++/* port: battle speed (host/battlespeed.c) */
++extern "C" {
++float colo_battle_wait_stepf(float step);
++}
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <game/ppcops.h>
+@@ -430,7 +434,7 @@ static void _fightMainWaitFrameSub(u32 frames) {
+         u32 t = 0;
+         while (t < frames) {
+             GSthreadSwitch();
+-            t = GC_F2U32((f32)t + GSgfxVideoGetLastRenderTime());
++            t = GC_F2U32((f32)t + colo_battle_wait_stepf(GSgfxVideoGetLastRenderTime()));   /* port: a battle message's wait counts normal time (host/battlespeed.c) */
+         }
+     }
+ }
+diff --git a/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp b/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp
+index b4b1893..577742f 100644
+--- a/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp
++++ b/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp
+@@ -1,3 +1,7 @@
++/* port: battle speed (host/battlespeed.c) */
++extern "C" {
++unsigned char colo_battle_sound_ok(void);
++}
+ #if !defined(__MWERKS__) || defined(COLO_XD)
+ #include <game/psq.h>
+ #endif
+@@ -2496,6 +2500,10 @@ s32 SoundEntry::Start() {
+     u8 *temp_r3_3;
+     u8 *temp_ret;
+ 
++    if (!colo_battle_sound_ok()) {   /* port: a sequence being skipped plays no sound: the part is over at once */
++        THIS_F(s32 *, 0x18, m_state) = 2;
++        return 1;
++    }
+     temp_r3 = THIS_F(u16 *, 0x34, unk34);
+     if (temp_r3 & 1) {
+         if ((u8 *) gSoundThread != NULL) {

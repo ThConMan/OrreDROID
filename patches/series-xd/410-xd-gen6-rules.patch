@@ -1,0 +1,146 @@
+# Generation 6's mechanics in XD's battle code, as Colosseum's patches/series/76-gen6-rules.patch: each asks the port
+# (host/gen4.c, host/species.c, host/mechanics.h), which answers as the game does unless the rules' mechanics have it.
+# The added-effect setter (_fightSeqTuikaActSub): Electric types can't be paralyzed, Grass types aren't affected by
+# powder and spore moves, and a sound move's effect passes a substitute; the damage to a substitute lets a sound move
+# by; the damage variance lets Sturdy hold at 1 HP from full; WS_RENZOKU takes generation 6's count of hits;
+# WS_GUARD_SUCCESS_CHECK generation 6's chance of Protect in a row (a third each time, up to 6); and
+# pokemonGetTokuseiDataId a Pokemon's hidden ability first.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 1154c81..4c1d496 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -46,6 +46,14 @@ unsigned int colo_gen4_effect_ability(void* target, void* user, unsigned int eff
+ void colo_gen4_bound(void* target);
+ int colo_gen4_item_move_blocked(void* attacker, void* defender, int swap);
+ }
++/* port: generation 6's mechanics (host/mechanics.h, host/gen4.c) */
++extern "C" {
++int colo_gen6_electric_paralysis(void);
++void* colo_gen6_doesnt_affect(void);
++int colo_gen6_sound_passes(void* target);
++int colo_gen6_powder_blocks(void* target, void* user);
++int colo_gen6_sturdy(void* waza, void* defender, int damage);
++}
+ /* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
+ extern "C" {
+ int colo_gen4_rules(void);
+@@ -2753,7 +2761,15 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+         ServerWork[3] = 0;
+         return;
+     }
+-    if (fightOutPokemonIsJoutaiDataId(p, 0x14) == 1 && self != 0x40) {
++    if (fightOutPokemonIsJoutaiDataId(p, 0x14) == 1 && self != 0x40 && !colo_gen6_sound_passes(p)) {   /* port: generation 6's sound moves pass it */
++        ServerWork[3] = 0;
++        return;
++    }
++    /* port: generation 6's Grass types aren't affected by powder and spore moves (M_POWDER) */
++    if (self != 0x40 && colo_gen6_powder_blocks(p, other)) {
++        if (direct == 1 || flag == 0x80) {
++            fightSeq_CallWazaSeq(colo_gen6_doesnt_affect());
++        }
+         ServerWork[3] = 0;
+         return;
+     }
+@@ -2837,6 +2853,16 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+                 ServerWork[3] = 0;
+                 return;
+             }
++            /* port: generation 6's Electric types can't be paralyzed (M_ELECTRIC_PARALYSIS): a status move doesn't
++             * affect them, and an added effect does nothing */
++            if (colo_gen6_electric_paralysis() && fightOutPokemonIsZokuseiDataId(p, 0xD) == 1) {
++                if (direct == 1 || flag == 0x80) {
++                    fightSeq_CallWazaSeq(colo_gen6_doesnt_affect());
++                    ServerWork[3] = 0;
++                    return;
++                }
++                break;
++            }
+             if ((u16)tokusei != 7 && fightOutPokemonIsJoutaiNormal(p) == 1) {
+                 ok = 1;
+             }
+@@ -3360,7 +3386,7 @@ void WS_HP_DEC(void) {
+         hp = pokemon_GetHp(pokemon);
+         u32 maxHp = pokemon_GetMaxHp(pokemon);
+         s32 migawari = fightOutPokemonGetJoutaiMigawariHp(p);
+-        if (migawari != 0 && !(ServerStatusFlag & 0x100)) {
++        if (migawari != 0 && !(ServerStatusFlag & 0x100) && !colo_gen6_sound_passes(p)) {   /* port: generation 6's sound moves pass it */
+             if (migawari >= damage) {
+                 migawari -= damage;
+             } else {
+@@ -3594,6 +3620,9 @@ void fightSeqDamageLoss(u8 kind, u8 randomize) {
+     if (colo_gen4_focus_sash(defender)) {   /* port: a Focus Sash at full HP (host/gen4.c) */
+         fightOutPokemon_SetItemKoraetaFlag(defender, 1);
+     }
++    if (colo_gen6_sturdy(waza, defender, damage)) {   /* port: generation 6's Sturdy (host/gen4.c) */
++        return;
++    }
+     if (fightOutPokemonIsJoutaiDataId(defender, 0x14) == 0 &&
+         ((wazaDB_GetSeqId(wazaId) == 0x65 && kind == 1) || fightOutPokemonIsJoutaiDataId(defender, 0x2C) != 0 ||
+          fightOutPokemon_GetItemKoraetaFlag(defender) != 0) &&
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+index 2775fa2..b017e85 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+@@ -6,6 +6,9 @@ void colo_gen4_psych_up(void* attacker, void* defender);
+ unsigned int colo_gen4_metronome(void* attacker);
+ int colo_gen4_ohko(void* attacker, void* defender, unsigned int move, unsigned int locked_on);
+ int colo_gen4_skill_link(void* pokemon);
++unsigned int colo_gen6_multi_hit(void);   /* port: generation 6's 2 to 5 hits (host/gen4.c) */
++unsigned int colo_gen6_protect_rate(unsigned int uses, unsigned int rate);   /* port: generation 6's Protect */
++unsigned int colo_gen6_protect_most(void);
+ int colo_gen4_mold_breaker(void* attacker);
+ }
+ /* port: Generation 4 (host/gen4.c) */
+@@ -3314,6 +3317,8 @@ void WS_RENZOKU(void) {
+         fightWaza_SetKaisuu(waza, n);
+     } else if (colo_gen4_skill_link(fightTargetGetPtrAsNowFightType(0x11, 0))) {   /* port: Skill Link's five (host/gen4.c) */
+         fightWaza_SetKaisuu(waza, 5);
++    } else if ((n = (u8)colo_gen6_multi_hit()) != 0) {   /* port: generation 6's count (host/gen4.c) */
++        fightWaza_SetKaisuu(waza, n);
+     } else {
+         n = (u16)(u16)HSD_Rand() % 4;
+         if (n < 2) {
+@@ -4071,7 +4076,7 @@ void WS_GUARD_SUCCESS_CHECK(void) {
+     if (fightFloorIsLastActionFightOutPokemon(0) == 1) {
+         ok = 0;
+     }
+-    if (KakuritsuTable[cnt] > (u16)HSD_Rand() && ok != 0) {
++    if (colo_gen6_protect_rate(cnt, KakuritsuTable[cnt > 3 ? 3 : cnt]) > (u16)HSD_Rand() && ok != 0) {   /* port: generation 6's thirds */
+         if (seq == 0x6F) {
+             if (fightOutPokemonCheckWriteJoutaiDataId(atk, 0x2B) == 2) {
+                 fightOutPokemonWriteJoutaiDataId(atk, 0x2B, 0);
+@@ -4085,8 +4090,8 @@ void WS_GUARD_SUCCESS_CHECK(void) {
+             ServerWork[5] = 1;
+         }
+         cnt++;
+-        if (cnt > 3) {
+-            cnt = 3;
++        if (cnt > colo_gen6_protect_most()) {   /* port: (3, or generation 6's 6) */
++            cnt = colo_gen6_protect_most();
+         }
+         fightOutPokemon_SetSuccessCnt(atk, cnt);
+     } else {
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index ce243d1..707bb56 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -1,4 +1,5 @@
+ /* port: shininess as the player will see it (host/shiny.c) */
++extern "C" unsigned int colo_hidden_ability(void* pokemon);   /* port: its hidden ability (host/species.c) */
+ extern "C" unsigned int colo_xd_shiny_check(unsigned int dark, unsigned int trainer, unsigned int personality, unsigned int rare);
+ #include <game/pcret.h>
+ #include <global.h>
+@@ -2493,6 +2494,13 @@ PCRET(u16) pokemonGetTokuseiDataId(Pokemon* pokemon)
+     if (pokemon == 0) {
+         return 0;
+     }
++    /* port: a Pokemon marked for its hidden ability has it, under the mechanic (host/species.c) */
++    {
++        u32 hidden = colo_hidden_ability(pokemon);
++        if (hidden) {
++            return (u16)hidden;
++        }
++    }
+     pokemonDataId = pokemon_GetPokemonDataId(pokemon);
+     if (pokemonDB_GetTokuseiDataId(pokemonDataId, 1) == 0) {
+         return pokemonDB_GetTokuseiDataId(pokemonDataId, 0);

@@ -1,0 +1,118 @@
+# More PC boxes (host/pcboxes.c): the PC box screen shows 32 boxes with its three box windows. Where the screen turns
+# a window into a box (drawing a box's Pokemon and name, the box it is on, opening a box, L and R) it asks host/pcboxes.c,
+# which gives each box a window and wraps L and R at 32. With COLO_PC_BOXES=3 every call gives back what the screen had.
+# Naming a box (the box screen's NAME, menuNameEntryCall mode 3) took only boxes 1 to 3 and went straight back to the box
+# screen for the others: it now takes any box pcboxGetNbPokemonBox counts (wrapped, so 32, or 3 with COLO_PC_BOXES=3).
+diff --git a/src/game/menu/menuCB_80055E38.c b/src/game/menu/menuCB_80055E38.c
+index 3fb158b..ca9539f 100644
+--- a/src/game/menu/menuCB_80055E38.c
++++ b/src/game/menu/menuCB_80055E38.c
+@@ -136,6 +136,12 @@ extern void* getPokemon__5PCBOXFScSc(void* pcbox, s8 box, s8 slot);
+ 
+ /* RULE-EXCEPTION(user-approved): local peephole-control pragma — see docs/RULE_EXCEPTIONS.md */
+ #pragma peephole off
++/* More PC boxes (host/pcboxes.c): the screen's three box windows show any of the PC's boxes */
++extern s32 colo_pc_boxes_window(s32 box);
++extern s32 colo_pc_boxes_shown(s32 window);
++extern s32 colo_pc_boxes_turn(s32 window, s32 step);
++extern s32 colo_pc_boxes_current(s32 window);
++
+ u32 fn_80055E38(s32 idx) {
+     extern s32 winSeqCheckMove(s32 param);
+     extern u8 lbl_8026768C[];
+@@ -144,6 +150,7 @@ u32 fn_80055E38(s32 idx) {
+     tbl[0] = ((u32*)lbl_8026768C)[0];
+     tbl[1] = ((u32*)lbl_8026768C)[1];
+     tbl[2] = ((u32*)lbl_8026768C)[2];
++    idx = colo_pc_boxes_window(idx);
+     if (idx < 0 || idx >= 3) {
+         val = -1;
+     } else {
+@@ -220,6 +227,7 @@ u32 pcBoxDrawBoxName(u8* unused, u8* p) {
+     if (idx < 0) {
+         return 0;
+     }
++    idx = colo_pc_boxes_shown(idx);
+     obj = pcboxGetPokemonBoxName(0, (s8)idx);
+     if (obj == 0) {
+         return 0;
+@@ -287,6 +295,7 @@ s32 fn_80056084(MenuCBPane* pane, MenuCBPane* sprite) {
+     drawFallback = TRUE;
+     texture = NULL;
+     box = menuCBFindPcboxSprite(sprite, &slot);
++    box = colo_pc_boxes_shown(box);
+ 
+     if (box >= 0) {
+         pokemon = getPokemon__5PCBOXFScSc(NULL, box, slot);
+@@ -426,6 +435,7 @@ u32 fn_80056704(void)
+     if ((s32)cur < 0) {
+         lbl_8047A584 = 2;
+     }
++    lbl_8047A584 = colo_pc_boxes_turn(lbl_8047A580, -1);
+     tbl[0] = ((u32*)lbl_8026768C)[0];
+     tbl[1] = ((u32*)lbl_8026768C)[1];
+     tbl[2] = ((u32*)lbl_8026768C)[2];
+@@ -456,6 +466,7 @@ u32 fn_800567AC(void)
+     if ((s32)cur >= 3) {
+         lbl_8047A584 = 0;
+     }
++    lbl_8047A584 = colo_pc_boxes_turn(lbl_8047A580, 1);
+     tbl[0] = ((u32*)lbl_8026768C)[0];
+     tbl[1] = ((u32*)lbl_8026768C)[1];
+     tbl[2] = ((u32*)lbl_8026768C)[2];
+@@ -559,7 +570,7 @@ void fn_80056854(void)
+ 
+ u32 fn_80056A78(void)
+ {
+-    return lbl_8047A584;
++    return colo_pc_boxes_current(lbl_8047A584);
+ }
+ 
+ /* RULE-EXCEPTION(user-approved): local peephole-control pragma — see docs/RULE_EXCEPTIONS.md */
+@@ -633,6 +644,7 @@ u32 fn_80056B74(u32 idx, s32 mode) {
+     s32 val;
+     s32 i;
+ 
++    idx = colo_pc_boxes_window(idx);
+     lbl_8047A568 = (u32)mode;
+     for (i = 0; i < 3; i++) {
+         val = fn_80056B74_menuId(i);
+diff --git a/src/game/menuNameEntry_exact_80029558.c b/src/game/menuNameEntry_exact_80029558.c
+--- a/src/game/menuNameEntry_exact_80029558.c
++++ b/src/game/menuNameEntry_exact_80029558.c
+@@ -9,6 +9,8 @@
+ extern void floorSetFadeScript(s32, u32);
+ extern void _threadSwitch(void);
+ extern u8 lbl_803A2068[];
++/* More PC boxes (host/pcboxes.c): a box's name (mode 3) is any box the PC has, not only the original game's 3 */
++extern s8 pcboxGetNbPokemonBox(void);
+ 
+ s32 menuNameEntryCall(s32 r3, s32 r4) { void* colo_r3_1 = 0;
+     s32 r29;
+@@ -31,7 +33,7 @@
+     goto _558_done;
+     _558_r30:
+     if (r30 < 0) goto _558_r30_fail;
+-    if (r30 < 3) goto _558_done;
++    if (r30 < pcboxGetNbPokemonBox()) goto _558_done;
+     _558_r30_fail:
+     r31 = 0;
+     goto _558_done;
+@@ -74,7 +76,7 @@
+     goto _660_done;
+     _660_r30:
+     if (r30 < 0) goto _660_r30_fail;
+-    if (r30 < 3) goto _660_done;
++    if (r30 < pcboxGetNbPokemonBox()) goto _660_done;
+     _660_r30_fail:
+     r31 = 0;
+     goto _660_done;
+@@ -116,7 +118,7 @@
+     goto _760_done;
+     _760_r30:
+     if (r30 < 0) goto _760_r30_fail;
+-    if (r30 < 3) goto _760_done;
++    if (r30 < pcboxGetNbPokemonBox()) goto _760_done;
+     _760_r30_fail:
+     r31 = 0;
+     goto _760_done;

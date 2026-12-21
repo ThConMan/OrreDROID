@@ -1,0 +1,33 @@
+# Premier Balls (host/premierballs.c): a shop's bonus Premier Balls come from colo_premier_balls, the original's one for
+# ten or more Poke Balls bought at once unless COLO_PREMIER_BALLS is set, or then one for each ten balls of any kind,
+# as many as the bag has room for, with the clerk's own line.
+diff --git a/src/game/menuShop.cpp b/src/game/menuShop.cpp
+index bc913f8..93ff70a 100644
+--- a/src/game/menuShop.cpp
++++ b/src/game/menuShop.cpp
+@@ -105,6 +105,7 @@ void pcboxAddItem(void*, u16, u16);
+ u16 pcboxGetItemCapacity(void*, u16);
+ int heroItemCheckAddItemDataId(Hero*, PCARG(u16, u32));
+ int heroItemAddItemDataId(Hero*, PCARG(u16, u32), PCARG(u16, u32), int);
++int colo_premier_balls(u16 item, int count);   /* port: host/premierballs.c */
+ void* heroItemGetItemKindToItemAryPtr(Hero*, u8, u16*, u16*, u8*, u8*);
+ StatusU32 itemGetStatus(void*, u32, u32, u32);
+ u8* itemDataBiosGetPtr(u16);
+@@ -471,9 +472,14 @@ static void shopBuyMain(int shop, u8 kind) {
+         addItem(item, num);
+         _setBattleDiskSellOut(arg.index);
+         openMsgWin(shop, (MENU_SHOP_MSG_CODE)4, -1);
+-        if (item == 4 && num >= 10 && heroItemCheckAddItemDataId(0, 0xC) >= 1) {
+-            openMsgWin(shop, (MENU_SHOP_MSG_CODE)7, -1);
+-            addItem(0xC, 1);
++        {   /* port: the bonus Premier Balls (host/premierballs.c): the original's one for ten or more Poke Balls, or one for
++             * each ten balls of any kind */
++            const int bonus = colo_premier_balls(item, num);
++            if (bonus > 0 && heroItemCheckAddItemDataId(0, 0xC) >= 1) {
++                const int room = heroItemCheckAddItemDataId(0, 0xC);
++                openMsgWin(shop, (MENU_SHOP_MSG_CODE)7, -1);
++                addItem(0xC, bonus < room ? bonus : room);
++            }
+         }
+     }
+     menuCloseCustom(0x3C, 0, 1);

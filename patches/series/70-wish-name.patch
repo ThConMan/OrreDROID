@@ -1,0 +1,18 @@
+# Wish crashed the game on macOS when it came true: the message names the Pokemon that wished from the pointer Wish
+# stored in the receiver's status 0x35, read back through fightOutPokemonGetPokemonJoutai08. Retail returns its
+# callee's r3 untouched (no clrlwi before the blr at 0x802019B8), but the decomp declared the function u16. On Linux
+# and Windows clang happened to pass the whole register on; on Apple arm64 it masks the return (and w0, w0, #0xffff),
+# so the name pointer 0x80xx31d2 became 0x31d2 and GSmsgIsCheck read it as text.
+diff --git a/src/game/fight_range_80201764.c b/src/game/fight_range_80201764.c
+index 59e3e9b..9c0b3fe 100644
+--- a/src/game/fight_range_80201764.c
++++ b/src/game/fight_range_80201764.c
+@@ -50,7 +50,7 @@ u16 fightOutPokemonSetPokemonJoutai08(void* context, void* item, void* target) {
+ }
+ 
+ /* 0x80201890 | size: 0x12C */
+-u16 fightOutPokemonGetPokemonJoutai08(void* ctx, void* typeObj) {
++u32 fightOutPokemonGetPokemonJoutai08(void* ctx, void* typeObj) {
+     extern u16 joutaiDataBiosGetStatusKind();
+     extern s32 statusGetJoutai08();
+     extern s32 pokemonGetJoutai08();

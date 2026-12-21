@@ -1,0 +1,92 @@
+# Skip the level-up move prompt in XD (COLO_SKIP_MOVE_PROMPT=1, host/levelmoves.c): where the game is about to ask whether a
+# Pokemon with four moves should forget one for a move it learns at its new level, it asks colo_skip_move_prompt
+# first, and with the option on the move is passed over without asking: in battle (WS_WAZAOBOE_CHECK) as one the
+# Pokemon already knows is, so the next move for the level is checked; after a Rare Candy, purification's stored EXP
+# and an evolution, evolutionWazaLearn isn't called, as when the player says not to learn it. Off, the game's own.
+diff --git a/src/game/menuUseItem.cpp b/src/game/menuUseItem.cpp
+index e0ee5fa..a8c45aa 100644
+--- a/src/game/menuUseItem.cpp
++++ b/src/game/menuUseItem.cpp
+@@ -93,6 +93,7 @@ s32 GSsndGetStatus(u32 id);
+ u8 GSsndPlayVolume(u32 id, s32 time, u8 vol, u32 flag);
+ void GSthreadSwitch(void);
+ s32 evolutionWazaLearn(Pokemon* p, PCARG(u16, u32) waza, u8* slot, s32 a, s8 (*cb)(Pokemon*, u16, s32), PCARG(s32, u32*) b);
++extern "C" int colo_skip_move_prompt(void* pokemon, unsigned int move);   /* port: host/levelmoves.c */
+ void fadeCheck(s32);
+ void fadeSet(s32 type, f32 time);
+ FIGHT_FLOOR* fightFloorGetNowPtr(void);
+@@ -394,7 +395,7 @@ s32 menuUseItemListLVUp(u32 item, s32* consume) {
+             u16 waza;
+             while ((waza = pokemonGetOboeWazaDataId(pokemon, level, &cursor)) != 0) {
+                 if (pokemonSearchWazaDataId(pokemon, waza) == -1) {
+-                    if (evolutionWazaLearn(pokemon, waza, &newSlot, 1, (s8(*)(Pokemon*, u16, s32))cbForgetWazaSelect, 0)) {
++                    if (!colo_skip_move_prompt(pokemon, waza) && evolutionWazaLearn(pokemon, waza, &newSlot, 1, (s8(*)(Pokemon*, u16, s32))cbForgetWazaSelect, 0)) {
+                         pokemonWazaCreate(pokemon, newSlot, waza);
+                     }
+                 }
+diff --git a/src/game/pxdvs/app/evolution/evolution.cpp b/src/game/pxdvs/app/evolution/evolution.cpp
+index 2bc9c49..5c9b627 100644
+--- a/src/game/pxdvs/app/evolution/evolution.cpp
++++ b/src/game/pxdvs/app/evolution/evolution.cpp
+@@ -718,6 +718,7 @@ static s32 evolutionDemo(WORK* work, int canCancel, Pokemon* pokemon, Pokemon* e
+ 
+ extern "C" {
+ extern "C++" {
++extern "C" int colo_skip_move_prompt(void* pokemon, unsigned int move);   /* port: host/levelmoves.c */
+ static s32 evolution__Main(WORK* work, int mode, Pokemon* pokemon, Pokemon* evolved, u16* moves, s32 count, u8* result) {
+     u8 sel;
+     Pokemon copy;
+@@ -735,7 +736,7 @@ static s32 evolution__Main(WORK* work, int mode, Pokemon* pokemon, Pokemon* evol
+     arg = (u32*)work;
+     for (i = 0; i < count; i++) {
+         u16 waza = *moves;
+-        if (evolutionWazaLearn(&copy, waza, (s8*)&sel, (EVOLUTION_WINDOW_TYPE)0, (void*)cbWazaForget, arg) != 0) {
++        if (!colo_skip_move_prompt(&copy, waza) && evolutionWazaLearn(&copy, waza, (s8*)&sel, (EVOLUTION_WINDOW_TYPE)0, (void*)cbWazaForget, arg) != 0) {
+             pokemonWazaCreate(&copy, sel, waza);
+         } else {
+             sel = 0xFF;
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+index 8d7fd0e..773e8a3 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+@@ -751,6 +751,7 @@ void WS_WAZAWASURE_CHECK(void) {
+     fightSeq_NextWazaSeq(5);
+ }
+ 
++extern "C" int colo_skip_move_prompt(void* pokemon, unsigned int move);   /* port: host/levelmoves.c */
+ void WS_WAZAOBOE_CHECK(void) {
+     void* jumpA;
+     void* jumpB;
+@@ -771,6 +772,11 @@ void WS_WAZAOBOE_CHECK(void) {
+     while (1) {
+         result = pokemonOboeWaza(pokemon, level, 0, &waza_oboe_banme);
+         if (result == -1) {
++            /* port: four moves already, and not asked (host/levelmoves.c): the next move, as for one it knows */
++            if (colo_skip_move_prompt(pokemon, pokemonGetOboeWazaDataId(pokemon, level, &waza_oboe_banme))) {
++                waza_oboe_banme = waza_oboe_banme + 1;
++                continue;
++            }
+             OboeWazaNo = pokemonGetOboeWazaDataId(pokemon, level, &waza_oboe_banme);
+             fightSeq_NextWazaSeq(10);
+             return;
+diff --git a/src/game/pxdvs/app/pokemon/pokemonRelive.cpp b/src/game/pxdvs/app/pokemon/pokemonRelive.cpp
+index 5e96bdb..c102026 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonRelive.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonRelive.cpp
+@@ -132,6 +132,7 @@ void WazaSequence_Start(WazaSequence* sequence, s32);
+ static void __sinit_pokemonRelive_cpp();
+ void darkPokemonBiosSetReliveFlag(u16 id, s32 flag);
+ s32 evolutionWazaLearn(Pokemon*, PCARG(u16, u32), u8*, s32, void*, u32*);
++extern "C" int colo_skip_move_prompt(void* pokemon, unsigned int move);   /* port: host/levelmoves.c */
+ BOOL exribbonSetNarionalRibbon(Pokemon* pokemon);
+ void fadeCheck(s32);
+ void fadeSet(s32 type, f32 time);
+@@ -384,7 +385,7 @@ static u8 _expRecover(Pokemon* pokemon, u32 addExp) {
+             winMsgCloseLevelUpStatus(1);
+             wazaIndex = 0;
+             while ((waza = pokemonGetOboeWazaDataId(pokemon, newLevel, &wazaIndex)) != 0) {
+-                if (pokemonSearchWazaDataId(pokemon, waza) == -1 &&
++                if (pokemonSearchWazaDataId(pokemon, waza) == -1 && !colo_skip_move_prompt(pokemon, waza) &&
+                     evolutionWazaLearn(pokemon, waza, &slot, 0, (void*)_cbWazaForget, 0) != 0) {
+                     pokemonWazaCreate(pokemon, slot, waza);
+                 }

@@ -1,0 +1,23 @@
+# The game's language (pokecoloGetLanguage) is the save's (its byte at status 0xB), set again as each floor loads, and
+# XD looks a message up (msgFind, GSmsgGetGSchar and the rest) only in the groups of that language's region tag, for
+# keys under 60000: every menu's. The US disc has one language's groups (tag US, language 2), and so do language packs
+# (host/language.c), so a save that says another (a European XD's: 3 German, 4 French, 5 Italian, 6 Spanish) found none
+# of the game's text: empty menus and boxes, and the name screen crashed reading its letters (selectLetter).
+# colo_xd_game_language keeps the disc's language for such a save.
+diff --git a/src/game/pxdvs/app/floor/floorManager.cpp b/src/game/pxdvs/app/floor/floorManager.cpp
+--- a/src/game/pxdvs/app/floor/floorManager.cpp
++++ b/src/game/pxdvs/app/floor/floorManager.cpp
+@@ -1075,9 +1075,12 @@
+     }
+ }
+ 
++extern "C" unsigned int colo_xd_game_language(unsigned int saved);   /* port: host/language.c */
++
+ void FloorManager::load(GSfloor_dd_* floor, FloorEnterMode mode) {
+     u32 fsys = floorDataBiosGetFileGroupID(floor);
+-    fn_8005C068(gamedatasaveGetStatus(0, 0xb));
++    /* port: the save's language, as the disc has text for it (host/language.c) */
++    fn_8005C068(colo_xd_game_language((u32)gamedatasaveGetStatus(0, 0xb)));
+     m_modules->executeAll((u32)floorDataBiosGetFloorID(floor), FLOOR_STATE_1, FLOOR_MODULE_TYPE_0, mode, -1);
+     floorLayerConfig((u32)floorDataBiosGetFloorID(floor), (u8)floorDataBiosGetFloorKind(floor));
+     GSlogWrite("\n------------------>>> Floor %d loading... fsysid=[%d]\n\n", (u32)floorDataBiosGetFloorID(floor), fsys);

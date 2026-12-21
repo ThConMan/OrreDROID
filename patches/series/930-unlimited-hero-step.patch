@@ -1,0 +1,29 @@
+# The frame rate with no limit (COLO_FPS=unlimited; the pacing is in host/vi.c): the hero is moved by a script, which waits for
+# the retrace, and takes a step on each frame between two retraces, however many there are. At 120 fps there is one, as
+# series 272 has it.
+diff --git a/src/game/hero_move.c b/src/game/hero_move.c
+index 820e66a..3778e22 100644
+--- a/src/game/hero_move.c
++++ b/src/game/hero_move.c
+@@ -2584,15 +2584,19 @@ static u32 heroMoveStep(void)
+ }
+ 
+ /* Port: a script calls this and waits for the next retrace. At 120 fps the hero takes a step on the
+- * frame between too, so walking is as smooth as the rest of the picture. */
++ * frame between too, and with no limit on every frame between, so walking is as smooth as the rest of
++ * the picture. */
+ u32 heroMoveMain(void)
+ {
+     extern void _threadSwitch(void);
++    extern int colo_vi_frame_between_next(int taken);   /* host/vi.c */
+     u32 event = heroMoveStep();
++    s32 taken = 1;
+ 
+-    if (event == 0 && colo_frame_share() < 1.0f) {
++    while (event == 0 && colo_vi_frame_between_next(taken)) {
+         _threadSwitch();
+         event = heroMoveStep();
++        taken++;
+     }
+     return event;
+ }

@@ -1,0 +1,246 @@
+# Online battles (host/xd/online.c) as each player has a screen of their own. VS MODE's battle and its choosing screen
+# are made for two players at one TV, who mustn't see each other's choices; online, nobody is beside the player.
+# - The battle's menus are the ordinary ones, a cursor and A, as in the story: fightMenu.cpp's GC hero menus ask
+# fightMenuIsSecret, which is the link battle less colo_online_own_menus, in place of fightFloorIsNowEncountTuusinTaisen,
+# so the hidden ones (the C-stick's top menu and move panel, menus 0x8E and 0x90 to 0x92, and the keys-wait windows)
+# stay for players at one TV. The battle is still the link battle (the rules, its text, a lost link): only the menus
+# change.
+# - The ordinary party screen is a floor of its own (0x3A5), which online found the floors' stack full (the title, VS
+# MODE's menu, its battle floor and the battle): GSfloorPush refused it and the menu took a stale answer for a switch.
+# So an online game has a floor more (pokecolo.cpp, colo_online_wanted).
+# - Those menus close as backed out of when this player's time is up or the battle has ended under them (the other
+# player gone), as the hidden ones close themselves (menuFightButtonTimeOutCheck): menu.cpp asks
+# colo_online_closes_menu each frame a menu has the controller, and the menu loop then chooses for the player.
+# - The choosing screen has a cursor (host/quickmoves.c, colo_pick_cursor): _menuCBPokemonEntryEntCheck's buttons go
+# through it, so the directions move the cursor and A picks the Pokemon under it (as that Pokemon's own button), B takes
+# back the last (as L) and Start is "that's all" (as A); R shows the Pokemon under the cursor
+# (menuTool_tunaidePokemonSelect1_Ctrl, colo_pick_cursor_at).
+diff --git a/src/game/menuCB_PokemonEntry.cpp b/src/game/menuCB_PokemonEntry.cpp
+index 491b480..cbf0311 100644
+--- a/src/game/menuCB_PokemonEntry.cpp
++++ b/src/game/menuCB_PokemonEntry.cpp
+@@ -541,6 +541,7 @@ static void _menuCBPokemonEntryEntCheckDebug(s32) {
+ 
+ #ifdef COLO_XD
+ extern "C" u32 colo_pick_stick(s32 device, s32 held);
++extern "C" u32 colo_pick_cursor(s32 player, u32 buttons, s32 count, s32 still);
+ #endif
+ extern "C++" {
+ static inline u32 _btnTrg(GSinputDevice dev) {
+@@ -560,6 +561,9 @@ static void _menuCBPokemonEntryEntCheck(GSinputDevice inputDevice, s32 player) {
+ #ifdef COLO_XD
+     /* the stick (a keyboard's arrows and WASD) counts as the Control Pad here (host/quickmoves.c) */
+     buttons |= colo_pick_stick(inputDevice, 0);
++    /* online, a cursor picks instead of a button for each Pokemon (host/quickmoves.c): the directions move it, A picks
++     * the Pokemon under it and B deselects; it stays put while the screen asks whether that's all */
++    buttons = colo_pick_cursor(player, buttons, toolentryTaisenGetPokemonNum(player), pauseIsPause() || windowSearchID(0xE2) != NULL);
+ #endif
+     toolentryTaisenGetBattlePlayerID(player);
+     if (pauseIsPause() == 0 && (*windowGetKeyInfo() & 0x400) == 0 && windowSearchID(0xE2) == NULL) {
+diff --git a/src/game/menuCB_externDB.cpp b/src/game/menuCB_externDB.cpp
+index 664724f..3416bf7 100644
+--- a/src/game/menuCB_externDB.cpp
++++ b/src/game/menuCB_externDB.cpp
+@@ -5764,6 +5764,8 @@ static void menuCB_tunaidePokemonSelect0_Disp_Sub(tagWINDOW_WORK* window, tagSPR
+ #ifdef COLO_XD
+ /* the stick counts as the Control Pad on the choosing screen (host/quickmoves.c) */
+ extern "C" u32 colo_pick_stick(s32 device, s32 held);
++/* online, the Pokemon under the choosing screen's cursor, the one R shows (-1 with no cursor) */
++extern "C" s32 colo_pick_cursor_at(void);
+ #endif
+ extern "C" {
+ void menuTool_tunaidePokemonSelect1_Ctrl(tagWINDOW_WORK* window) {
+@@ -5818,6 +5820,11 @@ void menuTool_tunaidePokemonSelect1_Ctrl(tagWINDOW_WORK* window) {
+             if (pad & 1) {
+                 _CB.unkB104 = 0;
+             }
++#ifdef COLO_XD
++            if (colo_pick_cursor_at() >= 0) {
++                _CB.unkB104 = colo_pick_cursor_at();
++            }
++#endif
+         }
+     }
+ }
+diff --git a/src/game/pokecolo.cpp b/src/game/pokecolo.cpp
+index 9fd3a8e..d3de3bb 100644
+--- a/src/game/pokecolo.cpp
++++ b/src/game/pokecolo.cpp
+@@ -112,6 +112,9 @@ void GSfilterInitialise(u8 count);
+ u32 GSflagGet(u32 id);
+ void GSflagInit(u32* bits1, u32 num1, u32* bits2, u32 num2, u32* bits3, u32 num3);
+ void GSfloorInit(u32 a, u32 b, u32 c, u32 d);
++#ifdef COLO_XD
++extern "C" int colo_online_wanted(void);
++#endif
+ s32 GSfloorSetData(s32, s32);
+ s32 GSfsysGetDriveStatus(void);
+ s32 GSfsysReadWait(u32 id);
+@@ -507,7 +510,13 @@ void pokecoloMain(int argc, char** argv) {
+     }
+     GSgappInit(0x14, 4);
+     GSresInit(0x15E);
++#ifdef COLO_XD
++    /* online (host/xd/online.c), a floor more: the title, VS MODE's menu, its battle floor and the battle fill the four,
++     * and the party screen the battle's ordinary menus open is a floor of its own (fightMenu.cpp) */
++    GSfloorInit(4 + colo_online_wanted(), 0x10, 0x10, 0x10);
++#else
+     GSfloorInit(4, 0x10, 0x10, 0x10);
++#endif
+     GScolsys2Init();
+     GSmsgInit(2, 5);
+     GSmsgSetCtrlFunc(msgctrlcode);
+diff --git a/src/game/pxdvs/app/fight/fightMenu.cpp b/src/game/pxdvs/app/fight/fightMenu.cpp
+index f0c608b..f21aaff 100644
+--- a/src/game/pxdvs/app/fight/fightMenu.cpp
++++ b/src/game/pxdvs/app/fight/fightMenu.cpp
+@@ -152,6 +152,15 @@ void menuFightSetSeqOut(void);
+ #define decStaticBall__10bingo_biosFv() bingo_bios::decStaticBall()
+ #define menuFightSetSeqOut__Fv() menuFightSetSeqOut()
+ #endif
++#ifdef COLO_XD
++/* Online (host/xd/online.c), each player's game shows only their own choices, so its menus are the ordinary ones (a
++ * cursor, A to choose), not the link battle's hidden ones for two players at one TV (the C-stick, and keys that show
++ * nothing). The battle itself is still the link battle: only what the menus look like goes by this. */
++extern "C" int colo_online_own_menus(void);
++static inline u8 fightMenuIsSecret(void) { return fightFloorIsNowEncountTuusinTaisen(0) && !colo_online_own_menus(); }
++#else
++static inline u8 fightMenuIsSecret(void) { return fightFloorIsNowEncountTuusinTaisen(0); }
++#endif
+ s32 menuFightOpenPokemon(FIGHT_TRAINER*, FightOutPokemon*, u16, u8, u8);
+ s32 menuFightOpenTop(FIGHT_TRAINER*, void*, s32*, s32);
+ void menuFightCloseTop(s32);
+@@ -378,7 +387,7 @@ u32 fightMenuGetFightOutPokemonPtrToStatusMenuId(FightOutPokemon* p, u16 id, boo
+ extern "C" {
+ void fightMenuFightOutPokemonSetStatusMenuActiveFlag(FightOutPokemon* p, u16 id, s32 active)
+ {
+-    if (fightFloorIsNowEncountTuusinTaisen(0) != 1) {
++    if (fightMenuIsSecret() != 1) {
+         menuFightStatusSetActive(fightMenuGetFightOutPokemonPtrToStatusMenuId(p, id, true), active);
+     }
+ }
+@@ -500,7 +509,7 @@ static FightOutPokemon* _fightMenuFightTrainerGcHeroOpenMenuSubWazaSelectDefense
+         arg.entry[2].name = fightOutPokemonGetNicknamePtr(target);
+         arg.entry[3].menuId = 0;
+         arg.count = 3;
+-        arg.tuusin = fightFloorIsNowEncountTuusinTaisen(0);
++        arg.tuusin = fightMenuIsSecret();
+         arg.user = (u32)p;
+         sel = menuFightOpenTarget(&arg, 0, 1);
+         _fightMenuGcHeroDefenseFlag = 1;
+@@ -541,7 +550,7 @@ static u8 _fightMenuFightTrainerGcHeroOpenMenuSubWaza(FIGHT_TRAINER* trainer, Fi
+     num = fightTypeDataBiosGetFightoutPokemonNum(fightTypeDataBiosGetPtr(id));
+     while (true) {
+         fightOutPokemonToMenuWazaStatus(p, &status);
+-        status.tuusin = fightFloorIsNowEncountTuusinTaisen(0);
++        status.tuusin = fightMenuIsSecret();
+         pokemon = fightOutPokemonGetPokemonPtr(p);
+         u32 curWaza = pokemonGetStatus(p, 0, 0x101, 0);
+         sel = menuFightOpenWaza(trainer, &status, curWaza, 1);
+@@ -599,7 +608,7 @@ static u8 _fightMenuFightTrainerGcHeroOpenMenuSubWaza(FIGHT_TRAINER* trainer, Fi
+         }
+         _fightMenuGcHeroDefenseFlag = 0;
+         target = fightSeqSelectDefensePokemonPtr(p, waza, id, _fightMenuFightTrainerGcHeroOpenMenuSubWazaSelectDefensePokemon, 1, 0, -1);
+-        if ((fightFloorIsNowEncountTuusinTaisen(0) == 1) == 0 && !fightKind_CheckFightKind(0xA) && !fightKind_CheckFightKind(0x11)) {
++        if ((fightMenuIsSecret() == 1) == 0 && !fightKind_CheckFightKind(0xA) && !fightKind_CheckFightKind(0x11)) {
+         } else if (!_fightMenuGcHeroDefenseFlag) {
+             if (num < 2) {
+                 if ((fightTypeDataBiosGetTrainerNum(fightTypeDataBiosGetPtr(id)) == 2) == 0) {
+@@ -639,7 +648,7 @@ static FightOutPokemon* _fightMenuFightTrainerGcHeroOpenMenuSubBallSelectTargetP
+         arg.entry[2].menuId = 0;
+         arg.entry[3].menuId = 0;
+         arg.count = 2;
+-        arg.tuusin = fightFloorIsNowEncountTuusinTaisen(0);
++        arg.tuusin = fightMenuIsSecret();
+         arg.user = (u32)p;
+         sel = menuFightOpenTarget(&arg, 0, 1);
+         if (sel < 0) {
+@@ -792,10 +801,10 @@ s16 fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon(FIGHT_TRAINER* trainer,
+         if (fightFloorIsUseFightTimerCommand(0) == 1 && fightTimerCommandIsOver() == 1) {
+             goto timeout;
+         }
+-        if (fightFloorIsNowEncountTuusinTaisen(0) && nested == 0) {
++        if (fightMenuIsSecret() && nested == 0) {
+             menuOpenCustom(fightMenuGetFightTrainerPtrToKeyWaitMenuId(trainer, id), 0, 0, 0, 0, 0);
+         }
+-        if (!fightFloorIsNowEncountTuusinTaisen(0)) {
++        if (!fightMenuIsSecret()) {
+             menuFightSetSeqOut__Fv();
+             fightMenuCloseInfoMenu(1);
+         }
+@@ -805,15 +814,15 @@ s16 fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon(FIGHT_TRAINER* trainer,
+         if (fightFloorIsUseFightTimerAll(0) == 1) {
+             menuFightOpenTotalTimer();
+         }
+-        sel = menuFightOpenPokemon(trainer, p, id, cancel, fightFloorIsNowEncountTuusinTaisen(0));
++        sel = menuFightOpenPokemon(trainer, p, id, cancel, fightMenuIsSecret());
+         fightMainWaitFrameEffect(0xA);
+-        if (!fightFloorIsNowEncountTuusinTaisen(0) && nested == 1) {
++        if (!fightMenuIsSecret() && nested == 1) {
+             fightMenuOpenInfoMenu(-1);
+             if (p != 0) {
+                 fightMenuFightOutPokemonSetStatusMenuActiveFlag(p, id, 1);
+             }
+         }
+-        if (fightFloorIsNowEncountTuusinTaisen(0) && nested == 0) {
++        if (fightMenuIsSecret() && nested == 0) {
+             if ((u8)menuIsCheck(fightMenuGetFightTrainerPtrToKeyWaitMenuId(trainer, id))) {
+                 menuCloseCustom(fightMenuGetFightTrainerPtrToKeyWaitMenuId(trainer, id), 0, 1);
+             }
+@@ -930,7 +939,7 @@ u32 fightMenuFightTrainerGcHeroOpenMenu(FIGHT_TRAINER* trainer, u16 id, u8 cance
+     u8 work[0x18];
+ 
+     num = fightTypeDataBiosGetFightoutPokemonNum(fightTypeDataBiosGetPtr(id));
+-    if (fightFloorIsNowEncountTuusinTaisen(0)) {
++    if (fightMenuIsSecret()) {
+         menuOpenCustom(fightMenuGetFightTrainerPtrToKeyWaitMenuId(trainer, id), 0, 0, 0, 0, 0);
+     }
+     prev = 0;
+@@ -965,7 +974,7 @@ u32 fightMenuFightTrainerGcHeroOpenMenu(FIGHT_TRAINER* trainer, u16 id, u8 cance
+         while (true) {
+             fightOutPokemonInitFightActionBuff(p);
+             fightFloorSetMenuFightAction(0, p, work);
+-            work[0x17] = fightFloorIsNowEncountTuusinTaisen(0);
++            work[0x17] = fightMenuIsSecret();
+             top = menuFightOpenTop(trainer, work, &cursor, 1);
+             if (fightGetFightResultId() == 1) {
+                 fightMenuFightOutPokemonSetStatusMenuActiveFlag(p, id, 0);
+@@ -1026,7 +1035,7 @@ u32 fightMenuFightTrainerGcHeroOpenMenu(FIGHT_TRAINER* trainer, u16 id, u8 cance
+         }
+     }
+ end:
+-    if (fightFloorIsNowEncountTuusinTaisen(0)) {
++    if (fightMenuIsSecret()) {
+         if ((u8)menuIsCheck(fightMenuGetFightTrainerPtrToKeyWaitMenuId(trainer, id))) {
+             menuCloseCustom(fightMenuGetFightTrainerPtrToKeyWaitMenuId(trainer, id), 0, 1);
+         }
+diff --git a/src/game/pxdvs/app/menu/menu.cpp b/src/game/pxdvs/app/menu/menu.cpp
+index 76ad679..df08bf8 100644
+--- a/src/game/pxdvs/app/menu/menu.cpp
++++ b/src/game/pxdvs/app/menu/menu.cpp
+@@ -250,6 +250,9 @@ s32 menuCloseSync(s32 id, u8 wait);
+ s32 menuOpenCustom(s32 menu_id, s32 parent_id, s32* cursor_out, u32 close_flags, u8 check_cursor, s32 open_param, ...);
+ void menuPlaySe(s32 id, s32 event);
+ void menuButtonNormal(MenuWindow* window);
++#ifdef COLO_XD
++extern "C" int colo_online_closes_menu(void);
++#endif
+ void menuCursorNormal(MenuWindow* window, u8 useSub);
+ u8 menuCursorCmp(MenuCursor* a, MenuCursor* b);
+ u8 menuSetEnablePort(u8 enable);
+@@ -576,6 +579,15 @@ void menuDaemon(void) {
+                         node->back = 0;
+                         node->close = 0;
+                     }
++#ifdef COLO_XD
++                    /* online, the battle's menus are the ordinary ones (fightMenu.cpp), which close as backed out of
++                     * when this player's choice time is up or the battle has ended, as the link battle's own close
++                     * themselves (menuFightButtonTimeOutCheck); the menu loop then chooses for the player */
++                    if (colo_online_closes_menu()) {
++                        node->close = 1;
++                        node->back = 1;
++                    }
++#endif
+ 
+                     if (node->close != 0) {
+                         sys->lastError = 0;

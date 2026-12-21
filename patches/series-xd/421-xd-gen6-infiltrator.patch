@@ -1,0 +1,48 @@
+Generation 6's Infiltrator (M_ABILITIES), as Colosseum's (series 270): its moves get past the foe's Safeguard and Mist
+(host/gen4.c colo_gen6_infiltrated).
+
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index fef6fcc..3ce24b5 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -1,3 +1,4 @@
++extern "C" int colo_gen6_infiltrated(void* side);   /* port: generation 6's Infiltrator gets past Safeguard and Mist (host/gen4.c) */
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" int colo_gen6_recoil(int dealt, unsigned int part);   /* port: generation 5 and 6's recoil (host/gen6_moves.inc) */
+ extern "C" int colo_gen6_sheer_force_drops(void);   /* port: Sheer Force takes the added effects (host/gen6_abilities.inc) */
+@@ -922,7 +923,7 @@ void WS_COND_CHG_BIT_CHECK(void) {
+                         hits++;
+                         effect = base + kind;
+                     }
+-                } else if (fightSideIsJoutaiDataId(side, 0x4C) == 0 && (u16)tokusei != 0x1D && (u16)tokusei != 0x49 &&
++                } else if ((fightSideIsJoutaiDataId(side, 0x4C) == 0 || colo_gen6_infiltrated(side)) && (u16)tokusei != 0x1D && (u16)tokusei != 0x49 &&
+                            ((u16)tokusei != 0x33 || (u16)id != 0xEB) && ((u16)tokusei != 0x34 || (u16)id != 0xE6) && stat != 0) {
+                     hits++;
+                     effect = kind;
+@@ -2760,7 +2761,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+         ServerWork[3] = 0;
+         return;
+     }
+-    if (fightSideIsJoutaiDataId(side, 0x4B) == 1 && !(ServerStatusFlag & 0x2000) && direct == 0 && ServerWork[3] < 8) {
++    if (fightSideIsJoutaiDataId(side, 0x4B) == 1 && !colo_gen6_infiltrated(side) && !(ServerStatusFlag & 0x2000) && direct == 0 && ServerWork[3] < 8) {   /* port: Infiltrator (host/gen4.c) */
+         return;
+     }
+     if (fightOutPokemonCheckFightOut(p) == 0 && ServerWork[3] != 0xB && ServerWork[3] != 0x1F) {
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+index e45ec12..f1484a8 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+@@ -1,3 +1,4 @@
++extern "C" int colo_gen6_infiltrated(void* side);   /* port: generation 6's Infiltrator gets past Mist (host/gen4.c) */
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ void* colo_gen4_present(void* target, void* script);
+@@ -3455,7 +3456,7 @@ u8 fightSeqCondChgAct(u8 paraId, u8 type, s32 flags, void* jump) {
+         delta = (s8)port_delta;
+     }
+     if (delta < 0) {
+-        if (fightSideIsJoutaiDataId(sidePtr, 0x4c) == 1 && !a && move != 0xae) {
++        if (fightSideIsJoutaiDataId(sidePtr, 0x4c) == 1 && !colo_gen6_infiltrated(sidePtr) && !a && move != 0xae) {   /* port: Infiltrator (host/gen4.c) */
+             if ((fl & 0x1f) == 1) {
+                 if (fightOutPokemon_GetDoClearbodyFlag(p)) {
+                     fightSeq_JumpWazaSeq(jump);

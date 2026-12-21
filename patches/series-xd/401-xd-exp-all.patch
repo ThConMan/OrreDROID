@@ -1,0 +1,158 @@
+# Exp All (host/gameplay.c, a feature: COLO_EXP_ALL turns it on), the Pokemon that battled getting the game's own EXP
+# and the rest of the party a share of it, with the held EXP. SHARE as it is, shown in one panel as Pokemon Scarlet and
+# Violet show it (host/exppanel.c): WS_GET_EXP goes through the party four times, noting the EXP of the Pokemon that
+# battled the one knocked out and of the rest (colo_exp_all_gain with what each that battled gets, whether it battled
+# and what a held EXP. SHARE gives it; colo_exp_all_note), then, the panel shown, giving it to each as the game does,
+# without its message, the battle boxes' bars (colo_exp_all_bars) or the level-up's "grew to" line and stat boxes (its
+# script run from the move check on, colo_exp_all_levelup_skip). Off, one pass and the game's own amounts and messages.
+# The divisions by the number that battled are kept from dividing by none, which the x86 build would trap on.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 1154c81..168f960 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -1955,6 +1955,14 @@ extern u8 WAZA_LevelUp[];
+ #ifndef __MWERKS__
+ extern "C" { unsigned char xdExpLevelLimit = 100; }
+ #endif
++/* host/gameplay.c: Exp All */
++int colo_exp_all_passes(void);
++void colo_exp_all_begin(const u8* levelup);
++u32 colo_exp_all_gain(u32 game, u32 full, s32 battled, u32 held, s32 pass, s32 slot, void* fp);
++s32 colo_exp_all_note(void* fp, u32 gain, s32 pass);
++s32 colo_exp_all_says(void);
++s32 colo_exp_all_bars(void);
++u32 colo_exp_all_levelup_skip(const u8* script);
+ void WS_GET_EXP(void) {
+     u8 lv;
+     u32 bgm;
+@@ -1995,13 +2003,16 @@ void WS_GET_EXP(void) {
+                 }
+             }
+ 
+-            if (metCount != 0 || shareCount != 0) {
++            /* Exp All (host/gameplay.c): on, the party shares it even with no Pokemon that
++               battled left standing; and no one is divided by none (an x86 divide by zero), which changes nothing,
++               as that share is only for Pokemon that battled */
++            if (metCount != 0 || shareCount != 0 || colo_exp_all_passes() > 1) {
+                 u16 expMet;
+                 u16 expShare;
+                 u16 base = (giveExp * level) / 7;
+                 if (shareCount != 0) {
+                     u16 half = base >> 1;
+-                    expMet = half / metCount;
++                    expMet = half / (metCount ? metCount : 1);
+                     if (expMet == 0) {
+                         expMet = 1;
+                     }
+@@ -2010,7 +2021,7 @@ void WS_GET_EXP(void) {
+                         expShare = 1;
+                     }
+                 } else {
+-                    expMet = base / metCount;
++                    expMet = base / (metCount ? metCount : 1);
+                     if (expMet == 0) {
+                         expMet = 1;
+                     }
+@@ -2025,22 +2036,30 @@ void WS_GET_EXP(void) {
+                     }
+                 }
+                 fn_8014718C(target, 1);
++                colo_exp_all_begin(WAZA_LevelUp);
+ 
+                 for (s32 i_loop = 0; i_loop < trainerNum; i_loop++) {
+                     void* trainer = fightSide_GetFightTrainerPtr(side, i_loop);
+                     if (fightTrainerCheckCanGetExp(trainer)) {
+                         void* hero = fightTrainer_GetHeroPtr((u8*)trainer);
++                        /* Exp All: noting the EXP of the Pokemon that battled, then of the rest, then giving it to each */
++                        for (s32 sharePass = 0; sharePass < colo_exp_all_passes(); sharePass++) {
+                         j = 0;
+                         do {
++                            s32 battled = 0;
+                             exp = 0;
+                             void* fp = fightTrainerCheckTemotiPokemonFightEntry(trainer, (void*)heroGetStatus(hero, 3, j));
+                             if (fp != 0 && fightPokemonCheckFightOut(fp) && (u16)figthPokemonGetLevel(fp) < EXP_LEVEL_LIMIT) {
+-                                if ((u16)fightOutPokemonCheckMeetEnemyFightPokemon(target, fp) == 1) {
++                                battled = (u16)fightOutPokemonCheckMeetEnemyFightPokemon(target, fp) == 1;
++                                if (battled) {
+                                     exp = expMet;
+                                 }
+                                 if ((u16)fightPokemonGetSoubiItemSoubiDataId(fp) == 0x19) {
+                                     exp += expShare;
+                                 }
++                                /* Exp All (host/gameplay.c): in its pass, each Pokemon that battled gets the game's own, the rest of the
++                                   party its share of what one that battled gets, and a holder of an EXP. SHARE its own share on top */
++                                exp = colo_exp_all_gain(exp, (u32)(base / (metCount ? metCount : 1)), battled, (u16)fightPokemonGetSoubiItemSoubiDataId(fp) == 0x19 ? (u32)expShare : 0, sharePass, j, fp);
+                                 if (exp != 0) {
+                                     u32 msg;
+                                     void* pokemon;
+@@ -2073,16 +2092,25 @@ void WS_GET_EXP(void) {
+                                             fightMainAllCamera(1, 0);
+                                             cameraSet = 1;
+                                         }
++                                        /* Exp All, its first two passes: the EXP noted for the panel, given later (host/gameplay.c) */
++                                        if (colo_exp_all_note(fp, exp, sharePass)) {
++                                            goto exp_all_next;
++                                        }
+                                         fop = fightTrainerCheckFightPokemonFightOut(trainer, fp);
+-                                        if (fop) {
++                                        if (fop && colo_exp_all_bars()) {
+                                             fightMenuFightOutPokemonOpenStatusMenu(fop, fightType, 1);
+                                             fightMenuFightOutPokemonCloseStatusMenuAnotherMine(0, fop, fightType, 0, 1);
+                                         }
+-                                        fightMsgctrlSetValue(0xD, (GCuptr)fightPokemonGetNicknamePtr(fp));
+-                                        fightMsgctrlSetValue(0xE, (GCuptr)GSmsgGetGSchar(msg));
+-                                        fightMsgctrlSetValue(0x2F, exp);
+-                                        opened = fightMenuOpenMsg(0x4E23);
+-                                        fightMenuCloseMsg();
++                                        /* Exp All: no message, the panel showed it (host/gameplay.c) */
++                                        if (colo_exp_all_says()) {
++                                            fightMsgctrlSetValue(0xD, (GCuptr)fightPokemonGetNicknamePtr(fp));
++                                            fightMsgctrlSetValue(0xE, (GCuptr)GSmsgGetGSchar(msg));
++                                            fightMsgctrlSetValue(0x2F, exp);
++                                            opened = fightMenuOpenMsg(0x4E23);
++                                            fightMenuCloseMsg();
++                                        } else {
++                                            opened = 0;
++                                        }
+                                         fightPokemonGetEffortFromPokemon(fp, pokemonCheckInfectPokerus(fightPokemonGetPokemonPtr(fp), 0), monsId);
+                                         while (1) {
+                                             if (!(exp != 0 && fightPokemonCheckFightOut(fp))) {
+@@ -2119,11 +2147,14 @@ void WS_GET_EXP(void) {
+                                                 fop = fightTrainerCheckFightPokemonFightOut(trainer, fp);
+                                                 if (fop) {
+                                                     s32 menu = fightMenuGetFightOutPokemonPtrToStatusMenuId(fop, fightType, 0);
++                                                    if (colo_exp_all_bars()) {   /* Exp All: the panel showed it */
+                                                     menuFightStatusStartAnimEXP(menu, next - fightPokemonGetLevelToExp(fp, lv));
+                                                     menuFightStatusWaitAnimeEXP(menu, 1);
++                                                    }
+                                                     fightMenuFightOutPokemonRenewStatusMenu(fop, fightType, 1);
+                                                 }
+-                                                fightSeq_CallWazaSeq(WAZA_LevelUp);
++                                                /* Exp All: from the move check on, the panel showed the level (host/gameplay.c) */
++                                                fightSeq_CallWazaSeq(WAZA_LevelUp + colo_exp_all_levelup_skip(WAZA_LevelUp));
+                                                 opened = 0;
+                                             } else {
+                                                 exp = 0;
+@@ -2131,9 +2162,11 @@ void WS_GET_EXP(void) {
+                                                 fop = fightTrainerCheckFightPokemonFightOut(trainer, fp);
+                                                 if (fop) {
+                                                     s32 menu = fightMenuGetFightOutPokemonPtrToStatusMenuId(fop, fightType, 0);
++                                                    if (colo_exp_all_bars()) {   /* Exp All: the panel showed it */
+                                                     menuFightStatusStartAnimEXP(menu, total - fightPokemonGetLevelToExp(fp, lv));
+                                                     fightMainWaitFrame(0x40);
+                                                     menuFightStatusWaitAnimeEXP(menu, 1);
++                                                    }
+                                                     fightMenuFightOutPokemonRenewStatusMenu(fop, fightType, 1);
+                                                 }
+                                             }
+@@ -2148,8 +2181,10 @@ void WS_GET_EXP(void) {
+                                     }
+                                 }
+                             }
++                        exp_all_next:
+                             j++;
+                         } while (j < 6);
++                        }
+                     }
+                 }
+             }

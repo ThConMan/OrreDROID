@@ -1,0 +1,62 @@
+# Pokémon Colosseum port: key and controller bindings (host/pad.cpp).
+# Read from ./bindings.txt (run.sh / run.cmd start the game here) or the path in COLO_BINDINGS.
+# Every line below is commented out: these are the defaults. Uncomment and change a line to
+# rebind that control; a line replaces only the kind it lists (keys, or PAD_ buttons, or both),
+# so "A = PAD_Y" keeps A's keys.
+#
+# Format:   CONTROL = KEY|PAD_BUTTON|FIRST+SECOND ...   (up to 8; FIRST+SECOND = held together)
+# Controls: A B X Y Z L R START DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT
+#           STICK_UP STICK_DOWN STICK_LEFT STICK_RIGHT (keyboard: the sticks always move the sticks)
+#           CSTICK_UP CSTICK_DOWN CSTICK_LEFT CSTICK_RIGHT
+#           HALF_TILT (keys: the stick half way)  FAST_FORWARD (besides L + R held together)
+#           GBA (a Game Boy Advance on a socket: switch to it and back; hold to turn it on or off)
+#           GBA_POWER (turn the GBA on or off at once)
+# Keys:     letters, digits, ENTER SPACE TAB ESCAPE BACKSPACE UP DOWN LEFT RIGHT LSHIFT RSHIFT
+#           LCTRL RCTRL LALT RALT F1..F12 KP_0..KP_9 KP_ENTER COMMA PERIOD SLASH ... or #<scancode>
+# Buttons:  named for an Xbox controller; SDL puts every other controller's in the same places
+#           (PlayStation Cross = PAD_A, Circle = PAD_B, Square = PAD_X, Triangle = PAD_Y;
+#           Switch: the button in that position). PAD_A PAD_B PAD_X PAD_Y PAD_LB PAD_RB PAD_LT
+#           PAD_RT PAD_START PAD_BACK PAD_GUIDE PAD_LSTICK PAD_RSTICK PAD_DPUP PAD_DPDOWN
+#           PAD_DPLEFT PAD_DPRIGHT PAD_MISC PAD_PADDLE1..4 PAD_TOUCHPAD
+# A GameCube controller on an adapter always reads as a GameCube controller (no bindings).
+
+# Keyboard (controller 1)
+# A = SPACE X
+# B = LSHIFT C
+# X = V
+# Y = F
+# Z = Z
+# L = Q
+# R = E
+# START = ENTER
+# DPAD_UP = 1
+# DPAD_DOWN = 2
+# DPAD_LEFT = 3
+# DPAD_RIGHT = 4
+# STICK_UP = W UP
+# STICK_DOWN = S DOWN
+# STICK_LEFT = A LEFT
+# STICK_RIGHT = D RIGHT
+# CSTICK_UP = I
+# CSTICK_DOWN = K
+# CSTICK_LEFT = J
+# CSTICK_RIGHT = L
+# HALF_TILT = LCTRL
+# FAST_FORWARD = TAB
+# GBA = G
+
+# Controllers (L and R are the analog triggers; COLO_TRIGGER_CLICK sets where they click)
+# A = PAD_A
+# B = PAD_B
+# X = PAD_X
+# Y = PAD_Y
+# Z = PAD_RB
+# L = PAD_LT
+# R = PAD_RT
+# START = PAD_START
+# DPAD_UP = PAD_DPUP
+# DPAD_DOWN = PAD_DPDOWN
+# DPAD_LEFT = PAD_DPLEFT
+# DPAD_RIGHT = PAD_DPRIGHT
+# FAST_FORWARD = PAD_LB+PAD_RB
+# GBA = PAD_BACK

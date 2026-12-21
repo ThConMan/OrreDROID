@@ -1,0 +1,62 @@
+# A passage slightly narrower than twice a person's collision radius (Miror B.'s podium ramp in Pyrite Cave is
+# 7.52-7.64 wide for a 4.0-radius hero) bounces between both sides for all 10 passes of colsysWallAll and pushes
+# backward. At 30 fps a running step is long enough to push past the pinch point, while the shorter steps at 120 fps
+# (0.382 units/frame at full stick) or walking at 60 fps (0.300 units/frame) are pushed right back where they started
+# every frame, trapping the player on the podium. When all 10 passes still collide on wall geometry, retry once with a
+# slightly narrower radius (0.92x, matching the ~7.4-wide openings 30 fps clears) and use it only if it clears cleanly.
+diff --git a/src/game/gs_colsys_candidate_8010E53C.c b/src/game/gs_colsys_candidate_8010E53C.c
+--- a/src/game/gs_colsys_candidate_8010E53C.c
++++ b/src/game/gs_colsys_candidate_8010E53C.c
+@@ -381,9 +381,9 @@
+ extern s32 colsysMakeSRTMatrix(ColMtx out, u32 index);
+ extern s32 colsysMakeRotMatrix(ColMtx out, u32 index);
+ 
+-/* 0x8010EFE4 | 0x1A4 */
+-s32 colsysWallAll(Vec3f* segStart, Vec3f* segEnd, f32 radius,
+-                Vec3f* result, s32 useAlternate)
++/* Port: 10-pass wall push-out, returning how many passes collided (10: still pinched). */
++static s32 colsysWallResolve(Vec3f* segEnd, f32 radius,
++                             Vec3f* result, s32 useAlternate)
+ {
+     ColDrawScene* scene;
+     ColDrawObject* object;
+@@ -449,7 +449,38 @@
+         return 0;
+     }
+     *result = current;
+-    return 1;
++    return pass;
++}
++
++/* 0x8010EFE4 | 0x1A4 */
++s32 colsysWallAll(Vec3f* segStart, Vec3f* segEnd, f32 radius,
++                Vec3f* result, s32 useAlternate)
++{
++    Vec3f current;
++    s32 passes;
++
++    (void)segStart;
++    passes = colsysWallResolve(segEnd, radius, result == NULL ? NULL : &current, useAlternate);
++    if (passes <= 0) {
++        return 0;
++    }
++    if (result == NULL) {
++        return 1;
++    }
++    /* Port: a pinch slightly narrower than 2 * radius bounces all 10 passes and traps short high-fps steps */
++    if (passes >= 10 && !useAlternate) {
++        Vec3f pinched;
++        s32 narrowPasses = colsysWallResolve(segEnd, radius * 0.92f, &pinched, useAlternate);
++        if (narrowPasses <= 0) {
++            return 0;
++        }
++        if (narrowPasses < 10) {
++            *result = pinched;
++            return 1;
++        }
++    }
++    *result = current;
++    return 1;
+ }
+ 
+ /* 0x8010F188 | 0x198 */

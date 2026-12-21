@@ -1,0 +1,392 @@
+--- a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
++++ b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+@@ -3008,6 +3008,8 @@
+ }
+ }
+ 
++static f32 colo_msg_scale_x = 0.0f;
++
+ extern "C" {
+ s32 GSmsgPrintRect(s32 layer, s32 x, s32 y, s16 w, s16 h, u32 color, u32 msg)
+ {
+@@ -3026,7 +3028,7 @@
+     }
+     memset(t, 0, sizeof(MSG_TASK_WORK));
+     t->active = 1;
+-    t->scaleX = 1.0f;
++    t->scaleX = colo_msg_scale_x > 0.0f ? colo_msg_scale_x : 1.0f;
+     t->scaleY = 1.0f;
+     t->color = 0xF0F0F0FF;
+     t->base = text;
+@@ -3059,6 +3061,20 @@
+ s32 GSmsgPrint2(s32 layer, s32 x, s32 y, u32 color, u32 msg)
+ {
+     return GSmsgPrintRect(layer, x, y, 0, 0, color, msg);
++}
++
++/* port: draw a single-line message horizontally scaled to fit `maxW` if wider; returns drawn width */
++s32 GSmsgPrintFit(s32 layer, s32 x, s32 y, s16 maxW, u32 color, u32 msg)
++{
++    s16 w = (s16)(GSmsgGetRect(msg) >> 16);
++    if (maxW > 0 && w > maxW) {
++        colo_msg_scale_x = (f32)maxW / (f32)w;
++        GSmsgPrint2(layer, x, y, color, msg);
++        colo_msg_scale_x = 0.0f;
++        return maxW;
++    }
++    GSmsgPrint2(layer, x, y, color, msg);
++    return w;
+ }
+ }
+ 
+--- a/src/game/pxdvs/app/menu/menuFace.cpp
++++ b/src/game/pxdvs/app/menu/menuFace.cpp
+@@ -1,4 +1,5 @@
+ #include <dolphin/types.h>
++extern "C" u16 colo_pokemon_form_face(void* p, u32 species, s32 shiny);
+ #include <game/pcret.h>
+ #include <game/gcptr.h>
+ #include <game/statusval.h>
+@@ -559,6 +560,12 @@
+         }
+         return unknown_face_id_tbl[k].b;
+     }
++    {   /* port: form face icon for Mega/Primal/battle/variant/natural forms (host/gen6_mega.inc) */
++        u16 formFace = colo_pokemon_form_face(p, data, rare != 0);
++        if (formFace != 0) {
++            return formFace;
++        }
++    }
+     if (rare == 0) {
+         return pokemonGetStatus(0, data, 0x5B, 0);
+     }
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -1,6 +1,10 @@
+ /* port: shininess as the player will see it (host/shiny.c) */
+ extern "C" unsigned int colo_hidden_ability(void* pokemon);   /* port: its hidden ability (host/species.c) */
+ extern "C" unsigned int colo_xd_shiny_check(unsigned int dark, unsigned int trainer, unsigned int personality, unsigned int rare);
++extern "C" {
++unsigned int colo_pokemon_display_name(void* pokemon, void* fallback);
++void colo_menu_status_write_name_face(unsigned int src, void* dst, unsigned short faceId);
++}
+ #include <game/pcret.h>
+ #include <global.h>
+ #include <game/gcptr.h>
+@@ -3590,7 +3594,7 @@
+     MenuWazaStatusEntry* entry;
+ 
+     memset(status, 0, sizeof(MenuWazaStatus));
+-    status->nickname = pokemon_GetNicknamePtr(pokemon);
++    status->nickname = PC_PTR(char16*, colo_pokemon_display_name(pokemon, pokemon_GetNicknamePtr(pokemon)));
+     for (i = 0; i < 4; i++) {
+         entry = &status->waza[i];
+         if (pokemonWazaCheckValid(pokemon, i) == 0) {
+@@ -3630,7 +3634,6 @@
+ void pokemonToMenuPokemonStatus(Pokemon* pokemon, FightPokemon* fightPokemon, MenuPokemonStatus* status, u8 param_4)
+ {
+     pokemon_GetPokemonDataId(pokemon);
+-    GScharCpy(status->name, pokemon_GetNicknamePtr(pokemon));
+     status->level = pokemon_GetLevel(pokemon);
+     status->maxHp = pokemon_GetMaxHp(pokemon);
+     status->hp = pokemon_GetHp(pokemon);
+@@ -3640,6 +3643,10 @@
+         status->faceId = menuFaceGetID(pokemon);
+     } else {
+         status->faceId = menuFaceGetID3(pokemon, pokemonGetFightPokemonDeoxysSel(fightPokemon), param_4);
++    }
++    {   /* port: form display name with long-name bridge for MenuPokemonStatus.name[11] */
++        unsigned int shown = colo_pokemon_display_name(pokemon, pokemon_GetNicknamePtr(pokemon));
++        colo_menu_status_write_name_face(shown, status->name, status->faceId);
+     }
+     status->sex = (u8)menuSubGetPokemonSexForFightDisp(pokemon);
+     if (pokemonIsDarkPokemon(pokemon) == 0) {
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -5,6 +5,9 @@
+ int colo_gen6_illusion_look(void* pokemon, void* copy);
+ unsigned int colo_gen6_illusion_pokemon(void* pokemon);
+ unsigned int colo_gen6_illusion_name(void* pokemon);
++unsigned int colo_pokemon_display_name(void* pokemon, void* fallback);
++unsigned int colo_fight_out_display_name(void* out, void* fallback);
++void colo_fight_out_menu_status(void* out, void* copy, void* dest);
+ }
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+@@ -2249,7 +2252,7 @@
+     if (p == 0) {
+         return 0;
+     }
+-    return pokemon_GetNicknamePtr(p);
++    return PC_PTR(GSchar*, colo_pokemon_display_name(p, pokemon_GetNicknamePtr(p)));
+ }
+ 
+ GSchar* fightOutPokemonGetNicknamePtr(FightOutPokemon* fop) {
+@@ -2259,7 +2262,7 @@
+             return PC_PTR(GSchar*, shown);
+         }
+     }
+-    return fightPokemonGetNicknamePtr(fightOutPokemon_GetFightPokemonPtr(fop));
++    return PC_PTR(GSchar*, colo_fight_out_display_name(fop, fightPokemonGetNicknamePtr(fightOutPokemon_GetFightPokemonPtr(fop))));
+ }
+ 
+ GSchar* fightPokemonGetNamePtr(FightPokemon* fp) {
+@@ -3252,6 +3255,7 @@
+ 
+ void fightOutPokemonToMenuWazaStatus(FightOutPokemon* fop, MenuWazaStatus* menu) {
+     fightPokemonToMenuWazaStatus(fightOutPokemon_GetFightPokemonPtr(fop), menu);
++    menu->nickname = PC_PTR(u16*, colo_fight_out_display_name(fop, menu->nickname));
+     menu->fightOutPokemon = fop;
+ }
+ 
+@@ -3277,6 +3281,7 @@
+         rare = -1;
+     }
+     pokemonToMenuPokemonStatus(&pokemon, fp, menu, rare);
++    colo_fight_out_menu_status(fop, &pokemon, menu);
+     moto = fightPokemonGetPokemonPtr(fightOutPokemon_GetMotoFightPokemonPtr(fop));
+     if (moto != 0) {
+         pokemonToMenuPokemonStatusSubBar(moto, menu);
+--- a/src/game/pxdvs/app/fight/fightFloor.cpp
++++ b/src/game/pxdvs/app/fight/fightFloor.cpp
+@@ -6,6 +6,7 @@
+ extern "C" {
+ int colo_gen4_rules(void);
+ int colo_gen4_compare_speed(void* p1, void* p2, unsigned int use_priority);
++void colo_menu_status_write_name(unsigned int src, void* dst);
+ }
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+@@ -2535,7 +2536,8 @@
+ 
+ extern "C" {
+ void fightFloorSetMenuFightAction(FIGHT_FLOOR* floor, FightOutPokemon* pokemon, MenuFightAction* action) {
+-    GScharCpy(action->name, fightOutPokemonGetNicknamePtr(pokemon));
++    /* port: safe 10-char copy + long-name bridge so long form names don't overflow MenuFightAction.name[11] */
++    colo_menu_status_write_name((GCuptr)fightOutPokemonGetNicknamePtr(pokemon), action->name);
+     if (fightFloor_GetFightKindNigeruFlag(floor) == 1) {
+         action->nigeru = 0;
+     } else {
+--- a/src/game/menuFight.cpp
++++ b/src/game/menuFight.cpp
+@@ -1,6 +1,8 @@
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ unsigned int colo_gen4_unusable_message(unsigned int check);
++unsigned int colo_menu_status_name(void* name, unsigned short faceId);
++signed int GSmsgPrintFit(signed int layer, signed int x, signed int y, signed short maxW, unsigned int color, unsigned int msg);
+ }
+ #pragma defer_codegen on
+ #include <dolphin/types.h>
+@@ -1571,7 +1573,7 @@
+     switch (sprite->id) {
+     case 0x137: {
+         void* a = windowGetAllocPtr(window);
+-        msgctrlSetValue(0x36, (GCuptr)a);
++        msgctrlSetValue(0x36, colo_menu_status_name(a, 0));
+         msg = 0x42c3;
+         break;
+     }
+@@ -1619,7 +1621,11 @@
+         break;
+     }
+     if (msg != 0) {
+-        GSmsgPrint2(winSpriteGetLayerID(window, sprite), 0, -2, menuSubCalcColor(window, sprite), msg);
++        if (msg == 0x42c3) {
++            GSmsgPrintFit(winSpriteGetLayerID(window, sprite), 0, -2, sprite->w, menuSubCalcColor(window, sprite), msg);
++        } else {
++            GSmsgPrint2(winSpriteGetLayerID(window, sprite), 0, -2, menuSubCalcColor(window, sprite), msg);
++        }
+     }
+ }
+ 
+--- a/src/game/menuFightStatus.cpp
++++ b/src/game/menuFightStatus.cpp
+@@ -3,6 +3,8 @@
+ /* port: battle speed (host/battlespeed.c) */
+ extern "C" {
+ void colo_battle_anim(unsigned int what);
++unsigned int colo_menu_status_name(void* name, unsigned short faceId);
++signed int GSmsgPrintFit(signed int layer, signed int x, signed int y, signed short maxW, unsigned int color, unsigned int msg);
+ }
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+@@ -437,9 +439,7 @@
+         break;
+     case 0xE7:
+     case 0xF3: {
+-        msgctrlSetValue(0x37, (GCuptr)state->unk0);
+-        GSmsgPrint2(winSpriteGetLayerID(window, sprite), 0, 1, color, 0x4279);
+-        shown = (GSmsgGetRect(0x4279) >> 16) + 4;
++        s16 maxW = sprite->width;
+         switch (state->kind) {
+         case 0:
+             msg = 0x9C5;
+@@ -452,6 +452,11 @@
+             msg = 0;
+             break;
+         }
++        if (msg != 0 && maxW > 16) {
++            maxW -= 16;
++        }
++        msgctrlSetValue(0x37, colo_menu_status_name(state->unk0, state->faceID));
++        shown = GSmsgPrintFit(winSpriteGetLayerID(window, sprite), 0, 1, maxW, color, 0x4279) + 4;
+         if (msg != 0) {
+             msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(msg));
+             GSmsgPrint2(winSpriteGetLayerID(window, sprite), shown, 0, color, 0x4278);
+--- a/src/game/menuPokemon.cpp
++++ b/src/game/menuPokemon.cpp
+@@ -8,6 +8,10 @@
+ #include <game/shared/menu_work.h>
+ #include <game/menuwazastatus.h>
+ extern "C" f32 timeGetLastFrameSecW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
++extern "C" {
++unsigned int colo_menu_status_name(void* name, unsigned short faceId);
++s32 GSmsgPrintFit(s32 layer, s32 x, s32 y, s16 maxW, u32 color, u32 msg);
++}
+ 
+ #pragma peephole off
+ 
+@@ -1262,9 +1266,7 @@
+         break;
+     case 0x133:
+     case 0x13E: {
+-        msgctrlSetValue(0x37, (GCuptr)info);
+-        GSmsgPrint2(winSpriteGetLayerID(w, sp), 0, 0, color, 0x4277);
+-        x = (GSmsgGetRect(0x4277) >> 16) + 4;
++        s16 maxW = sp->w;
+         switch (info->unk28) {
+         case 0:
+             sexMsg = 0x9C5;
+@@ -1273,9 +1275,15 @@
+             sexMsg = 0x9C6;
+             break;
+         case 2:
++        default:
+             sexMsg = 0;
+             break;
+         }
++        if (sexMsg != 0 && maxW > 16) {
++            maxW -= 16;
++        }
++        msgctrlSetValue(0x37, colo_menu_status_name(info, info->unk26));
++        x = GSmsgPrintFit(winSpriteGetLayerID(w, sp), 0, 0, maxW, color, 0x4277) + 4;
+         if (sexMsg != 0) {
+             msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(sexMsg));
+             GSmsgPrint2(winSpriteGetLayerID(w, sp), x - 2, 0, color, 0x4276);
+--- a/src/game/menuCB_Sub1.cpp
++++ b/src/game/menuCB_Sub1.cpp
+@@ -5,6 +5,10 @@
+ #include <game/gcdata.h>
+ #include <game/winwork.h>
+ #include <dolphin/gx/GXVert.h>
++extern "C" {
++unsigned int colo_pokemon_display_name(void* pokemon, void* fallback);
++s32 GSmsgPrintFit(s32 layer, s32 x, s32 y, s16 maxW, u32 color, u32 msg);
++}
+ 
+ #pragma peephole off
+ #pragma pool_strings off
+@@ -2306,13 +2310,14 @@
+         if (name == 0) {
+             name = GSmsgGetGSchar(1);
+         }
++        name = PC_PTR(u16*, colo_pokemon_display_name(p, name));
+         msgctrlSetValue(0x37, name);
+         switch (mode) {
+         case 0:
+-            GSmsgPrint2(win->layer, 0, 0, win->alpha | ~0xFF, 0x4279);
++            GSmsgPrintFit(win->layer, 0, 0, 0x58, win->alpha | ~0xFF, 0x4279);
+             return;
+         case 1:
+-            GSmsgPrint2(win->layer, 0, 0, win->alpha | ~0xFF, 0x4277);
++            GSmsgPrintFit(win->layer, 0, 0, 0x78, win->alpha | ~0xFF, 0x4277);
+             break;
+         }
+     }
+@@ -2336,18 +2341,22 @@
+             if (name == 0) {
+                 name = GSmsgGetGSchar(1);
+             }
++            name = PC_PTR(u16*, colo_pokemon_display_name(p, name));
+             if (pokemonBiosGetTamagoFlag(p) == 1) {
+                 name = GSmsgGetGSchar(0x56B);
+             }
+         }
+-        msgctrlSetValue(0x37, name);
+-        switch (mode) {
+-        case 0:
+-            GSmsgPrint2(win->layer, 0, 0, win->alpha | ~0xFF, 0x4279);
+-            break;
+-        case 1:
+-            GSmsgPrint2(win->layer, 0, 0, win->alpha | ~0xFF, 0x4277);
+-            break;
++        {
++            s16 maxW = pokecoloGetCountryCode() == 0 ? (mode == 0 ? 0x42 : 0x56) : (mode == 0 ? 0x56 : 0x6A);
++            msgctrlSetValue(0x37, name);
++            switch (mode) {
++            case 0:
++                GSmsgPrintFit(win->layer, 0, 0, maxW, win->alpha | ~0xFF, 0x4279);
++                break;
++            case 1:
++                GSmsgPrintFit(win->layer, 0, 0, maxW, win->alpha | ~0xFF, 0x4277);
++                break;
++            }
+         }
+         if (pokemonBiosGetTamagoFlag(p) == 1 || bad != 0) {
+             return;
+--- a/src/game/menuOrreColosseum.cpp
++++ b/src/game/menuOrreColosseum.cpp
+@@ -4,6 +4,10 @@
+ #include <game/gcptr.h>
+ #include <game/gcdata.h>
+ extern "C" f32 timeGetLastFrameSecW(void);   /* port: 120 fps, whole retraces where they are added up as whole (time.cpp) */
++extern "C" {
++unsigned int colo_pokemon_display_name(void* pokemon, unsigned int fallback);
++s32 GSmsgPrintFit(s32 layer, s32 x, s32 y, s16 maxW, u32 color, u32 msg);
++}
+ 
+ #pragma peephole off
+ #pragma pool_strings off
+@@ -356,8 +360,8 @@
+     item = menuItemBiosGetPtr(0xFD, 0x25);
+     u32 name = GetTemochiPokemonName(i);
+     msgctrlSetValue(0x37, name);
+-    GSmsgPrintRect(winSpriteGetLayerID(window, sprite), item->x, item->y, sprite->w, sprite->h,
+-                   window->layer | ~0xFF, 0x4277);
++    GSmsgPrintFit(winSpriteGetLayerID(window, sprite), item->x, item->y, item->w,
++                  window->layer | ~0xFF, 0x4277);
+     item = menuItemBiosGetPtr(0xFD, 0x26);
+     GSmsgPrint2(winSpriteGetLayerID(window, sprite), item->x, item->y + 2, window->layer | ~0xFF, 0x42C1);
+     u32 rect = GSmsgGetRect(0x42C1);
+@@ -415,8 +419,8 @@
+     item = menuItemBiosGetPtr(0xFD, 0x1F);
+     u32 name = GetDeckPokemonName(i);
+     msgctrlSetValue(0x37, name);
+-    GSmsgPrintRect(winSpriteGetLayerID(window, sprite), item->x, item->y, sprite->w, sprite->h,
+-                   window->layer | ~0xFF, 0x4277);
++    GSmsgPrintFit(winSpriteGetLayerID(window, sprite), item->x, item->y, item->w,
++                  window->layer | ~0xFF, 0x4277);
+     item = menuItemBiosGetPtr(0xFD, 0x20);
+     GSmsgPrint2(winSpriteGetLayerID(window, sprite), item->x, item->y + 2, window->layer | ~0xFF, 0x42C1);
+     u32 rect = GSmsgGetRect(0x42C1);
+@@ -498,7 +502,8 @@
+ }
+ 
+ u32 menuOrre::GetTemochiPokemonName(u16 idx) {
+-    return pokemonBiosGetNicknamePtr(GetTemochiPokemonPtr(idx));
++    void* p = GetTemochiPokemonPtr(idx);
++    return colo_pokemon_display_name(p, pokemonBiosGetNicknamePtr(p));
+ }
+ 
+ void* menuOrre::GetDeckPokemonPtr(u16 idx) {
+@@ -522,7 +527,8 @@
+ }
+ 
+ u32 menuOrre::GetDeckPokemonName(u16 idx) {
+-    return pokemonBiosGetNicknamePtr(GetDeckPokemonPtr(idx));
++    void* p = GetDeckPokemonPtr(idx);
++    return colo_pokemon_display_name(p, pokemonBiosGetNicknamePtr(p));
+ }
+ 
+ void menuOrre::SetNumber(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {

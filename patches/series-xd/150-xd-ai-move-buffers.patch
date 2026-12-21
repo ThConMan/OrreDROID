@@ -1,0 +1,39 @@
+# XD's AI wrote past four of fightAi_CreateAllWazaValid's local arrays and so lost the trainer it was choosing for.
+# fightTrainerAiGetFightOutPokemonWazaDataIdAry fills (zeroes) eight move ids and eight move slots, and
+# fightFloorGetFightTrainerFightOutPokemonPtrAry eight Pokemon pointers, but fightAi_CreateAllWazaValid gives it
+# ids0/ids1/pp0/pp1 of four and (under __MWERKS__, as XD is built) enemies of two. On the console the extra writes land
+# in other locals of the same frame; clang lays the frame out differently, and for an opponent's Pokemon (the AI's guess
+# at its moves) the zeroes reach the saved registers, so when it returns fightTrainerAiSelectFightAction's trainer is 0:
+# every later step (combos, switching, items, the move choice) is skipped and the trainer does nothing. Seen at Gateon
+# Port (encounter 0xD9, ARDOS vs ZOOK, both AI trainers): no move was ever chosen, the battle looped turn after turn
+# with no message; retail XD in Dolphin from the same save plays it out (ALAKAZAM used PSYCHIC, ZANGOOSE fainted). The
+# port's build now gives all five arrays the eight entries the callees write.
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAi.cpp b/src/game/pxdvs/app/fight/fightTrainerAi.cpp
+index c22b658..70f4f2b 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAi.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAi.cpp
+@@ -1136,16 +1136,23 @@ void fightAi_CreateAllWazaValid(FIGHT_TRAINER* trainer, FightOutPokemon** move,
+     u8 prob[2];
+     u8 result[2];
+     u16 hitWaza[2];
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     FightOutPokemon* enemies[2];
+ #else
+     FightOutPokemon* enemies[8];
+ #endif
+     FightOutPokemon* target[2];
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     s16 pp0[4];
+     s16 pp1[4];
+     u16 ids0[4];
+     u16 ids1[4];
++#else   /* the callees fill 8 (fightTrainerAiGetFightOutPokemonWazaDataIdAry zeroes ids and indices [0..7]) */
++    s16 pp0[8];
++    s16 pp1[8];
++    u16 ids0[8];
++    u16 ids1[8];
++#endif
+     u8 defType[2][4];
+     u16 sum[2][2];
+     s16 pp[2][4];

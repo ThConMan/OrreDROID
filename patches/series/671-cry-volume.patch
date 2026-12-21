@@ -1,0 +1,19 @@
+# Pokemon cries at a volume of their own (COLO_CRY_VOLUME, port_src/musyx_dsp.c). Colosseum plays a cry as a sound
+# effect of one of its two cry groups (a sound table row's MusyX group, nakigoe 4 or nakigoe2 9; a pack's own cry is a
+# copy of its base's row), so soundStartFX now tells the mixer the group and the voice it started. Unset, nothing changes.
+diff --git a/src/game/gs_dvd_candidate_80167040.c b/src/game/gs_dvd_candidate_80167040.c
+index 359643b..e5c2e5a 100644
+--- a/src/game/gs_dvd_candidate_80167040.c
++++ b/src/game/gs_dvd_candidate_80167040.c
+@@ -371,6 +371,11 @@ u32 soundStartFX(GSsndEntry* entry, u32 id)
+     if (work != NULL) {
+         work->handle =
+             sndFXStartEx(entry->waveId, work->priority, work->unk2, 0);
++        /* Port: a cry's voices, for its own volume (port_src/musyx_dsp.c) */
++        {
++            extern void colo_cry_fx_started(u32 group, u32 vid);
++            colo_cry_fx_started(entry->unk1, work->handle);
++        }
+         sndFXCtrl(work->handle, 7, work->priority);
+         return 1;
+     }

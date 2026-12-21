@@ -1,0 +1,84 @@
+# Generation 6's Stench and Mental Herb in XD, as Colosseum's patches/series/77-gen6-stench-mental-herb.patch, after
+# 410-xd-gen6-rules.patch: the hit's held-item check asks the port whether the attacker's Stench flinches as King's Rock
+# does (one time in ten), and both item checks' Mental Herb let the port cure Taunt, Encore, Torment and Disable as well
+# as infatuation, naming the condition it cured when there was no infatuation.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index 67414e9..28e1966 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -8,6 +8,9 @@ void colo_gen4_cherrim_appear(void* pokemon);
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ unsigned int colo_gen4_game_hold(unsigned int hold);
++unsigned int colo_gen6_stench(void* attacker, unsigned int hold);   /* port: generation 6's Stench (host/gen4.c) */
++unsigned int colo_gen6_mental_herb(void* pokemon);                  /* port: generation 6's Mental Herb */
++unsigned int colo_gen6_condition_name(unsigned int joutai);
+ int colo_gen4_absorb(void* attacker, void* defender, unsigned int move);
+ int colo_gen4_rain_dish_later(void);
+ int colo_gen4_switch_in(void* pokemon);
+@@ -578,14 +581,23 @@ static s32 _fightSeqSoubiItemCheckWazaHitAfterAllSub(void* arg, u16 id, void* us
+             result = 2;
+         }
+         break;
+-    case 28:
++    case 28: {
++        /* port: generation 6's Mental Herb cures Taunt, Encore, Torment and Disable too, named when there's no
++         * infatuation (host/gen4.c) */
++        unsigned int cured = colo_gen6_mental_herb(p);
+         seq = (u8*)_fightSeqSoubiItemCheckTurnSubJoutaiKaihuku(p, 0xA, WAZA_ItemNoJoutaiijou2);
+         if (seq) {
+             fightMsgctrlSetValue(0xD, (GCuptr)GSmsgGetGSchar(joutaiDataBiosGetName(0xA)));
+             ServerWork[5] = 0;
+             result = 2;
++        } else if (cured) {
++            seq = WAZA_ItemNoJoutaiijou2;
++            fightMsgctrlSetValue(0xD, (GCuptr)colo_gen6_condition_name(cured));
++            ServerWork[5] = 0;
++            result = 2;
+         }
+         break;
++    }
+     case 9:
+         if (fightOutPokemonIsJoutaiNormal(p) == 0 || fightOutPokemonIsJoutaiDataId(p, 9) == 1) {
+             ServerWork[5] = 0;
+@@ -668,6 +680,14 @@ s32 fightSeqSoubiItemCheckWazaHitAfter(FightOutPokemon* attacker, FightOutPokemo
+     speDamage = fightOutPokemon_GetMyselfDamageSpeValue(defender);
+     kaigara = fightOutPokemon_GetKaigaraDamageValue(defender);
+     soubi = (u16)colo_gen4_game_hold(soubi);   /* port: Razor Fang; Shell Bell after the move (host/gen4.c) */
++    {
++        /* port: generation 6's Stench flinches as King's Rock does, one time in ten (host/gen4.c) */
++        unsigned int hold = colo_gen6_stench(attacker, soubi);
++        if (hold != soubi) {
++            buff = 10;
++        }
++        soubi = (u16)hold;
++    }
+     switch (soubi) {
+     case 0x1E:
+         if (hit == 1 && (atkDamage != 0 || speDamage != 0) && oujano == 1 && (s32)((u16)HSD_Rand() % 100) < buff &&
+@@ -988,15 +1008,24 @@ u8 fightSeqSoubiItemCheckTurn(FightOutPokemon* p, u8 mode) {
+             seq = WAZA_ItemNoJoutaiijou;
+         }
+         break;
+-    case 28:
++    case 28: {
++        /* port: generation 6's Mental Herb cures Taunt, Encore, Torment and Disable too, named when there's no
++         * infatuation (host/gen4.c) */
++        unsigned int cured = colo_gen6_mental_herb(p);
+         seq = (u8*)_fightSeqSoubiItemCheckTurnSubJoutaiKaihuku(p, 0xA, WAZA_ItemNoJoutaiijou);
+         if (seq) {
+             fightMsgctrlSetValue(0xD, (GCuptr)GSmsgGetGSchar(joutaiDataBiosGetName(0xA)));
+             ServerWork[5] = 0;
+             result = 2;
++        } else if (cured) {
++            seq = WAZA_ItemNoJoutaiijou;
++            fightMsgctrlSetValue(0xD, (GCuptr)colo_gen6_condition_name(cured));
++            ServerWork[5] = 0;
++            result = 2;
+         }
+         break;
+     }
++    }
+     if (result) {
+         fightFloor_SetAppointPokemonPtr(0, p);
+         fightFloor_SetAttackPokemonPtr(0, p);

@@ -1,0 +1,84 @@
+# The PC box shows a Pokemon in its form, as the party screen does (a female model, a Mega Evolution's or other look the
+# launcher's Pokemon editor forced, a natural look: host/pokemonlook.c): its box icon (CAnt, the box grid's and its party
+# list's animated icons, from poke_dance) is its form's (host/gen6_mega.inc colo_pokemon_form_box, the launcher's FBOX
+# chunk made poke_dance entries: host/xd/packs.c), the menus' model (menuModelLoadPokemon: the POKeMON Data panel's, the
+# summary's) is its form's, as pokemonCreateSequence makes it in battle (patch 540), and the panel's name is its form's
+# (MEGA PIDGEOT, squeezed to end before its level) where it has no nickname. Without the launcher's forms every one is
+# the species'.
+diff --git a/src/game/menuPcBoxPokemon.cpp b/src/game/menuPcBoxPokemon.cpp
+index b762cd9..4019628 100644
+--- a/src/game/menuPcBoxPokemon.cpp
++++ b/src/game/menuPcBoxPokemon.cpp
+@@ -1646,6 +1646,11 @@ s32 colo_xd_wide_right(void);   /* host/widescreen.c: the wide frame's right edg
+ void spriteSetScissorWidth(s32 layer, s32 w);
+ s32 floorGetMenuLayerID(void);
+ }
++/* port: the PC's POKeMON Data panel names a Pokemon in its form (host/gen6_mega.inc), squeezed to its line */
++extern "C" {
++GCuptr colo_pokemon_display_name(void* pokemon, void* fallback);
++s32 GSmsgPrintFit(s32 layer, s32 x, s32 y, s16 maxW, u32 color, u32 msg);
++}
+ 
+ static void drawBoxWindowEdgeAtRest()
+ {
+@@ -1784,9 +1789,13 @@ void CMenuPokemonLeave::drawStatusArea()
+         msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(pokemonDataBiosGetName(p->getPokemonDataPtr())));
+         sp = menuPtSpriteWorkGetByItemID(w, 0x3DC, 0);
+         GSmsgPrint2(w->layer, w->x + sp->x, w->y + sp->y, -1, nameId);
+-        msgctrlSetValue(0x37, (GCuptr)p->getNicknamePtr());
+-        sp = menuPtSpriteWorkGetByItemID(w, 0x3DA, 0);
+-        GSmsgPrint2(w->layer, w->x + sp->x, w->y + sp->y, -1, nameId);
++        {   /* port: its form's name as the party screen shows it (MEGA PIDGEOT), squeezed to end before its gender mark */
++            msgctrlSetValue(0x37, colo_pokemon_display_name(p, (void*)p->getNicknamePtr()));
++            sp = menuPtSpriteWorkGetByItemID(w, 0x3DA, 0);
++            tagSPRITE_WORK* sex = menuPtSpriteWorkGetByItemID(w, 0x5C2, 0);
++            s16 room = sex != 0 && sex->x > sp->x + 16 ? (s16)(sex->x - sp->x - 2) : 0;
++            GSmsgPrintFit(w->layer, w->x + sp->x, w->y + sp->y, room, -1, nameId);
++        }
+         sp = menuPtSpriteWorkGetByItemID(w, 0x3DB, 0);
+         msgctrlSetValue(0x34, p->getLevel());
+         GSmsgPrint2(w->layer, w->x + sp->x + 0x24, w->y + sp->y, -1, lvId);
+diff --git a/src/game/pxdvs/app/ant/ant.cpp b/src/game/pxdvs/app/ant/ant.cpp
+index 790f311..a8f5960 100644
+--- a/src/game/pxdvs/app/ant/ant.cpp
++++ b/src/game/pxdvs/app/ant/ant.cpp
+@@ -23,6 +23,7 @@ void GSresFreeResource(u32 grp, u32 id);
+ void* GSresGetResource(u32 grp, u32 id);
+ void GSthreadSwitch(void);
+ u32 pokemonDB_GetPokebodyId(u16 id, u16 idx);
++u32 colo_pokemon_form_box(void* pokemon, u32 species, s32 shiny);   /* port: host/gen6_mega.inc */
+ u8 pokemonGetAnnonKatati(u32 rnd);
+ f32 timeGetLastFrameSec(void);
+ void windowDrawSprite(s16 x, s16 y, void* ctx, u16 key, u32 flags, s32 layer);
+@@ -392,7 +393,9 @@ void CAnt::initByPokemon(Pokemon* p) {
+             key = 0x20083200;
+         } else {
+             bool rare = p->isRare();
+-            key = pokemonDB_GetPokebodyId(id, rare);
++            /* port: its form's own icon (a female model, a forced Variant: host/gen6_mega.inc colo_pokemon_form_box) */
++            key = colo_pokemon_form_box(p, id, rare);
++            if (key == 0) key = pokemonDB_GetPokebodyId(id, rare);
+         }
+         if (key != 0 && res == 0) {
+             res = antLookup(key);
+diff --git a/src/game/pxdvs/app/menu/menuModel.cpp b/src/game/pxdvs/app/menu/menuModel.cpp
+index 4aa2b6b..f33fce3 100644
+--- a/src/game/pxdvs/app/menu/menuModel.cpp
++++ b/src/game/pxdvs/app/menu/menuModel.cpp
+@@ -12,6 +12,7 @@
+ #include <game/pxdvs/app/pokemon/pokemon.hpp>
+ #undef pokemonGetStatus
+ extern "C" StatusS32 pokemonGetStatus(void* ptr, u16 pokemonDataId, u16 kind, u16 index);
++extern "C" u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);   /* port: host/gen6_mega.inc */
+ struct GSbound;
+ struct GSlight;
+ struct GSpart;
+@@ -1100,6 +1101,8 @@ void menuModelGetPkxRndFromPokemonForSeqenceLoad(u32& rnd, u16& species, Pokemon
+         rnd = 0;
+         return;
+     }
++    /* port: its form's model, as it comes out in battle (a female model, a forced Variant: host/gen6_mega.inc) */
++    species = (u16)colo_gen6_pokemon_model(p, pokemonGetStatus(p, 0, 0x6E, 0), species);
+ }
+ 
+ u8 _modeloff;

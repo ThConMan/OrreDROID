@@ -1,0 +1,24 @@
+# A move's PHYSICAL, SPECIAL or STATUS tag on XD's summary (host/movecategory.c, colo_xd_summary_category): the moves
+# page's description (menuPokemonStatusDrawWaza, item 0x24C) passes the move under the cursor, and the tag is drawn left
+# of the description's box, level with the POWER row, as the battle's move window shows it. COLO_MOVE_CATEGORY=0 hides it.
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index 6f57102..2884f47 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -118,6 +118,7 @@ struct MENU_MODEL {
+ };
+ 
+ extern "C" {
++void colo_xd_summary_category(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite, u32 waza);   /* host/movecategory.c */
+ bool menuIsCheck(s32);
+ void menuSetDisp(s32, s32);
+ s32 menuOpen(s32, s32);
+@@ -1781,6 +1782,8 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+     case 0x24C: {
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color,
+                        wazaGetStatus(0, _menuPokemonStatusGetWazaDataID(pk, _menuStatus.cursor), 0x22, 0));
++        /* the move's PHYSICAL, SPECIAL or STATUS tag beside its description (host/movecategory.c) */
++        colo_xd_summary_category(win, sprite, _menuPokemonStatusGetWazaDataID(pk, _menuStatus.cursor));
+         break;
+     }
+     case 0x24D:

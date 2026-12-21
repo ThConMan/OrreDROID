@@ -1,0 +1,38 @@
+# The Move Relearner, with a later generation's Pokemon: the Move Deleter in Mt. Battle's Pokemon Center (the script
+# native std086) also offers to make a Pokemon remember a move, as Pokemon Platinum's Move Relearner does, since a
+# Pokemon that evolves by knowing a move (Yanma, Aipom, Piloswine) may have passed the level it learns it at. Its first
+# words come from colo_move_deleter_intro and its yes/no from colo_move_deleter_choice (host/evolutions.c): forget, not,
+# or done remembering one. Without the setting they are its own words and its own yes/no.
+diff --git a/src/game/etctool.c b/src/game/etctool.c
+index e029a14..252cf41 100644
+--- a/src/game/etctool.c
++++ b/src/game/etctool.c
+@@ -321,17 +321,20 @@ void std086_sequenceJump86(s32 slot, s32 itemID) {
+ 
+     do {
+         switch (state) {
+-        case 0:
+-            winMsgOpenFieldWithSE(0x3B28, 1, 0, 1);
++        case 0: {
++            /* the port: with a later generation's Pokemon, the offer to make one remember a move too (host/evolutions.c) */
++            extern u32 colo_move_deleter_intro(u32 own);
++            winMsgOpenFieldWithSE(colo_move_deleter_intro(0x3B28), 1, 0, 1);
+             state = 1;
+             break;
+-        case 1:
+-            if ((s8)std011_dialogDisplayYesNoMenu() == 0) {
+-                state = 2;
+-            } else {
+-                state = 12;
+-            }
++        }
++        case 1: {
++            /* the port: forget (its yes), not (its no), or done remembering one (the relearner has said goodbye) */
++            extern s32 colo_move_deleter_choice(void);
++            s32 choice = colo_move_deleter_choice();
++            state = choice == 0 ? 2 : choice == 1 ? 12 : 15;
+             break;
++        }
+         case 2:
+             winMsgOpenFieldWithSE(0x3B29, 1, 0, 1);
+             state = 3;

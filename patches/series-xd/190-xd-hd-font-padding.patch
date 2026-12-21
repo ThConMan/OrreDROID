@@ -1,0 +1,88 @@
+# HD fonts in XD (host/hdfont.c, hdtext.c), as Colosseum's (tools/manual_fixes.py _hdtext_pad): a glyph drawn from
+# Inter can reach past the original glyph's cell, so the port gives it padding (texels on each side, from
+# colo_msg_glyph_pad; none when HD text is off or the glyph is not drawn) and _msgMakeTexture makes the glyph's cache
+# cell and its quad that much larger: the cell is cleared at its full size, the original bitmap goes in it at the
+# padding's offset, the quad starts that many texels up and left, and a cell taller than the row is given the row's
+# height (and starts the cache over rather than run past its bottom). The glyph's advance is its caller's
+# (_msgSetChar), so the layout does not change.
+diff --git a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+index a664064..842f43f 100644
+--- a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
++++ b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+@@ -2118,6 +2118,18 @@ static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs)
+     f32 u1;
+     f32 v0;
+     f32 v1;
++#ifdef COLO_XD
++    s16 coloW = w, coloH = h, coloL = 0, coloT = 0;   /* the glyph; its cell has padding (HD fonts) */
++    {
++        extern u32 colo_msg_glyph_pad(u32 src, s32 w, s32 h);
++        u32 pad = colo_msg_glyph_pad((u32)p, w, h);
++        coloL = (s16)(pad & 0xFF);
++        coloT = (s16)((pad >> 8) & 0xFF);
++        w = (s16)(w + coloL + ((pad >> 16) & 0xFF));
++        h = (s16)(h + coloT + (pad >> 24));
++        yofs = (s16)(yofs - coloT);
++    }
++#endif
+ 
+     if (_pMw->count14 + w + 2 >= 0x200) {
+         _pMw->count16 += _pMw->pad18 + 2;
+@@ -2130,6 +2142,12 @@ static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs)
+     if (_pMw->pad18 < h) {
+         _pMw->pad18 = t->fontH;
+     }
++#ifdef COLO_XD
++    if (h != coloH) {   /* a padded cell: the row is as tall as it, and the cache starts over rather than run past its bottom */
++        if (_pMw->pad18 < h) _pMw->pad18 = h;
++        if (_pMw->count16 + h + 1 >= 0x200) _pMw->count16 = 1;
++    }
++#endif
+ 
+     buffer = (u8*)_pMw->image;
+     widthRounded = ((w + 1) & ~1) / 2;
+@@ -2144,6 +2162,20 @@ static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs)
+         }
+     }
+ 
++#ifdef COLO_XD
++    /* the glyph goes in its cell at the padding's offset */
++    for (row = 0, srcOffset = 0; row < coloH; row++) {
++        rowPos = _pMw->count16 + coloT + row;
++        tileOffset = (rowPos >> 3) * 64;
++        texelOffset = (rowPos & 7) << 3;
++        srcRow = p + srcOffset;
++        for (xPos = 0; xPos < coloW; xPos += 2) {
++            destOffset = _pMw->count14 + coloL + xPos;
++            *(u8*)((((destOffset >> 3) + tileOffset) << 5) + (((destOffset & 7) + texelOffset) >> 1) + buffer) = *srcRow++;
++        }
++        srcOffset = srcOffset + ((coloW + 1) & ~1) / 2;
++    }
++#else
+     for (row = 0, srcOffset = 0; row < h; row++) {
+         rowPos = _pMw->count16 + row;
+         tileOffset = (rowPos >> 3) * 64;
+@@ -2155,16 +2187,21 @@ static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs)
+         }
+         srcOffset = srcOffset + widthRounded;
+     }
++#endif
+ #ifdef COLO_XD
+-    /* the port's HD text (host/hdtext.c): the glyph just copied into the cache, and where */
+-    { extern void colo_msg_glyph_at(u32 src, s32 w, s32 h, s32 x, s32 y, u32 image); colo_msg_glyph_at((u32)p, w, h, _pMw->count14, _pMw->count16, (u32)_pMw->image); }
++    /* the port's HD text (host/hdtext.c): the glyph just copied into the cache, and where its cell is */
++    { extern void colo_msg_glyph_at(u32 src, s32 w, s32 h, s32 x, s32 y, u32 image); colo_msg_glyph_at((u32)p, coloW, coloH, _pMw->count14, _pMw->count16, (u32)_pMw->image); }
+ #endif
+ 
+     scaleX = t->scaleX;
+     scaleY = t->scaleY;
+     baseX = t->curX;
+     baseY = (f32)t->yAdjust + ((f32)yofs * scaleY + t->curY);
++#ifdef COLO_XD
++    drawX0 = (s16)(baseX - (f32)coloL * scaleX);   /* the cell's padding starts left of the glyph */
++#else
+     drawX0 = (s16)baseX;
++#endif
+     drawY0 = (s16)baseY;
+     drawX1 = (s16)((f32)w * scaleX + (f32)drawX0);
+     drawY1 = (s16)((f32)h * scaleY + (f32)drawY0);

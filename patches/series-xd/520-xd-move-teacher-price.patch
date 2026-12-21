@@ -1,0 +1,44 @@
+# The Move Teacher in Mt. Battle's Pokemon Center charges 100 Poke Coupons a move, not the disc's 1000 (host/evolutions.c):
+# when a floor's script is mapped, colo_xd_script_mapped makes the price in the Move Teacher's script 100, and the move
+# list (menu 0xE4) shows colo_xd_move_teacher_price beside each move, not 1000.
+diff --git a/src/game/menuScript.cpp b/src/game/menuScript.cpp
+--- a/src/game/menuScript.cpp
++++ b/src/game/menuScript.cpp
+@@ -160,6 +160,7 @@
+ u32 mailGetOpenFlag(int id);
+ void darkPokemonBiosSetInformationFlag(u16 id, bool information);
+ char* pokemonBiosGetNicknamePtr(Pokemon* poke);
++s32 colo_xd_move_teacher_price(void);   /* port: host/evolutions.c */
+ }
+ 
+ static u16 _WazaNum = 3;
+@@ -1217,7 +1218,7 @@
+                     if (p->id != 0) {
+                         GSmsgPrint2(layer, 0, y, color, p->name);
+                         if (w->menuID == 0xE4) {
+-                            msgctrlSetValue(0x50, 1000);
++                            msgctrlSetValue(0x50, colo_xd_move_teacher_price());   /* port: was 1000 */
+                             GSmsgPrint2(layer, sprite->w - (GSmsgGetRect(0x4359) >> 16), y, color, 0x4359);
+                         } else if (p->flag) {
+                             MenuSpriteVal* v = menuSpriteBiosGetValPtr(menuSpriteBiosGetPtr(0x241));
+diff --git a/src/game/pxdvs/app/floor/floorManager.cpp b/src/game/pxdvs/app/floor/floorManager.cpp
+--- a/src/game/pxdvs/app/floor/floorManager.cpp
++++ b/src/game/pxdvs/app/floor/floorManager.cpp
+@@ -394,6 +394,9 @@
+ 
+ void GSfloorSetData(void) {}
+ 
++/* port: a floor's script as it is mapped, for the Move Teacher's price (host/evolutions.c) */
++void colo_xd_script_mapped(const void* script);
++
+ s32 GSfloorGetCurrent(void) {
+     return floorGetCurrent();
+ }
+@@ -529,6 +532,7 @@
+ void floorMappingScript(char* name) {
+     if (_floorManager != 0) {
+         if (memcmp(name, "TCOD", 4) == 0) {
++            colo_xd_script_mapped(name);
+             _floorManager->mappingScript(name);
+         } else {
+             _floorManager->mappingScript(0);

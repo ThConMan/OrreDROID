@@ -1,0 +1,55 @@
+# Repeatable Move Tutor, part of Infinite TMs (host/gameplay.c, a feature: COLO_INFINITE_TMS=1 turns it on): Agate
+# Village's tutor builds its list in _checkWaza2, the moves the story has unlocked (flag 0x3C4 against each move's
+# mission), each with its taught flag; with every one taught it has nothing to offer, and a taught one is checked off
+# and reported to the script as taught (menuScriptWazaBasan's flag, which the script reads with Menu 0x45). On, no move
+# reads as taught, so each stays on offer, as later games' tutors are; which moves are offered is still the story's,
+# and teaching one still sets its flag in the save (menuScriptSetWazaOboetaFlag), so off, the save is as retail's.
+# Her script also asks, before each move, whether the player understands that a move can only be taught once (People
+# 0x49's talk with YES/NO, message 0xC73D; YES, 0, goes on to choosing the Pokemon): on, that question is left out, as YES.
+diff --git a/src/game/menuScript.cpp b/src/game/menuScript.cpp
+index 535bae3..336a6cf 100644
+--- a/src/game/menuScript.cpp
++++ b/src/game/menuScript.cpp
+@@ -735,6 +735,7 @@ static void _checkWazaRelease(void)
+     }
+ }
+ 
++extern "C" int colo_infinite_tms(void);   /* host/gameplay.c */
+ static u16 _checkWaza2(void)
+ {
+     int i;
+@@ -747,7 +748,8 @@ static u16 _checkWaza2(void)
+         if (GSflagGet(0x3C4) >= flag_etc[mission].flagValue) {
+             u16 idx = count;
+             ids[idx] = wazaoshie_data[i].id;
+-            flags[idx] = GSflagTest(wazaoshie_data[i].flag);
++            /* Infinite TMs (host/gameplay.c): a move taught already is offered as if it weren't (its flag is still set) */
++            flags[idx] = !colo_infinite_tms() && GSflagTest(wazaoshie_data[i].flag);
+             if (flags[idx]) {
+                 done++;
+             }
+diff --git a/src/game/pxdvs/app/script/objPeople.cpp b/src/game/pxdvs/app/script/objPeople.cpp
+index 67dc1c2..5b61eff 100644
+--- a/src/game/pxdvs/app/script/objPeople.cpp
++++ b/src/game/pxdvs/app/script/objPeople.cpp
+@@ -182,6 +182,7 @@ static RareColor _pokeRareCol[9] = {
+     { { 2, 0, 2, 3 }, { 0x91, 0x91, 0x91, 0xFF } },
+ };
+ 
++extern "C" int colo_infinite_tms(void);   /* host/gameplay.c */
+ s32 AppScript::cmpPeople(int command, GSscript::tigaVariant* args, GSscript::tigaVariant* result)
+ {
+     static GSvec Vector;
+@@ -384,6 +385,12 @@ s32 AppScript::cmpPeople(int command, GSscript::tigaVariant* args, GSscript::tig
+             peopleSpeakStop(p->group, p->object);
+             break;
+         case 8: {
++            /* Infinite TMs (host/gameplay.c): the TEACHER LADY's question that a move can only be taught once (message
++             * 0xC73D, in her map's table alone) isn't asked, and its answer is YES (0), so she goes on to the Pokemon */
++            if (colo_infinite_tms() && args[2].getInteger() == 0xC73D) {
++                result->setInteger(0);
++                break;
++            }
+             peopleSpeakStart(p->group, p->object);
+             peopleTalkMsg(p->group, p->object, args[2].getInteger());
+             peopleTalkMessageBgmStart();

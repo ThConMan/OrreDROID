@@ -1,0 +1,258 @@
+/* Orre Launcher on an iPhone: the same pages, laid out for a wide, short touch screen. The bars at the top and bottom
+   become a rail down the left side, so a page has the screen's whole height. Loaded after the launcher's style.css. */
+/* An iPhone leaves as much room at both ends as its camera needs; only the end that has it needs that (page.js: camera-*) */
+:root { --inset-l: env(safe-area-inset-left); --inset-r: env(safe-area-inset-right); --safe-l: max(var(--inset-l), 8px); --safe-r: max(var(--inset-r), 12px); --safe-b: env(safe-area-inset-bottom); --rail: 84px; --spring: cubic-bezier(.2, .9, .25, 1.12); }
+.camera-left { --safe-r: clamp(12px, var(--inset-r), 22px); }
+.camera-right { --safe-l: clamp(8px, var(--inset-l), 22px); }
+html, body { background: #2a0b26; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+* { -webkit-tap-highlight-color: transparent; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+input, textarea, pre, #console-body { -webkit-user-select: text; user-select: text; }
+
+.orre-phone .shell { display: grid; min-width: 0; height: 100dvh; grid-template: auto minmax(0, 1fr) auto / calc(var(--safe-l) + var(--rail)) minmax(0, 1fr); }
+.orre-phone .shell > * { grid-column: 2; min-width: 0; }
+.orre-phone .shell > .game-art { grid-column: auto; }
+.orre-phone .topbar, .orre-phone .statusbar { display: none; }
+.orre-phone .nav-bar { grid-column: 1; grid-row: 1 / -1; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; width: auto; height: 100dvh; padding: 8px 4px calc(8px + var(--safe-b)) var(--safe-l);
+  overflow: hidden auto; scrollbar-width: none; border: 0; border-right: 1px solid #ffffff1f; background: #2d071ce0; }
+.orre-phone .nav-bar::-webkit-scrollbar { display: none; }
+.orre-phone .nav-tab { flex: 0 0 auto; align-self: auto; flex-direction: column; justify-content: center; gap: 3px; min-height: 48px; padding: 6px 2px; border-radius: 12px; font-size: 10.5px; line-height: 1.1; white-space: normal; text-align: center; }
+.orre-phone .nav-tab svg { width: 21px; height: 21px; }
+.orre-phone .nav-tab.active { background: #ffc75a26; box-shadow: none; }
+.orre-phone .nav-spacer { display: none; }
+.orre-phone #settings-cog { order: -1; }
+.orre-phone #nav-play { order: -2; }
+
+.orre-phone .shell > .message { grid-row: 1; }
+.orre-phone .viewport { grid-row: 2; padding: 8px var(--safe-r) max(8px, var(--safe-b)) 10px; -webkit-overflow-scrolling: touch; }
+.orre-phone .shell > .jukebox-dock { grid-row: 3; padding: 6px var(--safe-r) max(6px, var(--safe-b)) 10px; }
+.orre-phone .shell > #activity-log { grid-row: 3; }
+
+/* Pages: short headings, and lists that scroll under the thumb */
+.orre-phone .sheet { border-radius: 14px; }
+.orre-phone .sheet > .modal-head { padding: 9px 14px 8px; align-items: center; }
+.orre-phone .modal-head h1 { font-size: 19px; }
+.orre-phone .sheet > .modal-head p { display: none; }
+.orre-phone .modal-body { padding: 12px 14px 18px; overscroll-behavior: contain; }
+.orre-phone .settings-layout { grid-template-columns: 158px minmax(0, 1fr); }
+.orre-phone .settings-nav { padding: 6px; overscroll-behavior: contain; }
+.orre-phone .settings-tab { min-height: 38px; padding: 6px 9px; gap: 8px; font-size: 13px; }
+.orre-phone :is(select, input[type="text"], input[type="search"], input[type="number"], textarea) { font-size: 16px; }   /* smaller makes iOS zoom in */
+.orre-phone :is(select, .subtle, .solid, .primary, .secondary) { min-height: 38px; }
+.orre-phone input[type="range"] { min-height: 32px; }
+::-webkit-scrollbar { width: 0; height: 0; }
+
+/* The Play page: both games always one touch away, and a Play button under the right thumb */
+.orre-phone #page-home { gap: 8px; }
+.orre-phone .launch-panel { padding: 10px 12px; }
+.orre-phone .play { min-height: 54px; font-size: 20px; }
+.orre-phone .intro { min-height: 0; }
+.orre-phone .game-tab-art .game-tab-subtitle { letter-spacing: .07em; white-space: nowrap; }
+
+/* Pokedex: a narrower list, and the model's buttons in one row that slides */
+.orre-phone .pokedex-body { grid-template-columns: 236px minmax(0, 1fr); }
+.orre-phone .pokedex-detail { overflow-x: hidden; }
+.orre-phone .pokedex-detail > * { max-width: 100%; box-sizing: border-box; }
+.orre-phone .pokedex-stage-controls { left: 0; right: 0; top: 0; align-items: center; padding: 8px 10px; overflow: auto hidden; scrollbar-width: none; }
+.orre-phone .pokedex-stage-controls > * { flex: none; }
+.orre-phone .pokedex-stage-controls > :first-child { margin-left: auto; }
+.orre-phone .pokedex-stage-controls label > span { display: none; }
+.orre-phone .pokedex-stage-controls :is(select, button) { min-height: 34px; padding-block: 4px; font-size: 13px; }
+
+/* Settings that say nothing on a phone: windows and monitors, the GameCube adapter's driver, Discord and Steam, building the
+   game, and updates (the app is updated as a whole). The developers' reports are about their own launcher, not this one */
+.orre-phone label:has(> :is(#fullscreen, #fullscreenMode, #exclusiveResolution, #display, #shareUsage, #offerLogReports, #autoUpdate)),
+.orre-phone .settings-group:has(#fullscreen), .orre-phone h2:has(+ .settings-group #fullscreen),
+.orre-phone .settings-group:has(#autoUpdate), .orre-phone h2:has(+ .settings-group #autoUpdate),
+.orre-phone .settings-group:has(#update-port), .orre-phone h2:has(+ .settings-group #update-port),
+.orre-phone .settings-group:has(#game-source), .orre-phone .path-row:has(#choose-repo-settings), .orre-phone #build-tools-row,
+.orre-phone .actions:has(> #send-logs), .orre-phone #gc-adapter-note, .orre-phone #renderer-field, .orre-phone .preset-tip,
+.orre-phone [data-feature="discordPresence"], .orre-phone #add-to-steam { display: none !important; }
+
+/* Every press answers at once */
+.orre-phone :is(button, .game-tab, select, summary, label.switch) { transition: transform .22s var(--spring), background .15s, border-color .15s, opacity .15s; }
+.orre-phone :is(button, summary):active:not(:disabled) { transform: scale(.955); transition-duration: .05s; }
+.orre-phone .page:not([hidden]) { animation: orre-page .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes orre-page { from { opacity: 0; transform: translateY(10px); } }
+.orre-phone dialog[open] { animation: orre-sheet .34s cubic-bezier(.2, .85, .25, 1); }
+@keyframes orre-sheet { from { transform: translateY(100%); } }
+
+/* Sizes for a thumb and an arm's length: what the launcher draws for a monitor, bigger */
+.orre-phone :is(.launcher-modal > .modal-body, #page-settings .settings-panes, #page-saves > .modal-body, #page-controls > .modal-body) { zoom: 1.17; }
+.orre-phone .settings-panes { padding: 12px 14px 22px; }
+.orre-phone .settings-pane { max-width: none; }
+.orre-phone .settings-layout { grid-template-columns: 172px minmax(0, 1fr); }
+.orre-phone .settings-tab { min-height: 44px; font-size: 15px; white-space: normal; text-align: left; line-height: 1.15; }
+.orre-phone #page-settings > .modal-head { display: none; }   /* (the rail says where this is) */
+.orre-phone .settings-group { border-radius: 14px; }
+.orre-phone :is(.switch strong, .path-row strong, .guide-card strong, .guide-rules strong, .guide-rules legend, .guide-source strong) { font-size: 14.5px; }
+.orre-phone .field > span:first-child { font-size: 14.5px; }
+.orre-phone :is(.switch small, .field small, .path-row .small-path, .guide-card small, .guide-rules small, .guide-rules legend small, .guide-more small, .row-note) { font-size: 12px; line-height: 1.4; }
+.orre-phone .path-row .small-path { white-space: normal; }
+.orre-phone .settings-group > :is(.field, .switch, .actions), .orre-phone .path-row { min-height: 50px; }
+.orre-phone :is(.settings-panes, .modal-body) select { font-size: 14px; min-height: 38px; }   /* (over 16 with the zoom) */
+/* switches as iOS draws them */
+.orre-phone :is(.switch, .guide-card > input + *, .guide-card) > i { width: 44px; height: 27px; }
+.orre-phone :is(.switch, .guide-card) > i:after { top: 2px; left: 2px; width: 23px; height: 23px; box-shadow: 0 2px 5px #0003; transition: left .22s var(--spring); }
+.orre-phone :is(.switch, .guide-card) > input:checked + i:after { left: 19px; }
+
+/* The launcher's own windows: sheets that come up from the bottom, as wide as the screen lets them, and go away with a
+   pull down on their top (page.js) */
+.orre-phone dialog.launcher-modal { inset: auto 0 0 0; width: calc(100vw - var(--safe-l) - var(--safe-r)); max-width: 820px; max-height: calc(100dvh - 10px); margin: 0 auto; border-width: 1px 1px 0; border-radius: 24px 24px 0 0; }
+.orre-phone dialog.launcher-modal:is(.setup-guide, .party-editor) { height: calc(100dvh - 10px); }
+.orre-phone .launcher-modal > .modal-head { position: relative; align-items: center; min-height: 58px; padding: 14px 18px 8px 22px; touch-action: none; }
+.orre-phone .launcher-modal > .modal-head::before { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: currentColor; opacity: .22; content: ''; }
+.orre-phone .launcher-modal > .modal-head .eyebrow { display: none; }
+.orre-phone .launcher-modal > .modal-head h1 { font-size: 21px; }
+.orre-phone .launcher-modal > .modal-head p:last-child { margin-top: 2px; font-size: 13px; }
+.orre-phone .modal-close { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; border: 0; border-radius: 50%; font-size: 25px; }
+.orre-phone .launcher-modal > .modal-body { padding: 12px 16px 18px; -webkit-overflow-scrolling: touch; }
+.orre-phone .launcher-modal > .modal-body:last-child { padding-bottom: calc(18px + var(--safe-b)); }
+.orre-phone .launcher-modal :is(.guide-foot, .modal-foot) { gap: 10px; padding: 8px 18px max(10px, var(--safe-b)); }
+.orre-phone .launcher-modal :is(.guide-foot, .modal-foot) button { min-height: 46px; padding-inline: 20px; border-radius: 13px; font-size: 16px; }
+.orre-phone .guide-next { min-width: 150px; }
+.orre-phone .guide-cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.orre-phone .guide-card { min-height: 62px; }
+.orre-phone .guide-rules label { min-height: 50px; }
+.orre-phone .guide-rules input { width: 20px; height: 20px; }
+.orre-sheet { display: flex; flex-direction: column; inset: auto 0 0 0; width: min(640px, calc(100vw - var(--safe-l) - var(--safe-r))); max-width: none; max-height: calc(100dvh - 10px); margin: 0 auto; padding: 0 0 var(--safe-b); border: 1px solid #ffffff24; border-bottom: 0; border-radius: 24px 24px 0 0; background: #35102a; color: #fbeff8; box-shadow: 0 24px 70px #000a; }
+.orre-sheet::backdrop { background: #16020fa8; backdrop-filter: blur(6px); }
+.orre-sheet h2 { padding: 18px 20px 8px; font-size: 21px; }
+.orre-sheet-body { display: grid; gap: 10px; min-height: 0; padding: 4px 18px 12px; overflow: auto; overscroll-behavior: contain; font-size: 16px; line-height: 1.4; }
+.orre-sheet-body p { white-space: pre-line; }
+.orre-sheet-body pre { margin: 0; font-size: 12px; white-space: pre-wrap; }
+.orre-sheet-body :is(input[type="text"], select) { width: 100%; padding: 10px 12px; border: 1px solid #ffffff2e; border-radius: 10px; background: #220718; color: #fff; }
+.orre-note { color: #e1bbd8; }
+.orre-files { display: grid; gap: 6px; }
+.orre-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 14px; border: 1px solid #ffffff1c; border-radius: 12px; background: #ffffff12; color: #fff; font-size: 16px; text-align: left; }
+.orre-file span { overflow: hidden; text-overflow: ellipsis; }
+.orre-file small { flex: none; color: #e1bbd8; }
+.orre-file[aria-pressed="true"] { border-color: #ffc75a; background: #ffc75a2b; }
+.orre-check { display: flex; align-items: center; gap: 10px; }
+.orre-sheet-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 10px 18px 16px; }
+.orre-sheet-buttons button { min-height: 48px; padding: 0 22px; border-radius: 13px; background: #ffffff1f; color: #fff; font-size: 17px; }
+.orre-sheet-buttons .primary { background: #ffc75a; color: #4a1837; }
+@media (prefers-reduced-motion: reduce) { .orre-phone *, .orre-phone .page:not([hidden]), .orre-phone dialog[open] { animation-duration: .01s !important; transition-duration: .01s !important; } }
+
+/* The models come made (page.js): nothing here makes them from a disc or a ROM */
+.orre-phone :is(#pbr-row, #usum-row, #pbr-check, #usum-check, #guide-source-pbr, #guide-source-usum) { display: none !important; }
+.orre-phone .guide-source.orre-models > div:first-child { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.orre-phone .guide-source.orre-models .small-path { font-size: 12px; line-height: 1.4; white-space: normal; }
+
+/* A game waits under the launcher (page.js) */
+.orre-waiting, .orre-back { display: none !important; }
+.orre-paused .launch-primary, .orre-paused #play-more-hint { display: none !important; }
+.orre-paused .orre-back { order: -3; display: flex !important; color: #ffc75a; }
+.orre-paused .orre-waiting { display: flex !important; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.orre-waiting .play { flex: 1 1 auto; }
+.orre-waiting .orre-end { min-height: 48px; padding: 0 20px; border: 0; border-radius: 13px; background: #ffffff1f; color: #fff; font-size: 17px; }
+.orre-waiting small { flex: 1 0 100%; font-size: 13px; line-height: 1.4; opacity: .8; }
+
+/* Small buttons the launcher has for a mouse, as big as a thumb needs */
+.orre-phone :is(.pokedex-filter, .jukebox-filter) { min-height: 36px; padding: 6px 13px; font-size: 13px; }
+.orre-phone .online-mode-tab { min-height: 40px; padding: 8px 18px; font-size: 14px; }
+.orre-phone .se-room { min-height: 40px; font-size: 14px; }
+.orre-phone :is(#page-jukebox, #page-online, #page-story, #page-customize) button:not(.se-room, .modal-close) { min-height: 36px; }
+.orre-phone .more-toggle { margin: -6px 0 -4px; padding: 9px 22px 9px 0; font-size: 13px; }
+.orre-phone label:has(> input[type="checkbox"]):not(.switch, .guide-card) { min-height: 34px; align-items: center; }
+.orre-phone :is(.customize-hero, .se-room) { flex-shrink: 0; min-height: 44px; }
+.orre-phone .customize-body { grid-template-columns: minmax(132px, 190px) minmax(170px, 1fr) minmax(212px, 290px); }
+.orre-phone .customize-playback input[type="range"] { flex: 1; min-width: 0; width: 0; }
+.orre-phone .pokedex-filters { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; }
+.orre-phone .pokedex-filters > * { flex: none; }
+
+/* The auto saves on the Saves page, and how the screen is held (page.js) */
+.orre-phone .save-slot-actions .subtle { min-height: 36px; }
+.orre-phone .orre-auto .helper:empty { display: none; }
+.orre-phone .orre-choice { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 58px; }
+.orre-phone .orre-choice small { flex: 0 1 auto; max-width: 100%; font-size: 13px; line-height: 1.35; white-space: normal; text-align: left; }
+.orre-sheet-body, .orre-files { grid-template-columns: minmax(0, 1fr); }
+
+/* Held upright: the rail is a bar of tabs along the bottom, and a page has the screen's whole width */
+.orre-phone .setup-step { min-height: 0; padding: 14px 18px; }
+.orre-phone #setup-step-2 .helper { display: none; }   /* (it speaks of a computer) */
+@media (orientation: portrait) {
+  :root, .camera-left, .camera-right { --safe-t: env(safe-area-inset-top); --safe-l: max(var(--inset-l), 10px); --safe-r: max(var(--inset-r), 10px); --bar: calc(58px + max(var(--safe-b), 6px)); }
+  .orre-phone .shell { grid-template: auto minmax(0, 1fr) auto var(--bar) / minmax(0, 1fr); }
+  .orre-phone .shell > * { grid-column: 1; }
+  .orre-phone .nav-bar { grid-column: 1; grid-row: 4; flex-direction: row; align-items: center; gap: 2px; width: 100%; height: var(--bar); padding: 4px 8px max(var(--safe-b), 6px); overflow: auto hidden; border: 0; border-top: 1px solid #ffffff1f; scroll-snap-type: x proximity; }
+  .orre-phone .nav-tab { width: 68px; min-height: 50px; padding: 5px 2px; scroll-snap-align: start; }
+  .orre-phone .viewport { grid-row: 2; padding: max(8px, var(--safe-t)) var(--safe-r) 8px var(--safe-l); }
+  .orre-phone .shell > .message { margin-top: var(--safe-t); }
+  .orre-phone .game-tab-art .game-tab-subtitle { white-space: normal; }
+  .orre-phone .game-tab-state { white-space: nowrap; }
+  /* setting a game up: as wide as the screen, down by its button and clear of the other game's Switch */
+  .orre-phone .shell #page-home.page:not(.ready-mode) :is(.setup-flow, .launch-panel) { --side-w: 100%; width: 100%; margin-inline: 0; }
+  .orre-phone #page-home:not(.ready-mode) :is(.setup-flow, .launch-panel) { order: 1; }   /* (the room left over goes above them) */
+  .orre-phone .setup-step h2 { font-size: 20px; }
+  .orre-phone .shell > .jukebox-dock { padding: 6px var(--safe-r) 6px var(--safe-l); }
+  .orre-phone dialog.launcher-modal { width: 100vw; max-height: calc(100dvh - var(--safe-t) - 10px); }
+  .orre-phone dialog.launcher-modal:is(.setup-guide, .party-editor) { height: calc(100dvh - var(--safe-t) - 10px); }
+  .orre-sheet { width: 100vw; max-height: calc(100dvh - var(--safe-t) - 10px); }
+  /* settings: their sections in a row that slides, over the one that is open */
+  .orre-phone .settings-layout { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .orre-phone .settings-nav { display: flex; flex-direction: row; align-items: center; border-bottom: 1px solid #0000001a; gap: 4px; padding: 6px 8px; overflow: auto hidden; border-right: 0; scrollbar-width: none; }
+  .orre-phone .settings-nav > * { flex: none; width: auto; margin: 0; }
+  .orre-phone .settings-nav-label { display: none; }
+  .orre-phone .settings-tab { white-space: nowrap; padding: 6px 12px; }
+  .orre-phone .settings-search { width: 150px; }
+  /* saves: what a save is on lines of its own, its buttons under it */
+  .orre-phone .save-slot { flex-wrap: wrap; gap: 8px 12px; }
+  .orre-phone .save-slot-text { flex: 1 1 calc(100% - 40px); }
+  .orre-phone .save-slot-text small { font-size: 12px; white-space: normal; }
+  .orre-phone .save-slot-actions { flex: 1 0 100%; padding-left: 40px; box-sizing: border-box; }
+  .orre-phone .save-slot-actions button { padding: 7px 16px; font-size: 13px; }
+  .orre-phone .settings-group > .field:has(> :is(select, input:not([type="checkbox"]))) { flex-wrap: wrap; }
+  .orre-phone .settings-group > .field:not(:has(input[type="checkbox"])) > span:first-child { flex: 1 1 100%; }
+  .orre-phone .settings-group > .field > :is(select, input:not([type="checkbox"])) { flex: 1 1 100%; width: 100%; max-width: none; margin-bottom: 4px; }
+  .orre-phone .path-row { flex-wrap: wrap; }
+  .orre-phone .binding-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; }
+  .orre-phone .binding-actions { grid-column: 1 / -1; }
+  .orre-phone .pokedex-info, .orre-phone .pokedex-facts { grid-template-columns: minmax(0, 1fr); }
+  /* pages with a list beside what is picked in it: the picked one above, the list under it and under the thumb */
+  .orre-phone .pokedex-body { grid-template: minmax(0, 11fr) minmax(0, 9fr) / minmax(0, 1fr); }
+  .orre-phone .pokedex-detail { order: -1; border-bottom: 1px solid var(--dex-line); }
+  .orre-phone .pokedex-detail > .pokedex-stage-wrap { flex: 0 0 auto; height: 240px; }
+  .orre-phone .pokedex-browse { padding: 10px 12px 0; border-right: 0; }
+  .orre-phone .pokedex-pack-actions button { padding-inline: 10px; font-size: 13px; }
+  .orre-phone .modal-head h1 { white-space: nowrap; }
+  .orre-phone .pokemon-body { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  .orre-phone .pokemon-body > * { overflow: visible; border-right: 0; }
+  .orre-phone .pokemon-grid:not(.party) { gap: 4px; }
+  .orre-phone .tw-grid.boxes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .orre-phone .tw-offers { padding: 8px; }
+  /* who, across the top; the model; its colours */
+  .orre-phone .customize-body { grid-template: auto minmax(220px, 5fr) minmax(0, 6fr) / minmax(0, 1fr); }
+  .orre-phone .customize-side { flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--dex-line); }
+  .orre-phone .customize-heroes { flex-direction: row; padding: 8px 10px; overflow: auto hidden; scrollbar-width: none; }
+  .orre-phone .customize-hero { flex: none; max-width: 150px; }
+  .orre-phone .customize-import { flex: none; padding: 8px 10px; border-top: 0; }
+  .orre-phone .customize-stage-wrap { min-height: 0; }
+  .orre-phone .customize-panel { border-left: 0; border-top: 1px solid var(--dex-line); }
+  .orre-phone .se-page { overflow-y: auto; }
+  .orre-phone .se-page > * { flex: none; }
+  .orre-phone .se-body { display: block; }
+  .orre-phone .se-side { border-right: 0; border-bottom: 1px solid var(--dex-line); }
+  .orre-phone .se-nav { max-height: 38dvh; }
+  .orre-phone .se-main { padding: 14px 12px 24px; overflow: visible; }
+  .orre-phone .se-moves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orre-phone .se-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orre-phone .se-stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* the Pokemon editors, for a window: one field or two on a line */
+  .orre-phone :is(.pe-row-identity, .tb-row-identity) { grid-template-columns: 1fr 1fr; }
+  .orre-phone .save-import-body, .orre-phone .tb-body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .orre-phone .trade-stats-sheets { grid-template-columns: minmax(0, 1fr); }
+}
+
+.orre-auto > .helper:not(:empty) { margin-bottom: 14px; }
+
+/* An older web view without popovers (page.js): a closed one is hidden, an open one stands over the page */
+.orre-no-popover [popover]:not(.orre-popover-open) { display: none !important; }
+.orre-no-popover [popover].orre-popover-open { z-index: 2147483000; }
+
+/* The launcher's own update button and card are for the computer launcher: the app is updated as a whole, from the
+   quiet Update tab (page.js) */
+.orre-phone #update-chip, .orre-phone #update-card { display: none !important; }
+.orre-update { position: relative; }
+.orre-update .orre-dot { position: absolute; top: 6px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: #ffcf4a; box-shadow: 0 0 0 2px #2b0a1d; }
+.orre-update-notes { max-height: 40vh; overflow: auto; margin: 10px 0 0; white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.45; opacity: .85; }

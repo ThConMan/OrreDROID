@@ -1,0 +1,61 @@
+# Online battles' rules (host/xd/online.c), as Colosseum's (series 54-online-rules):
+# - Smogon's sleep clause (rules sleep=2): fightOutPokemonWriteJoutaiDataId tells colo_online_status_given of each status
+# given, which notes a sleep a Pokemon gave itself with Rest, and fightSeqRegulationGetJoutaiCount (the sleep and freeze
+# clauses' count) leaves those out (colo_online_counts_status).
+# - The HP rule (rules hp=1): fightOutPokemonToMenuPokemonStatus shows a Pokemon's HP in numbers on its own player's game
+# only, and as a bar on the other's (colo_online_hp_numbers).
+# Every hook does nothing unless the launcher started an online battle with that rule.
+diff --git a/src/game/pxdvs/app/fight/fightPokemon.cpp b/src/game/pxdvs/app/fight/fightPokemon.cpp
+index 7f6468c..cd50066 100644
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -2561,6 +2561,13 @@ u8 fightOutPokemonCheckWriteJoutaiDataId(FightOutPokemon* fop, u16 id) {
+ }
+ 
+ void fightOutPokemonWriteJoutaiDataId(FightOutPokemon* fop, u16 id, u32 value) {
++#ifdef COLO_XD
++    {
++        /* online, under Smogon's sleep clause (host/xd/online.c): a sleep a Pokemon gives itself (Rest) is noted */
++        extern void colo_online_status_given(FightOutPokemon* fop, u32 status);
++        colo_online_status_given(fop, id);
++    }
++#endif
+     if (joutaiDataBiosGetStatus(id) == 0x7C || joutaiDataBiosGetStatus(id) == 0xC8 ||
+         joutaiDataBiosGetStatus(id) == 0xCD) {
+         fightPokemonWriteJoutaiDataId(fightOutPokemon_GetFightPokemonPtr(fop), id, value);
+@@ -3219,6 +3226,16 @@ void fightOutPokemonToMenuPokemonStatus(FightOutPokemon* fop, MenuPokemonStatus*
+     if (!fightFloor_GetFightKindPokemonStatusMenuSubbarFlag(0)) {
+         menu->unk16 = 1;
+     }
++#ifdef COLO_XD
++    {
++        /* online with the HP rule (host/xd/online.c): a Pokemon's HP shows in numbers on its own player's game only */
++        extern s32 colo_online_hp_numbers(FightOutPokemon* fop);
++        s32 online = colo_online_hp_numbers(fop);
++        if (online >= 0) {
++            menu->unk16 = online ? 0 : 1;
++        }
++    }
++#endif
+     menu->unk2D = 0;
+ }
+ 
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 63c1a20..1096036 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -4203,7 +4203,14 @@ u16 fightSeqRegulationGetJoutaiCount(u16 id, u32 arg) {
+         if (trainer != 0) {
+             for (j = 0; j < 6; j++) {
+                 pokemon = fightTrainerGetValidFightPokemonPtr(trainer, j);
++#ifdef COLO_XD
++                /* online, under Smogon's sleep clause (host/xd/online.c): not a sleep the Pokemon gave itself */
++                extern s32 colo_online_counts_status(void* pokemon, u32 status);
++                if (pokemon != 0 && fightPokemonCheckFightOut(pokemon) != 0 && fightPokemonIsJoutaiDataId(pokemon, id) == 1 &&
++                    colo_online_counts_status(pokemon, id)) {
++#else
+                 if (pokemon != 0 && fightPokemonCheckFightOut(pokemon) != 0 && fightPokemonIsJoutaiDataId(pokemon, id) == 1) {
++#endif
+                     count++;
+                 }
+             }

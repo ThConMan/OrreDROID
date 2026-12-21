@@ -1,0 +1,128 @@
+# The summary's type chart has a Fairy row (host/types.c). Its moves page charts the move under the cursor against each
+# type (menuPokemonStatusDrawWaza: a mark item per type, 0x1E8 Dark's to 0x1F8 Normal's, beside a picture of the names),
+# and has a free place under DARK, where the Fairy type goes when the port has it: Dark's mark draws its own, then asks
+# the port to draw the Fairy type's name (colo_types_xd_chart_row) and draws the Fairy type's mark a row (13) down,
+# worked out as the other marks are (type 18; zokuseiBiosGetWazaJoutai asks the port for every matchup). Without the
+# Fairy type nothing changes.
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index 24517d9..7af3513 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -1538,6 +1538,8 @@ u16 _menuPokemonStatusGetWazaDataID(Pokemon* pokemon, u16 index) {
+     return waza;
+ }
+ 
++extern "C" int colo_types_xd_chart_row(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite);
++
+ static s32 NotDarkWaza(s32 id) {
+     if (id >= 0x176) {
+         return id;
+@@ -1874,6 +1876,8 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+         n++;
+     case 0x1F8: {
+         u16 wid = _menuPokemonStatusGetWazaDataID(pk, _menuStatus.cursor);
++        s16 y = 0;
++    mark:
+         switch (wazaDB_GetCompatible(wid)) {
+         case 1: {
+             u16 id;
+@@ -1891,74 +1895,80 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+                 id = 0x35E;
+                 break;
+             }
+-            windowDrawSprite(0, 0, win, id, 0, winSpriteGetLayerID(win, sprite));
++            windowDrawSprite(0, y, win, id, 0, winSpriteGetLayerID(win, sprite));
+             break;
+         }
+         case 4:
+             if (n == 7) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 5:
+             if (n == 0xC) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 6:
+             if (n == 3 || n == 8) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 7:
+             if (n == 4) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 8:
+             if (n == 2) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 9:
+             if (n == 0) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 10:
+         case 11:
+         case 14:
+-            windowDrawSprite(0, 0, win, 0x376, 0, winSpriteGetLayerID(win, sprite));
++            windowDrawSprite(0, y, win, 0x376, 0, winSpriteGetLayerID(win, sprite));
+             break;
+         case 12:
+             if (n == 0x11) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 13:
+             if (n == 0xA) {
+-                windowDrawSprite(0, 0, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35E, 0, winSpriteGetLayerID(win, sprite));
+             } else {
+-                windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++                windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             }
+             break;
+         case 15:
+-            windowDrawSprite(0, 0, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
++            windowDrawSprite(0, y, win, 0x35D, 0, winSpriteGetLayerID(win, sprite));
+             break;
+         }
++        /* the Fairy type's row, under the Dark type's: its name, then its mark, a row down (host/types.c) */
++        if (n == 17 && colo_types_xd_chart_row(win, sprite)) {
++            n = 18;
++            y = 13;
++            goto mark;
++        }
+         break;
+     }
+     }

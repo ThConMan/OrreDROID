@@ -1,0 +1,307 @@
+# Purify all (host/xd/purifyall.c): when the Purification Chamber's hologram opens with two or more Shadow Pokemon ready to purify, and the PC has room for them all, it asks whether to purify them all at once (CMenuHologram::purifyAll, from the hologram's first state). Yes darkens the screen and plays the purification's jingle once, then purifies each as its ceremony does (reliveQuietFromHologram: the ceremony's mode 2, with no light, jingle or message, and no nickname asked) and sends it to the PC as after the ceremony; then the chambers come back and one message names them and says where they went (the host notes each, colo_xd_purify_all_add), up until a button. In the dark, a level's new move goes in a free place unsaid; with four moves the chamber shows while the game asks (after the level it grew to), then goes dark again, and an evolution's scene comes back to the dark, not to the chamber. XD-001 (Lugia) keeps its ceremony, asked for afterwards as after one. With No, one ready, too little room in the PC, or COLO_PURIFY_ALL=0, the chamber is retail's. Under __MWERKS__ (no COLO_XD) the source is unchanged. After 666-xd-skip-move-prompt, whose colo_skip_move_prompt the quiet move learning asks too.
+diff --git a/src/game/menuHologram.cpp b/src/game/menuHologram.cpp
+index 5d7de6f..bd003db 100644
+--- a/src/game/menuHologram.cpp
++++ b/src/game/menuHologram.cpp
+@@ -368,6 +368,16 @@ void relivehallDraw9StageInfo(int);
+ void relivehallDrawStageInfoCursor(s32, int, int, Pokemon*, bool);
+ int reliveHallPokemonToAisyou(Pokemon*, Pokemon*);
+ void* reliveCeremonyFromHologram(Pokemon*, u32);
++#ifdef COLO_XD
++/* Purify all (host/xd/purifyall.c) */
++void reliveQuietFromHologram(Pokemon*);
++extern "C" int colo_xd_purify_all_enabled(void);
++extern "C" int colo_xd_purify_all_pc_room(void);
++extern "C" u32 colo_xd_purify_all_text(int which, int count);
++extern "C" void colo_xd_purify_all_begin(void);
++extern "C" void colo_xd_purify_all_add(Pokemon* p);
++extern "C" void soundOpenPlayME(u32 id, u32, PCARG(u8, s32) volume);
++#endif
+ f32 menuGetPokemonScale(GCuptr, int);
+ void menuModelGetPkxRndFromPokemonForSeqenceLoad(u32&, u16&, Pokemon*);
+ 
+@@ -435,6 +445,9 @@ public:
+     virtual void drawAll();
+ 
+     void stateReliveCeremony();
++#ifdef COLO_XD
++    bool purifyAll();
++#endif
+     void stateMainProc();
+     void setStage(int);
+     void setStageToReliveReady();
+@@ -517,6 +530,11 @@ void CMenuHologram::loop()
+         switch (state.current) {
+         case 1:
+             if (stage->isReliveReady()) {
++#ifdef COLO_XD
++                if (purifyAll()) {
++                    break;
++                }
++#endif
+                 state.change(4);
+             } else {
+                 state.change(2);
+@@ -1404,6 +1422,92 @@ void CMenuHologram::stateReliveCeremony()
+     }
+ }
+ 
++#ifdef COLO_XD
++/* Purify all (host/xd/purifyall.c): with two or more Shadow Pokemon ready, the hologram asks first whether to purify
++ * them all at once. Yes darkens the screen and plays the purification's jingle, then purifies each as its ceremony
++ * does (reliveQuietFromHologram: no light, jingle or message, but what needs a choice: a move to learn over four, an
++ * evolution) and sends it to the PC as after the ceremony; then the chambers come back and one message names them and
++ * says where they went, up until a button. XD-001 (Lugia) keeps its ceremony: once the others are done, it is asked
++ * for as after one. No, or a single one ready, is the game's own ceremony, one at a time. */
++static inline bool purifyAllTakes(CReliveStage* s)
++{
++    return s->isReliveReady() && s->getVisitorPointer()->getPokemonDataId() != 0xF9;
++}
++
++bool CMenuHologram::purifyAll()
++{
++    CReliveHall* hall = CReliveHall::getPointer();
++    s32 ready = 0;
++    for (int i = 0; i < 9; i++) {
++        if (purifyAllTakes(hall->getStage(i))) {
++            ready++;
++        }
++    }
++    /* (offered only when the PC has room for them all) */
++    if (ready < 2 || !colo_xd_purify_all_enabled() || colo_xd_purify_all_pc_room() < ready) {
++        return false;
++    }
++    u32 ask = colo_xd_purify_all_text(0, ready);
++    if (ask == 0 || actionYesNo(ask, true) != 0) {
++        return false;
++    }
++    GSflagSet(0x5A3, 1);   /* (as the ceremony sets it) */
++    colo_xd_purify_all_begin();
++    flag344 = 0;
++    systemFadeOutSetAndWait(0.5f);
++    soundOpenPlayME(0x3B5, 0, 0xFF);   /* (the jingle, heard out in the dark, the music paused for it) */
++    s32 done = 0;
++    bool full = false;
++    for (int i = 0; i < 9; i++) {
++        CReliveStage* s = hall->getStage(i);
++        if (!purifyAllTakes(s)) {
++            continue;
++        }
++        if (PCBOX::getPointer()->isPokemonFull()) {
++            full = true;
++            break;
++        }
++        reliveQuietFromHologram(s->getVisitorPointer());
++        Pokemon pk;
++        s->pickupVisitor(pk);
++        colo_xd_purify_all_add(&pk);   /* (its name and who it is, to find where it goes) */
++        PCBOX::getPointer()->addPokemonLastWatchBox(&pk);
++        done++;
++    }
++    unloadDatas();
++    setStageToReliveReady();
++    reloadDatas(true);
++    systemFadeInKick();
++    systemFadeWaitToEnd();
++    u32 said = colo_xd_purify_all_text(1, done);
++    if (done != 0 && said != 0) {
++        /* it stays up until a button, once its last word is out (with the buttons that hurried it let go first) */
++        info2.exec(*this, said, false);
++        u32 trg;
++        do {
++            updateAll();
++            trg = windowGetKeyTrg();
++        } while ((u16)windowGetKeyOn() != 0);
++        do {
++            updateAll();
++            trg = windowGetKeyTrg();
++        } while ((u16)trg == 0);
++        info2.close();
++    }
++    if (!hall->isReliveReadyPokemonExist()) {
++        state.change(7);
++    } else if (full || PCBOX::getPointer()->isPokemonFull()) {
++        info2.exec(*this, 0xD132, true);
++        state.change(7);
++    } else if (actionYesNo(0xD131, true) == 0) {
++        state.change(4);
++    } else {
++        state.change(7);
++    }
++    return true;
++}
++#endif
++
+ void CMenuHologram::drawAll()
+ {
+     if (object != 0) {
+diff --git a/src/game/pxdvs/app/pokemon/pokemonRelive.cpp b/src/game/pxdvs/app/pokemon/pokemonRelive.cpp
+index c102026..6391914 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonRelive.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonRelive.cpp
+@@ -205,6 +205,11 @@ void* reliveCeremonyFromHologram(Pokemon* p0, u32 p1);
+ static Pokemon* mParameter;
+ static GCsptr lbl_804EB994;
+ static s32 keepRelivePatternIsHologram;
++#ifdef COLO_XD
++/* Purify all (host/xd/purifyall.c): a purification in the hologram with no scene and no jingle (it plays once, before
++ * them all), and no message or question but those a choice needs (a move to learn over four, an evolution) */
++static u8 quietRelive;
++#endif
+ static GCsptr hokoraParticleGen;
+ static u8 isHokoraParticleLoaded;
+ static SequenceWaza normalReliveWazaSeqTbl[2] = {{0x4D, 4}, {0x7A, 4}};
+@@ -363,6 +368,9 @@ static u8 _expRecover(Pokemon* pokemon, u32 addExp) {
+             item = pokemonGetSoubiItemSoubiDataId(pokemon);
+             pokemonGetFriendFormPokemonFriendFilterId(pokemon, item, 0);
+             newLevel = pokemonBiosGetLevel(pokemon);
++#ifdef COLO_XD
++            if (!quietRelive) {   /* (Purify all: not said) */
++#endif
+             soundOpenPlayME(0x3C7, 0, 0xFF);
+             msgctrlSetValue(0x2F, (u8)newLevel);
+             winMsgOpenField((void*)0xC367, 1, 0);
+@@ -383,8 +391,38 @@ static u8 _expRecover(Pokemon* pokemon, u32 addExp) {
+             status.mode = 0;
+             winMsgOpenLevelUpStatus(&status, 1);
+             winMsgCloseLevelUpStatus(1);
++#ifdef COLO_XD
++            }
++#endif
+             wazaIndex = 0;
+             while ((waza = pokemonGetOboeWazaDataId(pokemon, newLevel, &wazaIndex)) != 0) {
++#ifdef COLO_XD
++                if (quietRelive && pokemonSearchWazaDataId(pokemon, waza) == -1 && !colo_skip_move_prompt(pokemon, waza)) {
++                    /* Purify all, in the dark: a free place learns it unsaid; with four, the chamber shows while
++                     * the game asks, after the level it grew to, and goes dark again */
++                    s32 free = 0;
++                    while (free < 4 && pokemonBiosGetPokemonWazaDataId(pokemon, free) != 0) {
++                        free++;
++                    }
++                    if (free < 4) {
++                        pokemonWazaCreate(pokemon, free, waza);
++                    } else {
++                        fadeSetToBlackInIfBlack(0.5f);
++                        fadeCheck(1);
++                        msgctrlSetValue(0x32, (GCuptr)pokemonBiosGetNicknamePtr(pokemon));
++                        msgctrlSetValue(0x2F, (u8)newLevel);
++                        winMsgOpenField((void*)0xC367, 1, 0);
++                        winMsgCloseField(1);
++                        if (evolutionWazaLearn(pokemon, waza, &slot, 0, (void*)_cbWazaForget, 0) != 0) {
++                            pokemonWazaCreate(pokemon, slot, waza);
++                        }
++                        fadeSetToBlackOutIfNotBlack(0.5f);
++                        fadeCheck(1);
++                    }
++                    wazaIndex++;
++                    continue;
++                }
++#endif
+                 if (pokemonSearchWazaDataId(pokemon, waza) == -1 && !colo_skip_move_prompt(pokemon, waza) &&
+                     evolutionWazaLearn(pokemon, waza, &slot, 0, (void*)_cbWazaForget, 0) != 0) {
+                     pokemonWazaCreate(pokemon, slot, waza);
+@@ -496,6 +534,11 @@ static Sequence* reliveCeremonyAll(s32 mode, Pokemon* pokemon, u32 p2) {
+             return 0;
+         }
+         break;
++#ifdef COLO_XD
++    case 2:
++        keepRelivePatternIsHologram = 1;
++        break;
++#endif
+     case 1: {
+         keepRelivePatternIsHologram = 1;
+         if (pokemon->getPokemonDataId() == 0xF9) {
+@@ -575,7 +618,13 @@ static Sequence* reliveCeremonyAll(s32 mode, Pokemon* pokemon, u32 p2) {
+     if (pokemonIsJoutaiDataId(pokemon, 0x3E)) {
+         pokemonInitJoutaiDataId(pokemon, 0x3E);
+     }
++#ifdef COLO_XD
++    if (!quietRelive) {   /* (Purify all: played once, before them all, CMenuHologram::purifyAll) */
++        soundOpenPlayME(0x3B5, 0, 0xFF);
++    }
++#else
+     soundOpenPlayME(0x3B5, 0, 0xFF);
++#endif
+     newCount = 0;
+     for (s32 i = 0; i < 4; i++) {
+         u16 id = pokemonBiosGetPokemonWazaDataId(pokemon, i);
+@@ -594,7 +643,11 @@ static Sequence* reliveCeremonyAll(s32 mode, Pokemon* pokemon, u32 p2) {
+             newCount++;
+         }
+     }
++#ifdef COLO_XD
++    if (newCount != 0 && !quietRelive) {
++#else
+     if (newCount != 0) {
++#endif
+         char* nick = pokemonBiosGetNicknamePtr(pokemon);
+         msgctrlSetValue(0x32, (GCuptr)nick);
+         winMsgOpenField((void*)0xC547, 1, 0);
+@@ -607,7 +660,11 @@ static Sequence* reliveCeremonyAll(s32 mode, Pokemon* pokemon, u32 p2) {
+     }
+     u32 poolExp = pokemonBiosGetPoolExp(pokemon);
+     u32 exp = poolExp + DeckDarkPokemon::getDeckDarkPokemonObj(darkId)->getBonusExp();
++#ifdef COLO_XD
++    if (exp != 0 && !quietRelive) {
++#else
+     if (exp != 0) {
++#endif
+         msgctrlSetValue(0x2F, exp);
+         winMsgOpenField((void*)0xC548, 1, 0);
+         winMsgCloseField(1);
+@@ -625,6 +682,11 @@ static Sequence* reliveCeremonyAll(s32 mode, Pokemon* pokemon, u32 p2) {
+                 menuHologramUnloadDatas();
+             }
+             if (pokemonEvolutionAll(pokemon, evo, evoLevel, &evoParam, 0, 1, 1, 0) == 0) {
++#ifdef COLO_XD
++                if (keepRelivePatternIsHologram != 0 && quietRelive) {   /* (Purify all: the others in the dark) */
++                    menuHologramReloadDatas();
++                } else
++#endif
+                 if (keepRelivePatternIsHologram != 0) {
+                     menuHologramReloadDatas();
+                     fadeSetToBlackInIfBlack(0.5f);
+@@ -635,6 +697,11 @@ static Sequence* reliveCeremonyAll(s32 mode, Pokemon* pokemon, u32 p2) {
+                 msgctrlSetValue(0x32, (GCuptr)pokemonBiosGetNicknamePtr(pokemon));
+             } else {
+                 msgctrlSetValue(0x32, (GCuptr)pokemonBiosGetNicknamePtr(pokemon));
++#ifdef COLO_XD
++                if (keepRelivePatternIsHologram != 0 && quietRelive) {   /* (Purify all: the others in the dark) */
++                    menuHologramReloadDatas();
++                } else
++#endif
+                 if (keepRelivePatternIsHologram != 0) {
+                     menuHologramReloadDatas();
+                     fadeSetToBlackInIfBlack(0.5f);
+@@ -645,6 +712,12 @@ static Sequence* reliveCeremonyAll(s32 mode, Pokemon* pokemon, u32 p2) {
+             }
+         }
+     }
++#ifdef COLO_XD
++    if (quietRelive) {   /* (the ribbon, with no message, and no nickname asked) */
++        exribbonSetNarionalRibbon(pokemon);
++        return result;
++    }
++#endif
+     soundOpenPlayME(0x3CE, 0, 0xFF);
+     exribbonSetNarionalRibbon(pokemon);
+     winMsgOpenField((void*)0xC549, 1, 0);
+@@ -678,6 +751,17 @@ void* reliveCeremonyFromHologram(Pokemon* p0, u32 p1) {
+     menuPtStopSound(&sound);
+     return reliveCeremonyAll(1, (Pokemon*)(p0), p1);
+ }
++#ifdef COLO_XD
++/* Purify all: one Shadow Pokemon of the hologram purified as reliveCeremonyFromHologram does, with nothing of the
++ * ceremony's scene (mode 2: the hologram's, with no light) */
++void reliveQuietFromHologram(Pokemon* p0) {
++    quietRelive = 1;
++    reliveCeremonyAll(2, p0, 0);
++    quietRelive = 0;
++    fadeSetToBlackOutIfNotBlack(0.5f);   /* (dark for the next, whatever showed) */
++    fadeCheck(1);
++}
++#endif
+ }
+ 
+ extern "C" {

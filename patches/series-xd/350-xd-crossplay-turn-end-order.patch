@@ -1,0 +1,47 @@
+# In a battle with a Colosseum game (crossplay), the turn's end goes in Colosseum's order (player report Nov 17: "the
+# two games no longer agreed" on turn 2 of a Generation 4 double battle, two Careful Gyarados with the same speed).
+# Colosseum's fightSeqTurnEndAll sorts the Pokemon by speed alone, where XD's fightSeqFloorJoutaiCheck sorts them by
+# their actions first, so the two games could end a turn in different orders, and with a speed tie Colosseum rolled for
+# it where XD didn't: the games parted at the next choice, one roll apart. Under Generation 4's rules XD sorts by speed
+# alone everywhere, as Platinum's end of turn goes by its speed order (BattleSystem_SortMonSpeedOrder), which leaves the
+# moves' priority out. And Generation 4's turn over (colo_gen4_turn_over, whose Slow Start check rolls for speed ties)
+# comes after the turn's roll in fightSeqTurnCheck, as it does in Colosseum's fightSeqTurnEnd, so both games' rolls go
+# to the same uses.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index e8b1d3a..67414e9 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -1,3 +1,5 @@
++/* port: the turn's end by speed alone, under Generation 4's rules and with a Colosseum game (host/xd/online.c) */
++extern "C" int colo_online_colosseum_turn_end(void);
+ /* port: Cherrim's forms (host/gen4.c) */
+ extern "C" {
+ unsigned int colo_gen4_cherrim_form(void* pokemon);
+@@ -2763,7 +2765,10 @@ void fightSeqFloorJoutaiCheck(void) {
+     }
+     tenkou = (u32)fightFloorGetNowTenkouDataId(0, 0);
+     fightFloorCreateFightOutPokemonPtrAry(0);
+-    fightFloorSortFightOutPokemonPtrAry(0, 1);
++    /* port: Colosseum's turn end (fightSeqTurnEndAll) sorts by speed alone, where XD's goes by the turn's actions
++     * first: with a Colosseum game, Colosseum's, so both have the same order and make the same speed-tie rolls; and
++     * under Generation 4's rules, Platinum's (BattleSystem_SortMonSpeedOrder), which is by speed alone too */
++    fightFloorSortFightOutPokemonPtrAry(0, colo_online_colosseum_turn_end() ? 0 : 1);
+     weatherPokemon = 0;
+     fightFloorLoopValidFightOutPokemon(0, _fightSeqFloorJoutaiCheckSubGetSeqFightOutPokemonPtr, &weatherPokemon, 0);
+ 
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+index 7d039f8..701df90 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+@@ -1656,8 +1656,10 @@ void fightSeqTurnCheck(void) {
+             turn = 0xFF;
+         }
+         fightFloor_SetTurnCount(0, turn);
+-        colo_gen4_turn_over();   /* port: what lasts a turn ends (host/gen4.c) */
+         fightFloor_SetFisstAttackRnd(0, HSD_Rand());
++        /* port: what lasts a turn ends (host/gen4.c), after the turn's roll, as Colosseum's fightSeqTurnEnd has it: its
++         * rolls (Slow Start's speed order) come in the same order in both games */
++        colo_gen4_turn_over();
+         wazaSequenceSysFreeAllWaza();
+         fightMenuAllFightTrainerCloseStatusMenu(0);
+         fightMenuAllFightOutPokemonCloseStatusMenu(0);

@@ -1,0 +1,104 @@
+# The game's reverb (MusyX's ReverbHI on aux A) as the retail asm runs it. The port's C reading of HandleReverb gave the
+# reverb a real pre-delay: 20 to 100 ms by the game's 12 presets (60 ms in battle), so a sound's reverb, which in this
+# game is a low wash under 500 Hz and for Sing comes back within 2 dB of the sound itself, followed it that late: an
+# echo a move's sound didn't have. In retail the pre-delay pointer never moves: lwz r29,0x1b8(r28) loads it and
+# stw r29,0x1b8(r30) stores the next one into the delay line instead (0x80164F28 and 0x80164F48 in the retail DOL), so
+# the pre-delay is one sample and the reverb starts with the sound. Its all-passes also take their output from the
+# sample read the time before, and the low-pass sits between the second and the third. DoCrossTalk follows its asm
+# too (the second channel scaled by 0.6, rounded to nearest), though no preset of this game uses crosstalk.
+diff --git a/src/musyx/runtime/reverb_candidate_80164520.c b/src/musyx/runtime/reverb_candidate_80164520.c
+index 48388d0..b9b0786 100644
+--- a/src/musyx/runtime/reverb_candidate_80164520.c
++++ b/src/musyx/runtime/reverb_candidate_80164520.c
+@@ -171,14 +171,18 @@ static const double i2fMagic = 4.503601774854144E15;
+ /* RULE-EXCEPTION(title-path): authentic handwritten MusyX assembly, not C;
+  * admitted by docs/asm_evidence/musyx_reverb.md and its registry entry. See docs/RULE_EXCEPTIONS.md. */
+ /* port: DoCrossTalk in C (tools/asm_c/DoCrossTalk.c) */
+-/* Mix some of each of the left and right aux channels into the other (MusyX reverb crosstalk). */
++/* MusyX reverb crosstalk, as the retail asm (reverb_candidate_80164520.c, 0x80164C40) computes it with paired
++   singles: a = a*end + b*start, and b = 0.6 * (a*start + b*end) (its second pair is scaled by
++   value0_6), rounded to nearest (fctiw). All 12 of the game's reverb presets have crosstalk 0, so
++   ReverbHICallback doesn't call it in Colosseum. */
+ void DoCrossTalk(s32* a, s32* b, f32 start, f32 end)
+ {
+     s32 i;
++    f32 s6 = start * 0.6f, e6 = end * 0.6f;
+     for (i = 0; i < 160; i++) {
+         f32 l = (f32)a[i], r = (f32)b[i];
+-        a[i] = (s32)(l * end + r * start);
+-        b[i] = (s32)(r * end + l * start);
++        a[i] = (s32)__builtin_lrintf(l * end + r * start);
++        b[i] = (s32)__builtin_lrintf(l * s6 + r * e6);
+     }
+ }
+ 
+@@ -288,25 +292,33 @@ void DoCrossTalk(s32* a, s32* b, f32 start, f32 end)
+ /* RULE-EXCEPTION(title-path): authentic handwritten MusyX assembly, not C;
+  * admitted by docs/asm_evidence/musyx_reverb.md and its registry entry. See docs/RULE_EXCEPTIONS.md. */
+ /* port: HandleReverb in C (tools/asm_c/HandleReverb.c) */
+-/* MusyX's high-quality reverb for one channel of a 160-sample aux block: pre-delay, three
+-   comb filters, three all-pass filters, a low-pass, then wet/dry. In C after the decomp's
+-   own C reading of the asm (musyx_range_80157280.c), on this unit's SND_AUX_REVERBHI. */
++/* MusyX's high-quality reverb for one channel of a 160-sample aux block, as the retail asm
++   (reverb_candidate_80164520.c, 0x80164DD0) computes it: pre-delay, three comb filters, three
++   all-pass filters with the low-pass between the second and the third, then wet/dry.
++   Three things in the asm differ from a textbook reverb, and they are kept:
++   - The pre-delay pointer never moves. Each sample it is loaded from rev->preDelayPtr[ch], and
++     the advanced pointer is stored at 0x1B8 into the delay line instead (stw r29,0x1b8(r30) at
++     0x80164F48 and 0x801650E0). So the pre-delay is one sample, whatever preDelay asks for. The
++     stray store lands in a slot the fixed pointer never reads (the game asks for 20 ms or more:
++     640 slots), so it is left out here.
++   - An all-pass's output uses the delay line's output read the sample before (its lastOutput),
++     and reads the next one after; the read and the feedback use the same sample.
++   - The output is truncated toward zero (fctiwz). */
+ void HandleReverb(s32* samples, SND_AUX_REVERBHI* rev, s32 channel)
+ {
+     _SND_REVHI_WORK* w = &rev->rv;
+     _SND_REVHI_DELAYLINE* comb = &w->C[channel * 3];
+     _SND_REVHI_DELAYLINE* ap = &w->AP[channel * 3];
+     f32 wet = w->level * 0.6f, dry = 0.6f - wet;
+-    f32* pre = w->preDelayLine[channel];
+-    f32* cur = w->preDelayPtr[channel];
++    f32 g = w->allPassCoeff;
+     f32 lp = w->lpLastout[channel];
+     s32 i, k;
+     for (i = 0; i < 160; i++) {
+         f32 in = (f32)samples[i], d = in, mixed = 0.f;
+         if (w->preDelayTime != 0) {
+-            f32* end = pre + w->preDelayTime - 1;
+-            d = *cur; *cur = in; cur++;
+-            if (cur == end) cur = pre;
++            f32* p = w->preDelayPtr[channel];
++            d = *p;
++            *p = in;
+         }
+         for (k = 0; k < 3; k++) {
+             _SND_REVHI_DELAYLINE* l = &comb[k];
+@@ -319,19 +331,20 @@ void HandleReverb(s32* samples, SND_AUX_REVERBHI* rev, s32 channel)
+         }
+         for (k = 0; k < 3; k++) {
+             _SND_REVHI_DELAYLINE* l = &ap[k];
+-            f32 v = w->allPassCoeff * l->lastOutput + mixed, prev;
++            f32 v = g * l->lastOutput + mixed;
+             *(f32*)((u8*)l->inputs + l->inPoint) = v;
+-            prev = *(f32*)((u8*)l->inputs + l->outPoint);
+-            l->lastOutput = prev;
++            mixed = l->lastOutput - g * v;
++            l->lastOutput = *(f32*)((u8*)l->inputs + l->outPoint);
+             l->inPoint += 4; if (l->inPoint == l->length) l->inPoint = 0;
+             l->outPoint += 4; if (l->outPoint == l->length) l->outPoint = 0;
+-            mixed = prev - w->allPassCoeff * v;
++            if (k == 1) {
++                lp = w->damping * lp + mixed * 0.3f;
++                mixed = lp;
++            }
+         }
+-        lp = mixed * 0.3f + w->damping * lp;
+-        samples[i] = (s32)(wet * lp + dry * in);
++        samples[i] = (s32)(wet * mixed + dry * in);
+     }
+     w->lpLastout[channel] = lp;
+-    w->preDelayPtr[channel] = cur;
+ }
+ 
+ 

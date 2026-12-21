@@ -1,0 +1,24 @@
+# XD: a sequence's list of parts is checked before NullSequence::Update's camera pass walks it (host/xd/seqparts.c), as
+# host/battlespeed.c checks every list before the frame's update: player report f0340f7d crashed in
+# WazaSequence::SetRenderCamera on a part at 0x02000000. A bad link ends the list there and is logged.
+diff --git a/src/game/pxdvs/app/wazaSequence/nullSequence.cpp b/src/game/pxdvs/app/wazaSequence/nullSequence.cpp
+--- a/src/game/pxdvs/app/wazaSequence/nullSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/nullSequence.cpp
+@@ -112,6 +112,9 @@ bool NullSequence::IsActive() const {
+     return false;
+ }
+ 
++/* Port: a sequence's list of parts checked before its camera pass walks it (host/xd/seqparts.c) */
++extern "C" void colo_xd_sequence_parts_check(WazaSequence* seq);
++
+ void NullSequence::Update(f32 dt) {
+     WazaSequence* next;
+     WazaSequence* sequence;
+@@ -123,6 +126,7 @@ void NullSequence::Update(f32 dt) {
+         }
+     }
+     for (sequence = m_list; sequence != NULL; sequence = sequence->m_next) {
++        colo_xd_sequence_parts_check(sequence);   /* Port: see above */
+         sequence->SetRenderCamera(m_camera);
+     }
+ }

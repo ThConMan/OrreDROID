@@ -1,0 +1,373 @@
+# More PC boxes in XD (host/xd/pcboxes.c): the PC has 32 boxes, room for one of every Pokemon. Boxes 1 to 8 stay in the
+# save as the original game keeps them; boxes 9 to 32 are the save in use's alone, kept beside the save. The PC functions
+# (pcbox.cpp) ask host/xd/pcboxes.c how many boxes there are and where each is, so every caller (the box screen, a caught
+# Pokemon sent to the PC, Shadowtrade, the script's search of the PC) sees 32. The box screen's L and R, the deposit picker
+# and its wraps use the PC's count; its 8 rows of icons and its 8 wallpapers go to box number modulo 8 (the three boxes it
+# can show, the one it is on and the two beside it, never share one). Naming a box (menuNameEntryCall mode 3) takes any
+# box the PC has. The box it opens on is kept beside the save too: the save's own field keeps 0 to 7, so the original
+# game never opens a box it hasn't. The PC's tutorial shows the original 8. With COLO_PC_BOXES=8 every function answers
+# as the original game's.
+diff --git a/src/game/menuNameEntry.cpp b/src/game/menuNameEntry.cpp
+index 058d108..86b7f6d 100644
+--- a/src/game/menuNameEntry.cpp
++++ b/src/game/menuNameEntry.cpp
+@@ -249,6 +249,7 @@ void pokemonBiosSetNicknamePtr(Pokemon*, void*);
+ u16* pokemonBiosGetNicknamePtr(Pokemon*);
+ void pcboxSetPokemonBoxName(void*, s8, u16*);
+ u16* pcboxGetPokemonBoxName(void*, s8);
++s8 pcboxGetNbPokemonBox();   /* port: more PC boxes (host/xd/pcboxes.c) */
+ }
+ 
+ #define DRAW_TITLE(msg)                                                         {                                                                               tw = GSmsgGetRect(msg) >> 16;                                           s32 layer = winSpriteGetLayerID(w, sp);                                     s32 d = sp->w - tw;                                                         GSmsgPrint2(layer, d / 2, 0, w->alpha | ~0xFF, msg);                    }
+@@ -394,7 +395,7 @@ static int chkParam(int mode, GCsint param) {
+         }
+         break;
+     case 3:
+-        if (param < 0 || param >= 8) {
++        if (param < 0 || param >= pcboxGetNbPokemonBox()) {   /* port: any box the PC has (32), not only the original 8 */
+             ok = 0;
+         }
+         break;
+diff --git a/src/game/menuPcBoxNew.cpp b/src/game/menuPcBoxNew.cpp
+index 0cfceb3..703d7dd 100644
+--- a/src/game/menuPcBoxNew.cpp
++++ b/src/game/menuPcBoxNew.cpp
+@@ -343,9 +343,13 @@ s32 menuPcBoxBarRed0(tagWINDOW_WORK* w, tagSPRITE_WORK* s)
+ 
+ namespace {
+ 
++/* port: more PC boxes (host/xd/pcboxes.c): the tutorial shows the original 8 boxes, and boxes 9 to 32 stay as they are */
++extern "C" void colo_xd_pc_boxes_tutorial(int on);
++
+ void CmenuPcBox::tutorialPokemonRecover()
+ {
+     memcpy(savedataGetStatus(0, 0), backup, 0x27FD0);
++    colo_xd_pc_boxes_tutorial(0);
+     backup = memcardMemFreeForSavedata(backup);
+ }
+ 
+@@ -358,6 +362,7 @@ void CmenuPcBox::tutorialPokemonSetup()
+     u32 i;
+     backup = memcardMemAllocForSavedata();
+     memcpy(backup, savedataGetStatus(0, 0), 0x27FD0);
++    colo_xd_pc_boxes_tutorial(1);
+     PCBOX::getPointer()->init();
+     ((CReliveHall*)CReliveHall::getPointer())->init();
+     for (i = 0; i < 18; i++) {
+diff --git a/src/game/menuPcBoxPokemon.cpp b/src/game/menuPcBoxPokemon.cpp
+index 4019628..1aa7ea2 100644
+--- a/src/game/menuPcBoxPokemon.cpp
++++ b/src/game/menuPcBoxPokemon.cpp
+@@ -497,14 +497,24 @@ static inline void copyTable(void* dst, const void* src, u32 n)
+     }
+ }
+ 
++/* port: more PC boxes (host/xd/pcboxes.c): 32 boxes, the box screen's L and R and the deposit picker wrap at the
++ * PC's count (pcboxGetNbPokemonBox), and the screen keeps the icons of the three boxes it can show (the one it is on and
++ * the two beside it) in its 8 rows of icons by box number modulo 8. The box it opens on is kept beside the save, which
++ * keeps only boxes 1 to 8 in its own field. */
++extern "C" s32 colo_xd_pc_boxes_last_view(s32 saved);
++extern "C" s32 colo_xd_pc_boxes_set_last_view(s32 box);
++extern "C" s8 pcboxGetNbPokemonBox();
++static inline s32 pcBoxCount() { return pcboxGetNbPokemonBox(); }
++
+ s32 menuPcBoxGetLastViewBox()
+ {
+-    return savedataGetStatus(0, 3)->lastViewBox;
++    return colo_xd_pc_boxes_last_view(savedataGetStatus(0, 3)->lastViewBox);
+ }
+ 
+ void menuPcBoxSetLastViewBox(s32 box)
+ {
+-    savedataGetStatus(0, 3)->lastViewBox = box;
++    s32 saved = colo_xd_pc_boxes_set_last_view(box);
++    savedataGetStatus(0, 3)->lastViewBox = saved;
+ }
+ 
+ namespace {
+@@ -993,11 +1003,11 @@ void CMenuPokemonLeave::stateDepositToPcBoxProc()
+     while (!done) {
+         switch (getKeyInfo()->trg) {
+         case 4:
+-            depositBox = (depositBox + 7) % 8;
++            depositBox = (depositBox + pcBoxCount() - 1) % pcBoxCount();
+             menuPtPlaySe(0x441);
+             break;
+         case 8:
+-            depositBox = (depositBox + 1) % 8;
++            depositBox = (depositBox + 1) % pcBoxCount();
+             menuPtPlaySe(0x441);
+             break;
+         case 0x10:
+@@ -1457,9 +1467,9 @@ void CMenuPokemonLeave::boxScroll(bool back)
+ {
+     boxTarget = boxIndex;
+     if (back) {
+-        boxIndex = (boxIndex + 7) % 8;
++        boxIndex = (boxIndex + pcBoxCount() - 1) % pcBoxCount();
+     } else {
+-        boxIndex = (boxIndex + 1) % 8;
++        boxIndex = (boxIndex + 1) % pcBoxCount();
+     }
+     s8 id = boxIndex;
+     PCBOX::getPointer();
+@@ -1688,7 +1698,7 @@ void CMenuPokemonLeave::drawAll()
+         drawBoxWindowEdgeAtRest();
+ #endif
+         int target = boxTarget;
+-        if ((target + 1) % 8 == boxIndex) {
++        if ((target + 1) % pcBoxCount() == boxIndex) {
+             drawBoxArea(target, -scroll);
+             drawBoxArea(boxIndex, 1.0f - scroll);
+         } else {
+@@ -1829,7 +1839,7 @@ void CMenuPokemonLeave::drawBoxArea(int box, float offset)
+     tagSPRITE_WORK* sp = menuPtSpriteWorkGetByItemID(w, 0x3E5, 0);
+     xoff = (short)((f32)sp->w * offset);
+     w->x = xoff;
+-    ms = menuSpriteBiosGetPtr(box + 0x325);
++    ms = menuSpriteBiosGetPtr((box & 7) + 0x325);   /* port: the 8 wallpapers in turn for 32 boxes */
+     for (it = w->sprites; it != 0; it = it->next) {
+         if (menuPtItemGetBySpriteWork(w, it)->spriteId == 0x325) {
+             menuPtSpriteWorkSetMenuSprite(it, ms);
+@@ -1846,7 +1856,7 @@ void CMenuPokemonLeave::drawBoxArea(int box, float offset)
+         spriteSetScissorWidth(w->layer, colo_xd_wide_right() - 0xDA);
+     }
+ #endif
+-    CAnt* ant = boxAnt[box];
++    CAnt* ant = boxAnt[box & 7];
+     for (int i = 0; i < 30; ant++, i++) {
+         if (ant->a0 != 0) {
+             PocketVec<short> off;
+@@ -1896,19 +1906,17 @@ void CMenuPokemonLeave::resetViewAntAll()
+             ant->setAnimation(0);
+         }
+     }
+-    prev = (boxIndex + 7) % 8;
+-    next = (boxIndex + 1) % 8;
+-    for (b = 0; b < 8; b++) {
+-        bool near;
++    prev = (boxIndex + pcBoxCount() - 1) % pcBoxCount();
++    next = (boxIndex + 1) % pcBoxCount();
++    for (b = 0; b < 8; b++) {   /* (a row of icons: the box of these three whose number modulo 8 is b, if any) */
+         bool show = true;
+-        near = false;
+-        if (prev == b || boxIndex == b) {
+-            near = true;
+-        }
+-        if (!near && b != next) {
++        s8 box = -1;
++        if ((prev & 7) == b) box = prev;
++        if ((next & 7) == b) box = next;
++        if ((boxIndex & 7) == b) box = boxIndex;
++        if (box < 0) {
+             show = false;
+         }
+-        s8 box = b;
+         for (int slot = 0; slot < 30; slot++) {
+             CAnt* ant = &boxAnt[b][slot];
+             ant->init();
+@@ -2088,7 +2096,7 @@ CAnt* CMenuPokemonLeave::cursorUnderPokemonGetAntPointer()
+         return &temochiAnt[i - 4];
+     }
+     if (i >= 10) {
+-        return &boxAnt[boxIndex][i - 10];
++        return &boxAnt[boxIndex & 7][i - 10];
+     }
+     return 0;
+ }
+diff --git a/src/game/pxdvs/app/pcbox/pcbox.cpp b/src/game/pxdvs/app/pcbox/pcbox.cpp
+index ec322ed..63677fe 100644
+--- a/src/game/pxdvs/app/pcbox/pcbox.cpp
++++ b/src/game/pxdvs/app/pcbox/pcbox.cpp
+@@ -42,6 +42,11 @@ s32 itemDecItemDataIdAry(void*, u16, u16, PCARG(u16, u32), s16, u16, u32);
+ s32 itemAddItemDataIdAry(void*, u16, u16, PCARG(u16, u32), s16, u16, u32, u32);
+ }
+ s32 menuPcBoxGetLastViewBox();
++/* port: more PC boxes (host/xd/pcboxes.c): how many boxes the PC has (32, or the original 8), and where box b of the PC
++ * at base is (0 for one it hasn't); boxes 9 to 32 are the save in use's alone, kept outside the save */
++extern "C" s32 colo_xd_pc_box_count(void);
++extern "C" void* colo_xd_pc_box(void* base, s32 box);
++extern "C" void colo_xd_pc_boxes_init(void* base);
+ void menuPocketDebugMakePokemonBySN(Pokemon&, u16, bool, f32);
+ 
+ struct PCBOX {
+@@ -66,13 +71,14 @@ public:
+     void init();
+ 
+     static inline Pokemon* getRecord(PCBOX* base, s8 b, s8 i) {
+-        if (b < 0 || b >= 8) {
++        if (b < 0 || b >= colo_xd_pc_box_count()) {
+             return 0;
+         }
+         if (i < 0 || i >= 30) {
+             return 0;
+         }
+-        return &base->box[b].pokemon[i];
++        PCBoxBox* box = (PCBoxBox*)colo_xd_pc_box(base, b);   /* port: more PC boxes */
++        return box ? &box->pokemon[i] : 0;
+     }
+ };
+ 
+@@ -197,14 +203,14 @@ static inline s8 nbEmptyImpl(PCBOX* base, s8 b) {
+     if (!self) {
+         self = PCBOX::getPointer();
+     }
+-    if (b < 0 || b >= 8) {
++    if (b < 0 || b >= colo_xd_pc_box_count() || !colo_xd_pc_box(self, b)) {   /* port: more PC boxes */
+         count = -1;
+     } else {
+         index = 0;
+-        pokemon = (u8*)self + (s32)b * sizeof(PCBoxBox);
++        pokemon = (u8*)colo_xd_pc_box(self, b);
+         while (index < 30) {
+             Pokemon* rec;
+-            if (b < 0 || b >= 8) {
++            if (b < 0 || b >= colo_xd_pc_box_count()) {
+                 rec = 0;
+             } else if (index < 0 || index >= 30) {
+                 rec = 0;
+@@ -226,7 +232,7 @@ static inline s8 nbEmptyImpl(PCBOX* base, s8 b) {
+ }
+ 
+ bool PCBOX::isPokemonFull() {
+-    for (int i = 0; i < 8; i++) {
++    for (int i = 0; i < colo_xd_pc_box_count(); i++) {   /* port: more PC boxes */
+         if (nbEmptyImpl(getPointer(), i) != 0) {
+             return false;
+         }
+@@ -246,14 +252,14 @@ s8 PCBOX::getPokemonBoxNbUsedSlot(s8 b) {
+     if (!self) {
+         self = getPointer();
+     }
+-    if (b < 0 || b >= 8) {
++    if (b < 0 || b >= colo_xd_pc_box_count() || !colo_xd_pc_box(self, b)) {   /* port: more PC boxes */
+         count = -1;
+     } else {
+         index = 0;
+-        pokemon = (u8*)self + (s32)b * sizeof(PCBoxBox);
++        pokemon = (u8*)colo_xd_pc_box(self, b);
+         while (index < 30) {
+             Pokemon* rec;
+-            if (b < 0 || b >= 8) {
++            if (b < 0 || b >= colo_xd_pc_box_count()) {
+                 rec = 0;
+             } else if (index < 0 || index >= 30) {
+                 rec = 0;
+@@ -275,10 +281,10 @@ void* PCBOX::getPokemonBoxName(s8 b) {
+     if (!self) {
+         self = getPointer();
+     }
+-    if (b < 0 || b >= 8) {
++    if (b < 0 || b >= colo_xd_pc_box_count()) {
+         return 0;
+     }
+-    return &self->box[b];
++    return colo_xd_pc_box(self, b);   /* port: more PC boxes */
+ }
+ 
+ inline s32 PCBOX::delPokemonImpl(s8 b, s8 i) {
+@@ -458,7 +464,7 @@ u16 pcboxGetNbItemSlot() {
+ }
+ 
+ s8 pcboxGetNbPokemonBox() {
+-    return 8;
++    return (s8)colo_xd_pc_box_count();   /* port: more PC boxes */
+ }
+ 
+ s8 pcboxGetPokemonBoxNbEmptySlot(PCBOX* base, s8 b) {
+@@ -469,14 +475,14 @@ s8 pcboxGetPokemonBoxNbEmptySlot(PCBOX* base, s8 b) {
+         base = PCBOX::getPointer();
+     }
+     PCBOX* self = base;
+-    if (b < 0 || b >= 8) {
++    if (b < 0 || b >= colo_xd_pc_box_count() || !colo_xd_pc_box(self, b)) {   /* port: more PC boxes */
+         count = -1;
+     } else {
+         index = 0;
+-        pokemon = (u8*)self + (s32)b * sizeof(PCBoxBox);
++        pokemon = (u8*)colo_xd_pc_box(self, b);
+         while (index < 30) {
+             Pokemon* rec;
+-            if (b < 0 || b >= 8) {
++            if (b < 0 || b >= colo_xd_pc_box_count()) {
+                 rec = 0;
+             } else if (index < 0 || index >= 30) {
+                 rec = 0;
+@@ -501,7 +507,7 @@ s32 pcboxSetPokemonBoxName(PCBOX* base, s8 b, u16* name) {
+         base = PCBOX::getPointer();
+     }
+     PCBOX* self = base;
+-    if (b < 0 || b >= 8) {
++    if (b < 0 || b >= colo_xd_pc_box_count() || !colo_xd_pc_box(self, b)) {   /* port: more PC boxes */
+         return 0;
+     }
+     if (name == 0) {
+@@ -518,7 +524,7 @@ s32 pcboxSetPokemonBoxName(PCBOX* base, s8 b, u16* name) {
+     if (len > 8) {
+         return 0;
+     }
+-    GScharCpy(self->box[b].name, name);
++    GScharCpy(((PCBoxBox*)colo_xd_pc_box(self, b))->name, name);
+     return 1;
+ }
+ 
+@@ -527,10 +533,10 @@ void* pcboxGetPokemonBoxName(PCBOX* base, s8 b) {
+         base = PCBOX::getPointer();
+     }
+     PCBOX* self = base;
+-    if (b < 0 || b >= 8) {
++    if (b < 0 || b >= colo_xd_pc_box_count()) {
+         return 0;
+     }
+-    return &self->box[b];
++    return colo_xd_pc_box(self, b);   /* port: more PC boxes */
+ }
+ 
+ static inline s8 findEmptySlot(PCBOX* base, s8 b) {
+@@ -555,7 +561,7 @@ s32 pcboxAddPokemon(PCBOX* base, Pokemon* src, s8 box) {
+     if (base == 0) {
+         self = PCBOX::getPointer();
+     }
+-    if (box < -1 || box >= 8) {
++    if (box < -1 || box >= colo_xd_pc_box_count()) {   /* port: more PC boxes */
+         return 0;
+     }
+     if (src == 0) {
+@@ -564,7 +570,7 @@ s32 pcboxAddPokemon(PCBOX* base, Pokemon* src, s8 box) {
+     if (box == -1) {
+         found = false;
+         box = menuPcBoxGetLastViewBox();
+-        for (; box < 8; box++) {
++        for (; box < colo_xd_pc_box_count(); box++) {
+             idx = findEmptySlot(self, box);
+             if (idx >= 0) {
+                 found = true;
+@@ -624,6 +630,7 @@ void pcboxInit(PCBOX* base) {
+     } while (i < 8);
+     itemInitAry(self->item, 235);
+     self->lastViewBox = 0;
++    colo_xd_pc_boxes_init(base);   /* port: a new game's boxes 9 to 32 are empty (only the save in use's) */
+ }
+ 
+ void pcboxSetStatus() {
+diff --git a/src/game/pxdvs/app/script/script.cpp b/src/game/pxdvs/app/script/script.cpp
+index f788538..2120708 100644
+--- a/src/game/pxdvs/app/script/script.cpp
++++ b/src/game/pxdvs/app/script/script.cpp
+@@ -257,6 +257,7 @@ void GSmodelSetTexAnimFrame(_GSmodel*, f32);
+ void GSmodelSetTexAnimRate(_GSmodel*, f32);
+ u16 pokemonBiosGetPokemonWazaDataId(Pokemon*, PCARG(u16, u32));
+ u16 pokemonBiosGetPokemonDataId(Pokemon*);
++s8 pcboxGetNbPokemonBox();   /* port: more PC boxes (host/xd/pcboxes.c) */
+ _GSmodel* GSresGetResource(s32, s32);
+ s32 floorGetCurrentGroupID();
+ void GSlensFlareSetVisible(_GSmodel*, u8);
+@@ -1603,7 +1604,7 @@ void scriptSetLensFlare(u32 resID, u8 visible, f32 x, f32 y, f32 z)
+ 
+ s32 pcBoxAllSearchPokemon(s32 id)
+ {
+-    for (s8 box = 0; box < 8; box++) {
++    for (s8 box = 0; box < pcboxGetNbPokemonBox(); box++) {   /* port: every box (host/xd/pcboxes.c) */
+         for (s8 slot = 0; slot < 30; slot++) {
+             if (id == pokemonBiosGetPokemonDataId(PCBOX::getPointer()->getPokemon(box, slot))) {
+                 return 1;

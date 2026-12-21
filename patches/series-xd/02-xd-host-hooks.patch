@@ -1,0 +1,465 @@
+# What XD's game code needs to run on the port's host, beyond compiling (01-clang.patch):
+# - register bit-fields (game/bitfield.h's GC_BITSn) in x86's order, low bit first, each unit ended by a zero-width
+# field so clang reads it by itself (as Colosseum's port does: a run of byte units read as one word would come out
+# scrambled by befix.py's byte swap); the GBA command structs through the same macros
+# - writes to the write-gather pipe through its non-volatile alias (GXFifoNV) go through the volatile one: befix.py
+# turns only volatile stores to 0xCC008000 into pipe writes
+# - the four calls that pass a small struct by value where the callee takes a pointer, or the reverse, use the decomp's
+# other declaration: PowerPC passes a struct as a pointer to a copy, x86 in registers (tools/check_byval.py)
+# - jtbl_1978 (a jump table's label, read as a word) is the decomp's constant
+# - menuShop reads its variable arguments with va_arg
+# - peBank frees its particle parameters with delete[]: the CodeWarrior branch frees 16 bytes before them (its array cookie), while the array comes from clang's new[], which puts none before an array of a trivially destructible type
+# - the battle's status menus pass their argument struct through menuOpenCustom's "..." as a pointer (PCARG_VA in game/pcret.h): PowerPC passes a struct there as a pointer to a copy, x86 its bytes
+# - ParticleEntry reaches its owner's position through a class standing in for it (SeqCameraTarget) whose destructor takes two vtable slots, as the owners' do under clang (CodeWarrior gives a virtual destructor one, clang two: one slot short, the position call ran the owner's Update)
+# - menuCursorCmp, GSlightSetColor and menuSubDrawTile are declared as their definitions are, taking pointers: the CodeWarrior branch passes the struct by value (on the console a pointer to a copy, here its bytes)
+# - THIS_F/THIS_FP read members by name (the decomp's other definition): the particle containers' CodeWarrior offsets assume CW's vtable pointer placement (+-4 bytes against clang's, tools/xd_offset_check.py), while the rest of the code reaches the same members by name
+# - _msgMakeTexture tells the port's HD text (host/hdtext.c) each glyph it copied into the glyph cache, where, and the cache's image
+diff --git a/include/game/bitfield.h b/include/game/bitfield.h
+index afd4821..1933b06 100644
+--- a/include/game/bitfield.h
++++ b/include/game/bitfield.h
+@@ -1,7 +1,7 @@
+ #ifndef GAME_BITFIELD_H
+ #define GAME_BITFIELD_H
+ 
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)   /* (x86 allocates bit-fields from the low bit: the order reversed) */
+ #define GC_BITS2(f1, f2) f1; f2;
+ #define GC_BITS3(f1, f2, f3) f1; f2; f3;
+ #define GC_BITS4(f1, f2, f3, f4) f1; f2; f3; f4;
+@@ -65,37 +65,40 @@
+ #define GC_INIT31(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22, v23, v24, v25, v26, v27, v28, v29, v30, v31) v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22, v23, v24, v25, v26, v27, v28, v29, v30, v31
+ #define GC_INIT32(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22, v23, v24, v25, v26, v27, v28, v29, v30, v31, v32) v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22, v23, v24, v25, v26, v27, v28, v29, v30, v31, v32
+ #else
+-#define GC_BITS2(f1, f2) f2; f1;
+-#define GC_BITS3(f1, f2, f3) f3; f2; f1;
+-#define GC_BITS4(f1, f2, f3, f4) f4; f3; f2; f1;
+-#define GC_BITS5(f1, f2, f3, f4, f5) f5; f4; f3; f2; f1;
+-#define GC_BITS6(f1, f2, f3, f4, f5, f6) f6; f5; f4; f3; f2; f1;
+-#define GC_BITS7(f1, f2, f3, f4, f5, f6, f7) f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS8(f1, f2, f3, f4, f5, f6, f7, f8) f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS9(f1, f2, f3, f4, f5, f6, f7, f8, f9) f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS10(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10) f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS11(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11) f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS12(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12) f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS13(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13) f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS14(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14) f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS15(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15) f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS16(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16) f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS17(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17) f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS18(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18) f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS19(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19) f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS20(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20) f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS21(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21) f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS22(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22) f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS23(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23) f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS24(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24) f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS25(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25) f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS26(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26) f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS27(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27) f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS28(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28) f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS29(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29) f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS30(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30) f30; f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS31(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31) f31; f30; f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
+-#define GC_BITS32(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32) f32; f31; f30; f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1;
++/* x86 allocates bit-fields from the low bit: the order reversed. A zero-width field ends each unit, so clang reads
++ * a unit by itself: a run of byte units read as one wider word would come out scrambled by the byte swap of
++ * big-endian memory (tools/befix.py), as Colosseum's port does it (tools/prep.py). */
++#define GC_BITS2(f1, f2) f2; f1; char : 0;
++#define GC_BITS3(f1, f2, f3) f3; f2; f1; char : 0;
++#define GC_BITS4(f1, f2, f3, f4) f4; f3; f2; f1; char : 0;
++#define GC_BITS5(f1, f2, f3, f4, f5) f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS6(f1, f2, f3, f4, f5, f6) f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS7(f1, f2, f3, f4, f5, f6, f7) f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS8(f1, f2, f3, f4, f5, f6, f7, f8) f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS9(f1, f2, f3, f4, f5, f6, f7, f8, f9) f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS10(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10) f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS11(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11) f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS12(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12) f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS13(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13) f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS14(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14) f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS15(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15) f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS16(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16) f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS17(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17) f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS18(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18) f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS19(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19) f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS20(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20) f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS21(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21) f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS22(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22) f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS23(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23) f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS24(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24) f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS25(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25) f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS26(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26) f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS27(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27) f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS28(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28) f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS29(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29) f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS30(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30) f30; f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS31(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31) f31; f30; f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
++#define GC_BITS32(f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32) f32; f31; f30; f29; f28; f27; f26; f25; f24; f23; f22; f21; f20; f19; f18; f17; f16; f15; f14; f13; f12; f11; f10; f9; f8; f7; f6; f5; f4; f3; f2; f1; char : 0;
+ #define GC_INIT2(v1, v2) v2, v1
+ #define GC_INIT3(v1, v2, v3) v3, v2, v1
+ #define GC_INIT4(v1, v2, v3, v4) v4, v3, v2, v1
+diff --git a/include/game/gcfield.h b/include/game/gcfield.h
+index 8a93ebc..1329cce 100644
+--- a/include/game/gcfield.h
++++ b/include/game/gcfield.h
+@@ -1,6 +1,6 @@
+ #ifndef GAME_GCFIELD_H
+ #define GAME_GCFIELD_H
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define THIS_F(Tp, off, m) M2C_FIELD(this, Tp, off)
+ #define THIS_FP(Tp, off, m) M2C_FIELD(this, Tp, off)
+ #else
+diff --git a/include/game/pcret.h b/include/game/pcret.h
+index 1aa5401..ef6a6d7 100644
+--- a/include/game/pcret.h
++++ b/include/game/pcret.h
+@@ -18,4 +18,11 @@
+ #else
+ #define PCARG(GC, PC) PC
+ #endif
++
++/* a struct passed through "...": PowerPC passes it as a pointer to a copy, x86 its bytes, so the port passes the pointer */
++#if defined(__MWERKS__) && !defined(COLO_XD)
++#define PCARG_VA(GC, PC) GC
++#else
++#define PCARG_VA(GC, PC) PC
++#endif
+ #endif
+diff --git a/src/game/dbgMenuLog.cpp b/src/game/dbgMenuLog.cpp
+index 80b14a7..fa436e1 100644
+--- a/src/game/dbgMenuLog.cpp
++++ b/src/game/dbgMenuLog.cpp
+@@ -25,7 +25,7 @@ WindowKeyInfo* windowGetKeyInfo(void);
+ StatusS32 windowGetParam(Window* window, s32 index);
+ void windowSetParam(Window* window, s32 index, s32 value);
+ void GSgfxZCompare(s32, s32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void menuSubDrawTile(s32 layer, s32 x, s32 y, s32 w, s32 h, GXColor color);
+ #define DBGLOG_TILE_COLOR(c) (c)
+ #else
+diff --git a/src/game/dbgMenuSub.cpp b/src/game/dbgMenuSub.cpp
+index 5ed86b5..45c4a0c 100644
+--- a/src/game/dbgMenuSub.cpp
++++ b/src/game/dbgMenuSub.cpp
+@@ -68,7 +68,7 @@ void* floorGetActiveOffscreenTexture(void);
+ void GSdvdFstRefresh(void);
+ void GScharMakeFromSJIS(s16* dst, const char* src);
+ void GSgfxVideoSetMode(s32, s32, s32, s32, s32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void GSgfxVideoSetFilter(GSgfxFilter);
+ #define FILTER_ARG(f) f
+ #else
+diff --git a/src/game/gbaCommand.cpp b/src/game/gbaCommand.cpp
+index 593ca0f..2542bfe 100644
+--- a/src/game/gbaCommand.cpp
++++ b/src/game/gbaCommand.cpp
+@@ -268,14 +268,11 @@ u8 gbaCommandGetWazaDataId(u32 value) {
+ u32 gbaCommandGetAction(u32 value) {
+     return value >> 16;
+ }
++#include <game/bitfield.h>
+ struct GbaBattleMon {
+  u16 hp;
+  u8 condition;
+- u8 hasItem : 1;
+- u8 hasMail : 1;
+- u8 pokerusStrain : 1;
+- u8 pokerusDays : 1;
+- u8 status : 4;
++ GC_BITS5(u8 hasItem : 1, u8 hasMail : 1, u8 pokerusStrain : 1, u8 pokerusDays : 1, u8 status : 4)
+  u16 item;
+  u16 pad_06;
+  u16 moves[4];
+@@ -285,11 +282,7 @@ struct GbaBattleMon {
+ 
+ struct GbaBattleFoe {
+  u8 name[10];
+- u8 sex : 2;
+- u8 isNidoranM : 1;
+- u8 isNidoranF : 1;
+- u8 isJapanese : 1;
+- u8 controller : 3;
++ GC_BITS5(u8 sex : 2, u8 isNidoranM : 1, u8 isNidoranF : 1, u8 isJapanese : 1, u8 controller : 3)
+  u8 level;
+  u32 rnd;
+  u16 species;
+diff --git a/src/game/menuFight.cpp b/src/game/menuFight.cpp
+index e97b044..d1a8767 100644
+--- a/src/game/menuFight.cpp
++++ b/src/game/menuFight.cpp
+@@ -534,7 +534,7 @@ struct CURSOR {
+ };
+ 
+ extern "C" {
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ u8 menuCursorCmp(CURSOR, CURSOR);
+ #else
+ u8 menuCursorCmp(CURSOR*, CURSOR*);
+diff --git a/src/game/menuPanel.cpp b/src/game/menuPanel.cpp
+index 0448b86..34036ca 100644
+--- a/src/game/menuPanel.cpp
++++ b/src/game/menuPanel.cpp
+@@ -35,7 +35,7 @@ s32 esabaGetEsaItemNum(void);
+ void* memcpy(void*, const void*, u32);
+ void menuClose(s32);
+ void menuCloseSync(s32, s32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ u8 menuCursorCmp(CURSOR, CURSOR);
+ #else
+ u8 menuCursorCmp(CURSOR*, CURSOR*);
+diff --git a/src/game/menuPdaDPMonitor.cpp b/src/game/menuPdaDPMonitor.cpp
+index 6499bcc..41fac44 100644
+--- a/src/game/menuPdaDPMonitor.cpp
++++ b/src/game/menuPdaDPMonitor.cpp
+@@ -4,7 +4,7 @@
+ #include <game/gcdata.h>
+ #include <game/statusval.h>
+ #include <dolphin/gx/GXVert.h>
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define GXFifoNV (*(PPCWGPipe*)GXFIFO_ADDR)
+ #else
+ #define GXFifoNV GXWGFifo
+diff --git a/src/game/menuPdaMemoWaveXD.cpp b/src/game/menuPdaMemoWaveXD.cpp
+index 2e36d06..fa31ff6 100644
+--- a/src/game/menuPdaMemoWaveXD.cpp
++++ b/src/game/menuPdaMemoWaveXD.cpp
+@@ -317,7 +317,7 @@ u8 pdaMemoNakigoe::NakigoeCheck() {
+     return playing;
+ }
+ 
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define GXFifoNV (*(PPCWGPipe*)GXFIFO_ADDR)
+ #else
+ #define GXFifoNV GXWGFifo
+diff --git a/src/game/menuShop.cpp b/src/game/menuShop.cpp
+index 92d7274..83f0a27 100644
+--- a/src/game/menuShop.cpp
++++ b/src/game/menuShop.cpp
+@@ -1320,7 +1320,7 @@ static u32 getMsgID(u8* se, int shop, MENU_SHOP_MSG_CODE code, int arg, va_list
+                 item = v;
+             }
+         }
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+         v = *(int*)__va_arg(args, 1);
+ #else
+         v = va_arg(args, int);
+@@ -1350,7 +1350,7 @@ static u32 getCouponMsgID(u8* se, int shop, MENU_COUPON_MSG_CODE code, int arg,
+                 item = v;
+             }
+         }
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+         v = *(int*)__va_arg(args, 1);
+ #else
+         v = va_arg(args, int);
+diff --git a/src/game/menuWorldMapModel.cpp b/src/game/menuWorldMapModel.cpp
+index 93547e2..e80cdd6 100644
+--- a/src/game/menuWorldMapModel.cpp
++++ b/src/game/menuWorldMapModel.cpp
+@@ -2,7 +2,7 @@
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <dolphin/gx/GXVert.h>
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define GXFifoNV (*(PPCWGPipe*)GXFIFO_ADDR)
+ #else
+ #define GXFifoNV GXWGFifo
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp b/src/game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp
+index 7ad988d..70dbbb1 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/layerEffect.cpp
+@@ -157,7 +157,7 @@ s32 GStextureGetGXformat(GStexture* tex, u8 alpha);
+ void* memcpy(void* dst, const void* src, size_t n);
+ struct XdBlob30 { u8 data[0x30]; };
+ extern XdBlob30 mtxIdent;
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ extern s32 jtbl_1978;
+ #else
+ static const s32 jtbl_1978 = 0;
+diff --git a/src/game/pxdvs/GSAPI/GSmovie/THPDraw.cpp b/src/game/pxdvs/GSAPI/GSmovie/THPDraw.cpp
+index a09a261..9300ea0 100644
+--- a/src/game/pxdvs/GSAPI/GSmovie/THPDraw.cpp
++++ b/src/game/pxdvs/GSAPI/GSmovie/THPDraw.cpp
+@@ -5,7 +5,7 @@
+ #include <dolphin/gx/GXStruct.h>
+ #define THP_MAX(a, b) ((a) > (b) ? (a) : (b))
+ #define THP_MIN(a, b) ((a) < (b) ? (a) : (b))
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define GXFifoNV (*(PPCWGPipe*)GXFIFO_ADDR)
+ #else
+ #define GXFifoNV GXWGFifo
+diff --git a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+index ef2c077..a664064 100644
+--- a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
++++ b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+@@ -2155,6 +2155,10 @@ static void _msgMakeTexture(MSG_TASK_WORK* t, u8* p, s16 w, s16 h, s16 yofs)
+         }
+         srcOffset = srcOffset + widthRounded;
+     }
++#ifdef COLO_XD
++    /* the port's HD text (host/hdtext.c): the glyph just copied into the cache, and where */
++    { extern void colo_msg_glyph_at(u32 src, s32 w, s32 h, s32 x, s32 y, u32 image); colo_msg_glyph_at((u32)p, w, h, _pMw->count14, _pMw->count16, (u32)_pMw->image); }
++#endif
+ 
+     scaleX = t->scaleX;
+     scaleY = t->scaleY;
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp b/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp
+index c3347e6..6161a09 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp
+@@ -421,7 +421,7 @@ void peBankFree(peBank* bank) {
+             g_particle_debug_stats.total -= g_particle_debug_stats.emitMem;
+             g_particle_debug_stats.emitMem = 0;
+             if (ep != 0) {
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+                 operator delete[]((u8*)ep - 0x10);
+ #else
+                 delete[] ep;
+@@ -522,7 +522,7 @@ peBank* peBankCreate(_gpdHeader* file) {
+             g_particle_debug_stats.total -= old;
+             g_particle_debug_stats.emitMem = 0;
+             if (g_emitParams != 0) {
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+                 operator delete[]((u8*)g_emitParams - 0x10);
+ #else
+                 delete[] g_emitParams;
+diff --git a/src/game/pxdvs/app/fade/fade.cpp b/src/game/pxdvs/app/fade/fade.cpp
+index a904409..0f14716 100644
+--- a/src/game/pxdvs/app/fade/fade.cpp
++++ b/src/game/pxdvs/app/fade/fade.cpp
+@@ -2,7 +2,7 @@
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <dolphin/gx/GXVert.h>
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define GXFifoNV (*(PPCWGPipe*)GXFIFO_ADDR)
+ #else
+ #define GXFifoNV GXWGFifo
+diff --git a/src/game/pxdvs/app/fade/fade_effect.cpp b/src/game/pxdvs/app/fade/fade_effect.cpp
+index 3012576..8c2e391 100644
+--- a/src/game/pxdvs/app/fade/fade_effect.cpp
++++ b/src/game/pxdvs/app/fade/fade_effect.cpp
+@@ -5,7 +5,7 @@
+ #include <game/gcptr.h>
+ #include <dolphin/gx/GXVert.h>
+ #include <dolphin/gx/GXStruct.h>
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define GXFifoNV (*(PPCWGPipe*)GXFIFO_ADDR)
+ #else
+ #define GXFifoNV GXWGFifo
+diff --git a/src/game/pxdvs/app/fight/fightMenu.cpp b/src/game/pxdvs/app/fight/fightMenu.cpp
+index f2e044e..952a336 100644
+--- a/src/game/pxdvs/app/fight/fightMenu.cpp
++++ b/src/game/pxdvs/app/fight/fightMenu.cpp
+@@ -318,7 +318,7 @@ void fightMenuFightTrainerOpenStatusMenu(FIGHT_TRAINER* p, u16 id)
+ 
+     fightTrainerToMenuBallStatus(p, &status);
+     if (dbgMenuFightGetFightPokeStMenuOpenFlag() == 1 && menuFightChkOpenBall(menuId)) {
+-        menuOpenCustom(menuId, 0, 0, 0, 0, 1, PCARG((MenuBallStatusArg)(status), &status));
++        menuOpenCustom(menuId, 0, 0, 0, 0, 1, PCARG_VA((MenuBallStatusArg)(status), &status));
+     }
+ }
+ }
+@@ -395,7 +395,7 @@ static void _fightMenuFightOutPokemonOpenStatusMenuSub(FightOutPokemon* p, u16 i
+         ((u8*)&status)[0x2D] = 0;
+     }
+     if (dbgMenuFightGetFightPokeStMenuOpenFlag() == 1) {
+-        menuOpenCustom(menuId, -1, 0, 0, 0, 1, PCARG(status, &status));
++        menuOpenCustom(menuId, -1, 0, 0, 0, 1, PCARG_VA(status, &status));
+         fightFloor_SetStatusMenuCnt(menuId, -1);
+     }
+ }
+diff --git a/src/game/pxdvs/app/flashmenu/vecGraph.cpp b/src/game/pxdvs/app/flashmenu/vecGraph.cpp
+index 97b8021..763163f 100644
+--- a/src/game/pxdvs/app/flashmenu/vecGraph.cpp
++++ b/src/game/pxdvs/app/flashmenu/vecGraph.cpp
+@@ -203,7 +203,7 @@ struct SDAdd4 {
+     s16 v[4];
+ };
+ void GSprimDraw2DTexQuad4V(GSvec2* pos, GSvec2* uv, GStexture* tex, SDCol4 col);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void GSprimDraw2DTexQuad4VCA(GSvec2* pos, GSvec2* uv, GStexture* tex, SDCol4 col, SDAdd4 add);
+ #define VG_ADD4(a) (a)
+ #else
+diff --git a/src/game/pxdvs/app/floor/floor.cpp b/src/game/pxdvs/app/floor/floor.cpp
+index 842fd92..48458d0 100644
+--- a/src/game/pxdvs/app/floor/floor.cpp
++++ b/src/game/pxdvs/app/floor/floor.cpp
+@@ -233,7 +233,7 @@ u8 pokecoloIsDVDETHMode();
+ s32 pokecoloGetCountryCode();
+ u8 floorDataBiosGetFloorKind(void*);
+ void cameraSetType(s32);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void GSgfxVideoSetClearColor(GSgfxColAu8);
+ #define FLOOR_SET_CLEAR_COLOR(c) GSgfxVideoSetClearColor(c)
+ #else
+diff --git a/src/game/pxdvs/app/menu/menu.cpp b/src/game/pxdvs/app/menu/menu.cpp
+index c83e466..56f4cda 100644
+--- a/src/game/pxdvs/app/menu/menu.cpp
++++ b/src/game/pxdvs/app/menu/menu.cpp
+@@ -173,7 +173,7 @@ u8 floorExecScriptIntegerByName(const char* name, s32 a, s32 b, s32 c, s32 d);
+ void fadeDaemon(void);
+ u8 pauseIsPause(void);
+ void cursorBiosInit(void);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void cursorBiosSetPos(u8 slot, MenuCursor* pos);
+ #else
+ void cursorBiosSetPos(u16 slot, MenuCursor pos);
+diff --git a/src/game/pxdvs/app/menu/menuOffScreen.cpp b/src/game/pxdvs/app/menu/menuOffScreen.cpp
+index b2ba798..9d3a00f 100644
+--- a/src/game/pxdvs/app/menu/menuOffScreen.cpp
++++ b/src/game/pxdvs/app/menu/menuOffScreen.cpp
+@@ -2,7 +2,7 @@
+ #include "game/gc_fused.h"
+ #include <game/gcptr.h>
+ #include <dolphin/gx/GXVert.h>
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define GXFifoNV (*(PPCWGPipe*)GXFIFO_ADDR)
+ #else
+ #define GXFifoNV GXWGFifo
+diff --git a/src/game/pxdvs/app/script/appScript.cpp b/src/game/pxdvs/app/script/appScript.cpp
+index aa2ac40..d3a0999 100644
+--- a/src/game/pxdvs/app/script/appScript.cpp
++++ b/src/game/pxdvs/app/script/appScript.cpp
+@@ -273,7 +273,7 @@ s32 scriptLighgtWaitMotion(s32, s32);
+ GSlight* lightGetLight(s32);
+ void GSlightSetType(GSlight*, s32);
+ void GSlightSetPosition(GSlight*, GSvec*);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ void GSlightSetColor(GSlight*, GXColor);
+ #else
+ void GSlightSetColor(GSlight*, const GXColor*);
+diff --git a/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp b/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp
+index d2f4bc5..b4b1893 100644
+--- a/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp
++++ b/src/game/pxdvs/app/wazaSequence/wazaSequenceEntry.cpp
+@@ -118,7 +118,7 @@ struct _GScamera;
+ 
+ class SeqCameraTarget {
+ public:
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     virtual void unk08();
+ #else
+ 

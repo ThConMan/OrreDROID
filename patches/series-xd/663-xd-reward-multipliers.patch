@@ -1,0 +1,44 @@
+# Prize money and Poke Coupons (host/rewards.c): a won battle's prize money, as WS_OKODUKAI_CALC works it out (the
+# trainer kind's prize factor x the highest level x the player's factor x 1, 2 or 4), goes through colo_prize_money,
+# which is the amount itself unless COLO_PRIZE_MONEY is set; the "got $" message and a Colosseum's prize pool
+# (scriptAddPremium) take what it says, and so does the battle menu's money after a win (menuFight.cpp getKane).
+diff --git a/src/game/menuFight.cpp b/src/game/menuFight.cpp
+index bcb3707..87204f1 100644
+--- a/src/game/menuFight.cpp
++++ b/src/game/menuFight.cpp
+@@ -140,6 +140,7 @@ static bool _menuFightCheckTimeOut(void);
+ static void _menuFightKeyWait(GSinputDevice dev);
+ static bool isImasugu(void);
+ static s32 getKane(void);
++extern "C" unsigned int colo_prize_money(unsigned int amount);   /* port: host/rewards.c */
+ static u16 _menuFightGetRightStickInfo(s32 port, bool update);
+ static u16 _menuFightGetLeftKeyInfo(s32 port);
+ static void menuFightDrawIwaitStatusWaza(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite, Pokemon* pokemon, u8 index, u32 color);
+@@ -3811,7 +3812,7 @@ static s32 getKane(void)
+     } else {
+         mult = 4;
+     }
+-    return mult * (bairitu * (level * okane));
++    return (s32)colo_prize_money(mult * (bairitu * (level * okane)));   /* port: Prize money (host/rewards.c) */
+ }
+ 
+ void menuFightDrawKane(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+index 8d7fd0e..8f0851c 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+@@ -1,4 +1,6 @@
+ /* port: Illusion: the Pokemon one in disguise looks like (host/gen6_abilities.inc) */
+ extern "C" unsigned int colo_gen6_illusion_disguise(void* trainer, void* fightPokemon);
++/* port: Prize money (host/rewards.c) */
++extern "C" unsigned int colo_prize_money(unsigned int amount);
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+@@ -680,6 +682,7 @@ void WS_OKODUKAI_CALC(void) {
+         mult = 4;
+     }
+     money = (u16)mult * ((u16)syoukin * (maxLevel * okaneBai));
++    money = (s32)colo_prize_money((u32)money);   /* port: Prize money (host/rewards.c) */
+     if (fightFloor_GetFightKindOkanePoolFlag(0) == 1) {
+         scriptAddPremium(money);
+         fightSeq_JumpWazaSeq(WS_RDPTR(cmd + 1));

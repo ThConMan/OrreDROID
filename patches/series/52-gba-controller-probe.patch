@@ -1,0 +1,63 @@
+# The game's controller check (inputPadCallback) asks each socket's type every frame with SIProbe, as do the screens that wait for a Game Boy Advance. It calls colo_pad_probe (host/pad.cpp) instead, which answers the same: so a GBA on a socket (host/gba.c) can tell the game looking at its controllers from the game looking for a GBA, and switch itself on only for the second.
+diff --git a/src/game/gs_thread.c b/src/game/gs_thread.c
+index 94ed864..918ae88 100644
+--- a/src/game/gs_thread.c
++++ b/src/game/gs_thread.c
+@@ -82,6 +82,7 @@ extern void gappVSyncCallback(void);            /* GStaskSwapCallback */
+ extern void fn_800F0F4C(u32 arg);          /* GSthread trampoline / entry wrapper */
+ extern void PADRead(void* buf);
+ extern u32 SIProbe(u32 buttonIdx);
++extern u32 colo_pad_probe(u32 chan);   /* the port: the controller check's own SIProbe (host/pad.cpp) */
+ extern void fn_800AB4FC(void*);
+ extern void GSmemFree(u16 handle);
+ extern void* fn_800E24B0(u16 handle);
+@@ -498,7 +499,7 @@ void inputPadCallback(void) {
+         if (r28 == NULL) goto next;
+         ax = (s8)r30[0xA];
+         if (ax == -1) {
+-            btnState = SIProbe((u32)r29);
++            btnState = colo_pad_probe((u32)r29);
+             if (btnState == 8) {
+                 *(u32*)(r28 + 0xC) = 3;
+             } else if (btnState == 0x40) {
+@@ -508,7 +509,7 @@ void inputPadCallback(void) {
+             lbl_8047AC4C = lbl_8047AC4C | ((u32)0x80000000 >> (u32)r29);
+         } else if (ax >= 0 && ax < 1) {
+             if (*(u32*)(r28 + 0xC) == 3) {
+-                btnState = SIProbe((u32)r29);
++                btnState = colo_pad_probe((u32)r29);
+                 if (btnState == 0x00900000) {
+                     *(u32*)(r28 + 0x4) = 0;
+                 } else {
+diff --git a/src/game/input/input.c b/src/game/input/input.c
+index de58467..65729ca 100644
+--- a/src/game/input/input.c
++++ b/src/game/input/input.c
+@@ -62,6 +62,9 @@ extern void fn_800AB4FC(const u32* commands); /* PADControlAllMotors */
+ extern void PADSetAnalogMode(u32 mode);
+ extern u32 PADRead(PADStatus* status);    /* PADRead */
+ extern u32 SIProbe(s32 chan);             /* SI type/status probe */
++/* the port: the controller check's own SIProbe (host/pad.cpp), so a GBA on the socket knows the game
++ * is only looking at its controllers, not for a GBA */
++extern u32 colo_pad_probe(s32 chan);
+ extern f64 __frsqrte(f64 value);
+ extern const f32 lbl_80478AC0[];              /* NaN */
+ 
+@@ -334,7 +337,7 @@ void inputPadCallback(void) {
+         switch (s->err) {
+         case PAD_ERR_NONE:
+             if (pad->status == 3) {
+-                switch (SIProbe(chan)) {
++                switch (colo_pad_probe(chan)) {
+                 case 0x09000000: /* SI_GC_CONTROLLER */
+                     pad->type = 0;
+                     break;
+@@ -350,7 +353,7 @@ void inputPadCallback(void) {
+             lbl_8047AC4C &= ~(PAD_CHAN0_BIT >> chan);
+             break;
+         case PAD_ERR_NO_CONTROLLER:
+-            type = SIProbe(chan);
++            type = colo_pad_probe(chan);
+             if (type == 8) { /* SI_ERROR_NO_RESPONSE */
+                 pad->status = 3;
+             } else if (type == 0x40) {

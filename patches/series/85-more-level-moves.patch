@@ -1,0 +1,58 @@
+Level-up moves past a species row's twenty: the game's loops over them go on to 60, and its accessors ask the port for those
+past the row's (the expansion file's MORE chunk: host/evolutions.c colo_more_level_move), so Deoxys learns Psycho Boost.
+
+diff --git a/src/game/pokemon_data.c b/src/game/pokemon_data.c
+index 1c3b2f2..48e434c 100644
+--- a/src/game/pokemon_data.c
++++ b/src/game/pokemon_data.c
+@@ -3049,7 +3049,8 @@ u16 pokemonDataBiosGetGetWazaDataId(u8* ptr, s32 idx) {
+     if (ptr == NULL) {
+         elem = NULL;
+     } else if ((u16)idx >= 0x14) {
+-        elem = NULL;
++        extern u32 colo_more_level_move_row(u8* row, u32 idx, int level);   /* port: past the row's twenty (host/evolutions.c) */
++        return colo_more_level_move_row(ptr, (u16)idx, 0);
+     } else {
+         elem = (u8*)&p->getWaza[(u16)idx];
+     }
+@@ -3066,7 +3067,8 @@ u8 pokemonDataBiosGetGetWazaLevel(u8* ptr, s32 idx) {
+     if (ptr == NULL) {
+         elem = NULL;
+     } else if ((u16)idx >= 0x14) {
+-        elem = NULL;
++        extern u32 colo_more_level_move_row(u8* row, u32 idx, int level);   /* port: past the row's twenty (host/evolutions.c) */
++        return colo_more_level_move_row(ptr, (u16)idx, 1);
+     } else {
+         elem = (u8*)&p->getWaza[(u16)idx];
+     }
+diff --git a/src/game/pokemon_range_8011F5FC.c b/src/game/pokemon_range_8011F5FC.c
+index 19af555..1bcdc08 100644
+--- a/src/game/pokemon_range_8011F5FC.c
++++ b/src/game/pokemon_range_8011F5FC.c
+@@ -3445,7 +3445,7 @@ u32 pokemonGetOboeWazaDataBanme(u8* ptr, u32 arg2) {
+     val = pokemonGetStatus(ptr, 0, 0x6e, 0) & 0xFFFF;
+     target = (u8)arg2;
+     i = 0;
+-    while ((u8)i < 0x14) {
++    while ((u8)i < 0x3C) {   /* port: 20, and those past (host/evolutions.c) */
+         if ((s32)pokemonGetStatus(NULL, val, 0x1d, i & 0xFF) == (s32)target) { break; }
+         i++;
+     }
+@@ -3470,7 +3470,7 @@ s8 pokemonOboeWaza(u8* ptr, u8 target, u8* buf_ptr, u8* counter_ptr) {
+         goto _check;
+     }
+     val = pokemonGetStatus(ptr, 0, 0x6e, 0) & 0xFFFF;
+-    while (*counter < 0x14) {
++    while (*counter < 0x3C) {   /* port: 20, and those past (host/evolutions.c) */
+         if ((s32)pokemonGetStatus(NULL, val, 0x1d, *counter) == (s32)waza) {
+             result = (u16)inline_fn(val, counter);
+             goto _check;
+@@ -3489,7 +3489,7 @@ u16 pokemonGetOboeWazaDataId(u8* ptr, u8 arg2, u8* counter_ptr) {
+     if (ptr == NULL || counter_ptr == NULL) { return 0; }
+     val = (u16)pokemonGetStatus(ptr, 0, 0x6e, 0);
+     arg2 = (0, (u8)arg2);
+-    while (*counter_ptr < 0x14) {
++    while (*counter_ptr < 0x3C) {   /* port: 20, and those past (host/evolutions.c) */
+         if ((s32)pokemonGetStatus(NULL, val, 0x1d, *counter_ptr) == (s32)arg2) {
+             return (u16)inline_fn(val, counter_ptr);
+         }

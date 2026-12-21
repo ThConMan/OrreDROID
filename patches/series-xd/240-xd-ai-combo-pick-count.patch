@@ -1,0 +1,291 @@
+# XD's double-battle combo AI (fightAiCombo_*) crashed on an AI trainer's turn: fightAiCombo_Amaikaori_Hubuki_1 (Sweet
+# Scent and Blizzard) read buf[0xd285], past the stack (SIGBUS; encounter 3, COLO_XD_TEST_BATTLE). Each of these picks
+# one of the tied best moves with AI_PICK(buf, rnd, n), n their count. When no move scores, n is never set (30 of the 35
+# functions set it only on a score above the best so far) and the pick is thrown away (best is 0). On the console that
+# read stays in memory. Here, XD is built with __MWERKS__, so AI_PICK was the console's buf[GC_MODS(rnd, n)] rather than
+# the decomp's guarded ai_pick: with n 0, GC_MODS gives rnd itself, a random index up to 0xFFFF. The port's XD build now
+# uses ai_pick (0 when n is 0 or past the 64 entries, and an entry past them read as 0), and n starts at 0 in each of the
+# 30, as an unset variable is undefined in C and clang may drop a guard on it.
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp b/src/game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp
+index c8590d5..d595325 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAiComboFunc.cpp
+@@ -3,7 +3,7 @@
+ #include <game/pcret.h>
+ #include <game/gcptr.h>
+ 
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define AI_PICK(buf, rnd, n) buf[GC_MODS(rnd, n)]
+ #else
+ static inline u8 ai_pick(const u8* buf, u32 rnd, u32 n) {
+@@ -466,7 +466,7 @@ s32 fightAiCombo_Batontatti_Zikoanzi_2(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 j;
+     u8 k;
+     u8 m;
+-    u8 n;
++    u8 n = 0;
+     s32 val;
+     s16 best;
+     s16 cur;
+@@ -649,7 +649,7 @@ s32 fightAiCombo_Batontatti_Nekodamasi_2(FIGHT_TRAINER* t, FightOutPokemon** ary
+     s16 entry;
+     u8 j;
+     u8 m;
+-    u8 n;
++    u8 n = 0;
+     s32 dmg;
+     s16 best;
+     u8 zok0;
+@@ -857,7 +857,7 @@ s32 fightAiCombo_Torikku_Kodawarihatimaki_1(FIGHT_TRAINER* t, FightOutPokemon**
+     u8 j;
+     AllWazaValid tbl[0x40];
+     u16 rnd;
+-    u8 n;
++    u8 n = 0;
+     u8 num;
+ 
+     num = 0;
+@@ -910,7 +910,7 @@ s32 fightAiCombo_Migawari_Kisikaisei_1(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 pct;
+     AllWazaValid tbl[0x40];
+     u16 rnd;
+-    u8 n;
++    u8 n = 0;
+     u8 num;
+     u8 m;
+ 
+@@ -979,7 +979,7 @@ s32 fightAiCombo_Daibakuhatu_Horobinouta_2(FIGHT_TRAINER* t, FightOutPokemon** a
+     u8 i;
+     s32 val;
+     s16 cur;
+-    u8 n;
++    u8 n = 0;
+     int rnd;
+     u8 pct;
+ 
+@@ -1054,7 +1054,7 @@ s32 fightAiCombo_Hakaikousen_Hoeru_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u1
+     u8 j;
+     s16 best;
+     s32 val;
+-    u8 n;
++    u8 n = 0;
+     u16 rnd;
+     u8 pct;
+     AllWazaValid tbl[0x40];
+@@ -1153,7 +1153,7 @@ s32 fightAiCombo_Ibaru_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 cnt
+     s32 val;
+     s8 another;
+     s16 cur;
+-    u8 n;
++    u8 n = 0;
+     u8 flagA;
+     FightPokemon* irekae[6];
+     u8 flagB;
+@@ -1270,7 +1270,7 @@ s32 fightAiCombo_Horobinouta_Irekae2_2(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 found;
+     AllWazaValid tbl[0x40];
+     u8 pct;
+-    u8 n;
++    u8 n = 0;
+     u8 j;
+     s16 id;
+     u16 irekaeNum;
+@@ -1388,7 +1388,7 @@ s32 fightAiCombo_Honoo_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 cnt
+     s16 best;
+     s16 cur;
+     u8 ok;
+-    u8 n;
++    u8 n = 0;
+     u8 flagA;
+     u8 flagB;
+     u8 found;
+@@ -1595,7 +1595,7 @@ s32 fightAiCombo_Horobinouta_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u
+     u8 flagB;
+     u8 pct;
+     u8 found;
+-    u8 n;
++    u8 n = 0;
+ 
+     found = 0;
+     num = 0;
+@@ -1738,7 +1738,7 @@ s32 fightAiCombo_Konoyubitomare_StatusUp_2(FIGHT_TRAINER* t, FightOutPokemon** a
+     s16 best;
+     s32 val;
+     u8 buf[0x40];
+-    u8 n;
++    u8 n = 0;
+     u16 rnd;
+     u8 pct;
+     s16 cur;
+@@ -1802,7 +1802,7 @@ s32 fightAiCombo_Sukirusuwappu_Irekae_1(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 pct;
+     AllWazaValid tbl[0x40];
+     u16 rnd;
+-    u8 n;
++    u8 n = 0;
+     u8 num;
+ 
+     num = 0;
+@@ -1853,7 +1853,7 @@ s32 fightAiCombo_Sukirusuwappu_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 j;
+     u8 m;
+     s16 best;
+-    u8 n;
++    u8 n = 0;
+     s32 val;
+     u16 rnd;
+     u8 pct;
+@@ -1941,7 +1941,7 @@ s32 fightAiCombo_Sunaarasi_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16
+     u8 found;
+     u8 flagB;
+     s8 another;
+-    u8 n;
++    u8 n = 0;
+     s16 cur;
+     FightPokemon* irekae[6];
+     u8 buf[0x40];
+@@ -2080,7 +2080,7 @@ s32 fightAiCombo_Amagoi_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 cn
+     u8 found;
+     u8 flagB;
+     s8 another;
+-    u8 n;
++    u8 n = 0;
+     s16 cur;
+     FightPokemon* irekae[6];
+     u8 buf[0x40];
+@@ -2221,7 +2221,7 @@ s32 fightAiCombo_Nihonbare_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16
+     u8 found;
+     u8 flagB;
+     s8 another;
+-    u8 n;
++    u8 n = 0;
+     s16 cur;
+     FightPokemon* irekae[6];
+     u8 buf[0x40];
+@@ -2355,7 +2355,7 @@ s32 fightAiCombo_Nihonbare_Asanohizasi_2(FIGHT_TRAINER* t, FightOutPokemon** ary
+     u8 i;
+     s16 cur;
+     s32 val;
+-    u8 n;
++    u8 n = 0;
+     u16 rnd;
+     u8 pct;
+     GCuptr* p;
+@@ -2451,7 +2451,7 @@ s32 fightAiCombo_Amaikaori_Hubuki_1(FIGHT_TRAINER* t, FightOutPokemon** ary, u16
+     u8 pct;
+     AllWazaValid tbl[0x40];
+     u16 rnd;
+-    u8 n;
++    u8 n = 0;
+     u8 num;
+ 
+     num = 0;
+@@ -2505,7 +2505,7 @@ s32 fightAiCombo_Amaikaori_Hubuki_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16
+     s16 best;
+     s32 val;
+     s16 cur;
+-    u8 n;
++    u8 n = 0;
+     u16 rnd;
+     u8 pct;
+ 
+@@ -2572,7 +2572,7 @@ s32 fightAiCombo_Konran_DefDown_1(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 c
+     u8 pct;
+     AllWazaValid tbl[0x40];
+     u16 rnd;
+-    u8 n;
++    u8 n = 0;
+     u8 num;
+     u8 m;
+     u8 count;
+@@ -2640,7 +2640,7 @@ s32 fightAiCombo_Konran_DefDown_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 c
+     u8 j;
+     s16 best;
+     s32 val;
+-    u8 n;
++    u8 n = 0;
+     u16 rnd;
+     u8 pct;
+     s16 cur;
+@@ -2778,7 +2778,7 @@ s32 fightAiCombo_StatusUp_Batontatti_1(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 none;
+     u16 rnd;
+     u8 pct;
+-    u8 n;
++    u8 n = 0;
+     FightSide* side;
+     u8 trainerNum;
+     u8 entryNum;
+@@ -2863,7 +2863,7 @@ s32 fightAiCombo_Daibakuhatu_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u
+     u8 found;
+     u8 flagB;
+     s8 another;
+-    u8 n;
++    u8 n = 0;
+     s16 cur;
+     FightPokemon* irekae[6];
+     u8 buf[0x40];
+@@ -2989,7 +2989,7 @@ s32 fightAiCombo_Daibakuhatu_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u
+ s32 fightAiCombo_Zisin_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 cnt, FightOutPokemon** oppAry, u16 oppCnt, AllWazaValid* out, u8 bonus) {
+     s16 best;
+     s8 another;
+-    u8 n;
++    u8 n = 0;
+     u8 num;
+     u16 rnd;
+     u16 irekaeNum;
+@@ -3124,7 +3124,7 @@ s32 fightAiCombo_Hurahuradansu_Irekae_2(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 i;
+     s32 val;
+     u8 flagA;
+-    u8 n;
++    u8 n = 0;
+     u8 count;
+     u8 flagB;
+     s8 another;
+@@ -3255,7 +3255,7 @@ s32 fightAiCombo_Daibakuhatu_Daibakuhatu_2(FIGHT_TRAINER* t, FightOutPokemon** a
+     s32 val;
+     s16 cur;
+     u8 k;
+-    u8 n;
++    u8 n = 0;
+     u16 rnd;
+     u8 pct;
+     GCuptr* p;
+@@ -3342,7 +3342,7 @@ s32 fightAiCombo_Haradaiko_Zikoanzi_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u
+     u8 buf[0x40];
+     s32 val;
+     s16 cur;
+-    u8 n;
++    u8 n = 0;
+     int rnd;
+     u8 pct;
+ 
+@@ -3418,7 +3418,7 @@ s32 fightAiCombo_Zisin_Mamoru_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16 cnt
+     s16 best;
+     s32 val;
+     s16 cur;
+-    u8 n;
++    u8 n = 0;
+     u16 rnd;
+     u8 pct;
+ 
+@@ -3511,7 +3511,7 @@ s32 fightAiCombo_Tedasuke_Iryoku_2(FIGHT_TRAINER* t, FightOutPokemon** ary, u16
+     s16 best;
+     u8 i;
+     u16 hp;
+-    u8 n;
++    u8 n = 0;
+     s16 cur;
+     AllWazaValid tbl[0x40];
+ 
+@@ -3588,7 +3588,7 @@ s32 fightAiCombo_Daibakuhatu_Koraeru_2(FIGHT_TRAINER* t, FightOutPokemon** ary,
+     u8 m;
+     u8 buf[0x40];
+     s32 val;
+-    u8 n;
++    u8 n = 0;
+     AllWazaValid* e;
+     u8 k;
+     int rnd;

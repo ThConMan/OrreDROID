@@ -1,0 +1,18 @@
+# XD's Flash vector shapes (vecGraph.cpp: the name screen's black band, the Continue screen's) are filled a row at a
+# time with GX lines from each span's left edge to its right. plot clamps an edge past the screen to x=639, and a GX
+# line leaves out its end pixel, so a shape that runs off the right edge stopped one column short: the band showed the
+# stripes behind it in column 639 (retail does the same in Dolphin; a TV's overscan hid it). Stretched across a
+# widescreen frame that column is 2 or 3 pixels wide at 1080p. A span that reaches column 639 now ends at 640.
+diff --git a/src/game/pxdvs/app/flashmenu/vecGraph.cpp b/src/game/pxdvs/app/flashmenu/vecGraph.cpp
+--- a/src/game/pxdvs/app/flashmenu/vecGraph.cpp
++++ b/src/game/pxdvs/app/flashmenu/vecGraph.cpp
+@@ -319,6 +319,9 @@
+                         u16 rf_t = lp->x[j + 1];
+                         s16 x1 = rf_t;
+                         s16 x0 = lp->x[j];
++#ifdef COLO_XD
++                        if (x1 == 0x27F) x1 = 0x280;   /* a span that reaches the right edge covers its last column */
++#endif
+                         if (*gp != 0) {
+                             gradientline(x0, x1, y, dp);
+                         } else {

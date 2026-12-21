@@ -1,0 +1,54 @@
+# The summary's trainer memo gives the starter's memo ("Obtained from <hero>'s dad.") only to the starter itself. The game
+# gives it to any Pokemon of Eevee's family of the hero's (menuPokemonStatusDrawStatus), as the story has no other; a
+# randomizer's Shadow Pokemon or More Shadow Pokemon's can be one (a Shadow Eevee snagged in Agate Village), and once
+# snagged it is the hero's too, so it read as the starter. The starter is received at floor 0 (savedataCreate's
+# Hero::pokemonGet) and a snagged Pokemon at the battle's floor: _menuPokemonStatusCheckStarter checks that, and any
+# other gets the memo every other Pokemon of the hero's gets (met at its place, at its level).
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index b5531e5..baff7fe 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -1151,6 +1151,14 @@ bool _menuPokemonStatusCheckOya(Pokemon* pokemon) {
+     return 0;
+ }
+ 
++/* port: whether a Pokemon is the starter, for the summary's memo. The game gives the starter's memo ("Obtained from
++ * <hero>'s dad.") to any Pokemon of Eevee's family of the hero's, as the story has no other; a randomizer's Shadow Pokemon
++ * (or More Shadow Pokemon's) can be one, and once snagged it is the hero's too. The starter is received at floor 0
++ * (savedataCreate's Hero::pokemonGet), and a snagged Pokemon at the battle's floor. */
++static bool _menuPokemonStatusCheckStarter(Pokemon* pokemon) {
++    return (u16)pokemonGetStatus(pokemon, 0, 0x71, 0) == 0;
++}
++
+ bool _menuPokemonStatusCheckGinzaru(Pokemon* pokemon) {
+     int id = (u16)pokemonGetStatus(pokemon, 0, 0x75, 0);
+     if (id == 0x911D) {
+@@ -1250,7 +1258,8 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+             case 0x88:
+             case 0xC4:
+             case 0xC5:
+-                msg = 0x3AF7;
++                /* port: the starter's memo for the starter alone (_menuPokemonStatusCheckStarter) */
++                msg = _menuPokemonStatusCheckStarter(pk) ? 0x3AF7 : 0x3AE1;
+                 break;
+             default:
+                 msg = 0x3AE1;
+@@ -1271,8 +1280,16 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+             case 0x88:
+             case 0xC4:
+             case 0xC5:
+-                if (!fightKind_CheckFightKind(0xE)) {
+-                    msg = 0x3AF8;
++                if (_menuPokemonStatusCheckStarter(pk)) {
++                    if (!fightKind_CheckFightKind(0xE)) {
++                        msg = 0x3AF8;
++                    }
++                    break;
++                }
++                /* port: a snagged one is met where it was snagged */
++                if (val != 0) {
++                    msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(val));
++                    msg = 0x3AEB;
+                 }
+                 break;
+             default:

@@ -1,0 +1,99 @@
+# The F9 menu's cheats (host/cheats.c), at the points where a hook can't reach: Always Snag makes the Snag Ball's roll
+# the Master Ball's (wsCmdEF), Snag Any Pokemon lets the ball's target menu take a Pokemon that isn't a Shadow Pokemon,
+# EXP Multiplier scales the defeated Pokemon's base EXP before wsCmd23 shares it out (10x at most, so the u16 sums of
+# 255 x level 100 / 7 still fit), Walk Speed scales the amount of stick the hero's walk is given, and Shiny Shadow
+# Pokemon gives a Shadow Pokemon not yet snagged a personality that is shiny for the player as its team is made.
+# Each host function answers as retail does while its cheat is off, and always online.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -9,6 +9,8 @@
+  * module's internal structure is proven.
+  */
+ #include "dolphin/types.h"
++extern int colo_cheat_always_snag(void);   /* port: cheats (host/cheats.c) */
++extern u32 colo_cheat_exp_times(void);
+ extern int colo_gen4_rules(void);   /* port: under Generation 4's rules (host/gen4.c) */
+ 
+ #if !defined(FIGHT_RANGE_80211A00_ONLY) && \
+@@ -11155,7 +11157,7 @@
+     ballMultiplier = 0xa;
+     break;
+   }
+-  if ((ballId == 1) || (battleType == 0x11)) {
++  if ((ballId == 1) || (battleType == 0x11) || colo_cheat_always_snag()) {   /* port: the Always Snag cheat (host/cheats.c) */
+     shakes = 4;
+   }
+   else {
+@@ -15514,6 +15516,7 @@
+     target = fightTargetGetPtrAsNowFightType(*(u8*)(lbl_8047B610 + 1), 0);
+     pokemonDataId = figthOutPokemonGetPokemonDataId((void*)target);
+     baseExp = (u16)pokemonGetStatus__c1009(0, pokemonDataId, 0x10, 0);
++    baseExp = (u16)(baseExp * colo_cheat_exp_times());   /* port: the EXP Multiplier cheat, 10x at most (host/cheats.c) */
+     defeatedLevel = figthOutPokemonGetLevel((void*)target);
+ 
+     if ((u8)fightOutPokemonIsGcHeroFightOutPokemon(target) != 1 &&
+diff --git a/src/game/fight_menu_exact_80264ADC.c b/src/game/fight_menu_exact_80264ADC.c
+--- a/src/game/fight_menu_exact_80264ADC.c
++++ b/src/game/fight_menu_exact_80264ADC.c
+@@ -9,6 +9,7 @@
+ #include "game/colosseum.h"
+ #include "game/trainer.h"
+ #include "game/pokemon.h"
++extern int colo_cheat_snag_any(void);   /* port: cheats (host/cheats.c) */
+ 
+ /* =========================================================================
+  * Duplicated declarations (verbatim from the original colosseum_battle.c
+@@ -191,7 +192,7 @@
+     cVar6 = fightOutPokemonCheckFightOut((void*)uVar1);
+     if (cVar6 != '\0') {
+       cVar6 = pokemonIsDarkPokemon(fightOutPokemonGetPokemonPtr((void*)uVar1));
+-      if (cVar6 == '\0') {
++      if (cVar6 == '\0' && !colo_cheat_snag_any()) {   /* port: the Snag Any Pokemon cheat (host/cheats.c) */
+         uVar3 = std082_flagGetValue(0x99f);
+         if (uVar3 == 0) {
+           winMsgOpenFight(0x7716,1,1);
+diff --git a/src/game/hero_move.c b/src/game/hero_move.c
+--- a/src/game/hero_move.c
++++ b/src/game/hero_move.c
+@@ -26,6 +26,7 @@
+ #include "dolphin/types.h"
+ #include "game/world/gs_field.h"
+ #include "game/hero_move.h"
++extern f32 colo_cheat_walk_scale(void);   /* port: cheats (host/cheats.c) */
+ 
+ /* Field hero-move state; layout in game/hero_move.h. */
+ extern HeroMoveWork lbl_80426BD0;
+@@ -2733,7 +2734,7 @@
+             }
+             peopleStartTurn__c1441(group, id, cameraGetRotY() + angle, *speed);
+         }
+-        peopleSetSpeedFromAmount__c1463(group, id, *speed);
++        peopleSetSpeedFromAmount__c1463(group, id, *speed * colo_cheat_walk_scale());   /* port: the Walk Speed cheat (host/cheats.c) */
+         soundUpdateListener__c1505(GSresGetResource(0, 2000), work);
+     } else {
+         *speed = 0.0f;
+diff --git a/src/game/fight_trainer_range_801F7F80.c b/src/game/fight_trainer_range_801F7F80.c
+--- a/src/game/fight_trainer_range_801F7F80.c
++++ b/src/game/fight_trainer_range_801F7F80.c
+@@ -12,6 +12,7 @@
+ #include "game/trainer.h"
+ #include "game/pokemon.h"
+ #include "game/fight_action.h"
++extern u32 colo_cheat_shadow_personality(u16 darkIndex, u32 rnd);   /* port: cheats (host/cheats.c) */
+ 
+ extern void* memcpy(void* destination, const void* source, u32 size);
+ 
+@@ -1278,6 +1279,12 @@
+                          pokemonCreateRndFit(pokemon, sex, seikaku, 0, trainer));
+     }
+     if (darkId != 0) {
++        /* port: the Shiny Shadow Pokemon cheat makes the personality shiny for the player (host/cheats.c) */
++        u32 rnd = (u32)pokemonGetStatus(pokemon, 0, 0x6F, 0);
++        u32 shinyRnd = colo_cheat_shadow_personality(darkIndex, rnd);
++        if (shinyRnd != rnd) {
++            pokemonSetStatus__c1625(pokemon, 0, 0x6F, 0, shinyRnd);
++        }
+         pokemonSetDarkPokemonStatus(pokemon, darkIndex);
+         if (darkPokemonCheckFlag16(darkIndex) == 0) {
+             darkPokemonSaveSet8(darkIndex, (u32)pokemonGetStatus(pokemon, 0, 0x6F, 0));

@@ -1,0 +1,32 @@
+# A menu's own pictures of buttons can be the controller's in use (host/quickmoves.c, colo_prompt_sprite):
+# winSpriteDrawTexture asks the port before it draws a sprite, which may draw it instead, or ask to be called again once
+# the sprite is drawn, to draw on top of it. The Pokemon selection screen's Control Pad directions, Y, X, L and R show
+# as the keyboard's keys or another controller's buttons this way.
+diff --git a/src/game/win_sprite.c b/src/game/win_sprite.c
+index 022908e..33e6586 100644
+--- a/src/game/win_sprite.c
++++ b/src/game/win_sprite.c
+@@ -352,6 +352,13 @@ void winSpriteDrawTexture(u8* context, WinSpriteDrawNode* sprite)
+     f32 quaternion[4];
+     WinSpriteVec3 point;
+     s32 i;
++    extern s32 colo_prompt_sprite(u8* window, WinSpriteDrawNode* sprite, s32 after);
++    s32 prompt;
++
++    prompt = colo_prompt_sprite(context, sprite, 0);
++    if (prompt == 1) {
++        return;
++    }
+ 
+     red = (u8)((sprite->color[0] * context[0x88]) / 255);
+     green = (u8)((sprite->color[1] * context[0x89]) / 255);
+@@ -432,6 +439,9 @@ void winSpriteDrawTexture(u8* context, WinSpriteDrawNode* sprite)
+         gfxVtxTexCoord(0, sQuadU[i], sQuadV[i]);
+     }
+     gfxEnd();
++    if (prompt == 2) {
++        colo_prompt_sprite(context, sprite, 1);
++    }
+ }
+ 
+ 

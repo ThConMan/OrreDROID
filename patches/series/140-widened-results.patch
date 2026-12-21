@@ -1,0 +1,135 @@
+# Calls that read a negative s8 or s16 result as a word, written out (tools/check_calls.py's widen).
+# Each unit declared the callee as returning s32 or u32 where the definition returns an s16 or s8. On the console the
+# callee leaves its result sign-extended in r3, so the wide read worked; on x86 (Linux and Windows) the callee sets only ax
+# or al and leaves the bits above as they were, so a negative result read back as a large positive word (arm64 extends,
+# as the console does). Each unit now declares the definition's type and casts the call back to the type it had:
+# - fightTrainerTimeOutSelectIrekaeFightPokemon gives -1 when there is nothing to send in on a time-out, which the move
+# menus' switch handed on as 65535 (or with whatever was above it);
+# - fn_80202108 (a Pokemon's status turn count, -1 when it has none) as the sleep and other turn counters read it;
+# - fightTimerCommandInit read the rules' command time limit, whose "none" is -20, as 65516 (as 47 fixed for
+# fightFloorIsUseFightTimerCommand);
+# - pokemonGetTasteLike handed on tasteDataGetAisyou's -1 (a flavour the nature dislikes) as 255.
+# The other widened reads in Colosseum are listed in tools/check_calls_allow.txt with why each was left.
+diff --git a/src/game/fight_menu.c b/src/game/fight_menu.c
+index 4dd7d7f..f02b4c2 100644
+--- a/src/game/fight_menu.c
++++ b/src/game/fight_menu.c
+@@ -518,7 +518,7 @@ s32 fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon(u32 ctx, u32 actor, u32
+     extern s32 menuFightOpenPokemon(u32, u32, u32, u32, u8);
+     extern void fightWaitFrames(u32);
+     extern void menuFightStatusSetActive(u32, u32);
+-    extern s32 fightTrainerTimeOutSelectIrekaeFightPokemon(u32, u32, u32);
++    extern s16 fightTrainerTimeOutSelectIrekaeFightPokemon(u32, u32, u32);
+     extern s32 fightTrainerGetStatus(u32, u32, u32, u16);
+ 
+     extern s32 pokemonGetStatus__c1450(u32, u32, u32, u32);
+@@ -558,7 +558,7 @@ s32 fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon(u32 ctx, u32 actor, u32
+         if (fightFloorIsUseFightTimerCommand(0) == 1 && fightTimerCommandIsOver() == 1 && choice < 0) {
+         timeout:
+             if ((u8)reopen == 0) {
+-                return fightTrainerTimeOutSelectIrekaeFightPokemon(ctx, actor, param);
++                return (s32)fightTrainerTimeOutSelectIrekaeFightPokemon(ctx, actor, param);
+             }
+             goto failed;
+         }
+@@ -1154,7 +1154,7 @@ s32 fightMenuFightTrainerAgbHeroSelectIrekaeFightPokemon(u32 ctx, u32 param1, u3
+     extern s32 fn_80089F70(u32);
+     extern s32 fn_80089F58__c1249(u32);
+     extern s32 pokemonGetStatus__c1274(u32, u32, u32, u32);
+-    extern s32 fightTrainerTimeOutSelectIrekaeFightPokemon(u32, s32, u32);
++    extern s16 fightTrainerTimeOutSelectIrekaeFightPokemon(u32, s32, u32);
+     extern s32 menuIsCheck__c1299(u32);
+     extern void menuCloseCustom__c1321(u32, u32, u32);
+     u16 side;
+@@ -1240,7 +1240,7 @@ s32 fightMenuFightTrainerAgbHeroSelectIrekaeFightPokemon(u32 ctx, u32 param1, u3
+         }
+ 	        if (kind == 4) {
+ 	set_select:
+-	            target = fightTrainerTimeOutSelectIrekaeFightPokemon(ctx, target, param1);
++	            target = (s32)fightTrainerTimeOutSelectIrekaeFightPokemon(ctx, target, param1);
+ 	            goto after_select;
+ 	        }
+ 	        if (kind != 5) {
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 827801d..b3dc45d 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -18167,7 +18167,7 @@ u32 _wsHitCheckJoutaiSub(void)
+     extern void fightOutPokemonSetHensinPokemonStatusId(void* trainer, u16 eventId, u32 param1, u32 param2);
+ 
+     extern u8 fightOutPokemonIsPokemonJoutaiDataId();
+-    extern s32 fn_80202108();
++    extern s16 fn_80202108();
+     extern s8 fn_80202234();
+     extern u16 fightOutPokemonGetPokemonJoutai0C();
+     extern u8 fn_8021C638();
+@@ -18265,7 +18265,7 @@ u32 _wsHitCheckJoutaiSub(void)
+                     else {
+                         sleepStep = 1;
+                     }
+-                    countValue = fn_80202108(ctx, 8);
++                    countValue = (s32)fn_80202108(ctx, 8);
+                     countValue += sleepStep;
+                     if ((s8)countValue >= fn_80202234(ctx, 8)) {
+                         fightOutPokemonWriteJoutaiDataId(ctx, (void*)8);
+@@ -18400,7 +18400,7 @@ u32 _wsHitCheckJoutaiSub(void)
+             break;
+         case 9:
+             if (fightOutPokemonIsPokemonJoutaiDataId(ctx, 9) == 1) {
+-                countValue = fn_80202108(ctx, 9);
++                countValue = (s32)fn_80202108(ctx, 9);
+                 if ((s8)countValue >= fn_80202234(ctx, 9)) {
+                     fightOutPokemonWriteJoutaiDataId(ctx, (void*)9);
+                     wsRunScript(lbl_8047B62C, lbl_80379388, 0);
+@@ -18464,7 +18464,7 @@ u32 _wsHitCheckJoutaiSub(void)
+             break;
+         case 12:
+             if (fightOutPokemonIsPokemonJoutaiDataId(ctx, 0xc) == 1) {
+-                countValue = fn_80202108(ctx, 0xc);
++                countValue = (s32)fn_80202108(ctx, 0xc);
+                 threshold = fn_80202234(ctx, 0xc);
+                 nextCount = (s8)countValue + 1;
+                 if (nextCount >= threshold) {
+diff --git a/src/game/fight_timer.c b/src/game/fight_timer.c
+index c266431..d6f245f 100644
+--- a/src/game/fight_timer.c
++++ b/src/game/fight_timer.c
+@@ -204,14 +204,14 @@ void fightTimerCommandStart(void)
+ void fightTimerCommandInit(void)
+ {
+     extern ColosseumBattleTimerState lbl_80478800;
+-    extern s32 menuCBRule_GetCommandTimeLimit(void);
++    extern s16 menuCBRule_GetCommandTimeLimit(void);
+     extern void GSthreadTerminate(u32);
+     extern void colo_online_choice_timer_init(void);
+     ColosseumBattleTimerState *state;
+     f32 limit;
+ 
+     colo_online_choice_timer_init();
+-    limit = (f32)menuCBRule_GetCommandTimeLimit();
++    limit = (f32)(s32)menuCBRule_GetCommandTimeLimit();
+     state = &lbl_80478800;
+     if (state->thread != 0) {
+         if (state->thread != 0) {
+diff --git a/src/game/pokemon_range_8011F5FC.c b/src/game/pokemon_range_8011F5FC.c
+index 4f45a9d..19af555 100644
+--- a/src/game/pokemon_range_8011F5FC.c
++++ b/src/game/pokemon_range_8011F5FC.c
+@@ -656,7 +656,7 @@ extern f32 lbl_8047CFE0;
+ extern u32 lbl_80478B48; /* NPC count (SDA) */
+ extern u32 lbl_80478F94; /* obj data base (SDA) */
+ extern void* tasteDataGetPtr(void* ptr);
+-extern u32 tasteDataGetAisyou(void* ptr, u8 val);
++extern s8 tasteDataGetAisyou(void* ptr, u8 val);
+ extern void fn_80135708(void);
+ extern void fightPokemonBiosSetMotoPokemonPtr();
+ extern void fightPokemonBiosSetEntryId();
+@@ -2496,7 +2496,7 @@ s32 pokemonGetTasteLike(u8* ptr, void* arg2) {
+     if (ptr == NULL) { return -1; }
+     val = (u8)pokemonGetStatus(ptr, 0, 0xbf, 0);
+     tmp = tasteDataGetPtr(arg2);
+-    return (s32)tasteDataGetAisyou(tmp, val);
++    return (s32)(u32)tasteDataGetAisyou(tmp, val);
+ }
+ 
+ u32 pokemonGetJoutaiMsgId(u8* ptr) {

@@ -1,0 +1,52 @@
+# A Pokemon's model that once had no room in the heap loads again later. When an archive is read but its model can't
+# be allocated (a large pack model in the Outskirt Stand), retail leaves the archive marked loaded without the model and
+# only adds references to it after that, so the model stayed missing in the summary, the PC and battle until the game
+# restarted. fn_801DE190 now drops that archive's entries and references, while no model of it is out, so the next
+# request reads it again.
+diff --git a/src/game/sequence.c b/src/game/sequence.c
+index 27a1cda..fa0f44d 100644
+--- a/src/game/sequence.c
++++ b/src/game/sequence.c
+@@ -1013,6 +1013,34 @@ BOOL wazaSequenceOwnerGet78(s32 slot) {
+ 
+ #if !defined(SEQUENCE_CANDIDATE_801DE598_ONLY) && \
+     !defined(SEQUENCE_CANDIDATE_801DE418_ONLY)
++/* Port: a Pokemon's model archive that was read, but whose model had no room in the heap (a large pack model in the
++ * Outskirt Stand). Retail leaves the archive marked loaded without its model: sequenceWaitResource then only adds a
++ * reference to it and never reads it again, and no sequence holds it to release it, so the model stayed missing until
++ * the game restarted. Its entries and every reference are dropped here, while no model of that archive is out, so the
++ * next request reads it again once there is room. */
++static void sequenceDropModelArchive(u32 group)
++{
++    extern void colo_log(const char* fmt, ...);
++    u8* entry = *(u8**)lbl_80467CC0;
++    u16 count = *(u16*)(lbl_80467CC0 + 4);
++    s32 i;
++
++    for (i = 0; i < count; i++, entry += 0x8C) {
++        if (*(u16*)(entry + 0x72) == group) {
++            return;
++        }
++    }
++    if (fn_8017B2CC(group) != 0) {
++        return;
++    }
++    fn_800F915C(group);
++    for (i = 0; i < 256 && fn_8017B2CC(group) == 0; i++) {
++        GSresReleaseById(group);
++    }
++    colo_log("models: archive 0x%x was read without its model (no room); released after %d references, so it is read again\n",
++             group, i);
++}
++
+ /**
+  * fn_801DE190 - Waza hit flash update.
+  * Address: 0x801DE190 | Size: 0x288
+@@ -1096,6 +1124,7 @@ load:
+ 
+     resourcePtr = GSresGetResource(group, resource);
+     if (resourcePtr == NULL) {
++        sequenceDropModelArchive(group); /* Port */
+         return NULL;
+     }
+     sequence = fn_801DB154();

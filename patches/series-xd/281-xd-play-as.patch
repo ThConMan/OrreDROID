@@ -1,0 +1,49 @@
+# Play as another hero in XD (host/xd/player.c): a new game's name screen first asks who to play as, on its own model
+# (colo_xd_player_choose); and floorOpenObject, which opens every people model the field, menus and cutscenes show,
+# asks colo_player_object first, which answers the hero's field model for each of Michael's.
+diff --git a/src/game/menuNameEntry.cpp b/src/game/menuNameEntry.cpp
+--- a/src/game/menuNameEntry.cpp
++++ b/src/game/menuNameEntry.cpp
+@@ -505,6 +505,9 @@
+     return ok;
+ }
+ 
++/* Port: host/xd/player.c */
++extern "C" void colo_xd_player_choose(MENU_MODEL* model);
++
+ void menuNameEntry(void) {
+     u16 buf[12];
+     MODEL_ARG arg;
+@@ -522,6 +525,10 @@
+         fadeSet(2, 0.5f);
+         fadeCheck(1);
+     }
++    /* Port: a new game asks who to play as first, on this screen's own model (host/xd/player.c) */
++    if (NameEntryWork.mode == 0) {
++        colo_xd_player_choose(&MenuModel);
++    }
+     if (ModeData[NameEntryWork.mode].defCount > 0) {
+         int again = 1;
+         while (again != 0) {
+diff --git a/src/game/pxdvs/app/floor/floor.cpp b/src/game/pxdvs/app/floor/floor.cpp
+--- a/src/game/pxdvs/app/floor/floor.cpp
++++ b/src/game/pxdvs/app/floor/floor.cpp
+@@ -633,6 +633,9 @@
+     return floorDataBiosGetGroupID((void*)floorDataBiosGetCurrentPtr());
+ }
+ 
++/* Port: host/xd/player.c, the hero played as */
++extern "C" u32 colo_player_object(u32 id);
++
+ void* floorOpenObject(u32 id) {
+     u8 isScene = 0;
+     switch (id) {
+@@ -650,6 +653,8 @@
+         }
+         break;
+     }
++    /* Port: one of Michael's models opens as the hero's, when another is played as (host/xd/player.c) */
++    id = colo_player_object(id);
+     if (id == 0) {
+         GSlogWrite("Error!! %s: objID is zero\n", __FUNCTION__);
+         return 0;

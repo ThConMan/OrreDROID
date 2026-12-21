@@ -1,0 +1,22 @@
+# Generations 5 and 6's moves (host/gen6_moves.inc) where the game's own code decides: its Protect command (wsCmd77)
+# protects by the move's effect, Protect's (111), and counts the uses in a row after Protect, Detect or Endure, so King's
+# Shield and Spiky Shield (effects of the port's) ask the port which they are.
+diff --git a/src/game/fight_range_exact_8021CB58.c b/src/game/fight_range_exact_8021CB58.c
+index d02b372..340c4ed 100644
+--- a/src/game/fight_range_exact_8021CB58.c
++++ b/src/game/fight_range_exact_8021CB58.c
+@@ -593,8 +593,13 @@ void wsCmd77(void) {
+     effectId = (u16)fn_8011BEB4(0, moveId, 9, 0);
+     fieldF1 = (u16)fn_8012640C(ctx1, 0, 0xf1, 0);
+     fieldFC = (u8)fn_8012640C(ctx1, 0, 0xfc, 0);
++    /* port: generation 6's King's Shield and Spiky Shield protect as Protect does, and count in a row with it
++     * (host/gen6_moves.inc) */
++    extern u32 colo_gen6_protect_effect(u32 effect, u32 move);
++    extern int colo_gen6_protect_move(u32 move);
++    effectId = (u16)colo_gen6_protect_effect(effectId, moveId);
+ 
+-    if (fieldF1 != 0xb6 && fieldF1 != 0xc5 && fieldF1 != 0xcb) {
++    if (fieldF1 != 0xb6 && fieldF1 != 0xc5 && fieldF1 != 0xcb && !colo_gen6_protect_move(fieldF1)) {
+         fieldFC = 0;
+         fn_801254B4(ctx1, 0, 0xfc, 0, 0);
+     }

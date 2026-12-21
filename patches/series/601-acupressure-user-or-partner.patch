@@ -1,0 +1,39 @@
+# Acupressure (Platinum's RANGE_USER_OR_ALLY) is aimed at the user or its partner, an aim Colosseum's moves don't have: the
+# launcher's row aims it at the user (as Focus Energy's), and in a double battle the GC hero's move menu opens the target
+# menu with the user and its partner in it (host/gen4.c colo_gen4_select_user_or_ally), where the game would choose the
+# user without asking. Any other move, and a single battle, go on as before.
+diff --git a/src/game/fight_menu.c b/src/game/fight_menu.c
+index f02b4c2..47dd88a 100644
+--- a/src/game/fight_menu.c
++++ b/src/game/fight_menu.c
+@@ -2003,6 +2003,22 @@ u32 _fightMenuFightTrainerGcHeroOpenMenuSubWaza__FP13FIGHT_TRAINERP15FightOutPok
+     }
+     lbl_8047B678 = 0;
+     attacker = carrier;
++    {
++      /* port: a move aimed at its user or the user's partner (Acupressure), whose row is the user's: in a double
++       * battle the target menu offers those two (host/gen4.c; 1 for any other move, 0 when backed out of) */
++      extern u32 colo_gen4_select_user_or_ally(u32 user, u32 move, u32 side, u32 out_count);
++      result = colo_gen4_select_user_or_ally(carrier, waza, side, num);
++    }
++    if (result == 0)
++    {
++      continue;
++    }
++    if (result != 1)
++    {
++      target = result;
++    }
++    else
++    {
+     result = fightSeqSelectTarget(attacker, waza, side, _fightMenuFightTrainerGcHeroOpenMenuSubWazaSelectDefensePokemon__FP15FightOutPokemonUsUs, 1, 0, -1);
+     target = result;
+     if (((fn_801F18DC(0) == 1) && (lbl_8047B678 == 0)) && (num >= 2))
+@@ -2012,6 +2028,7 @@ u32 _fightMenuFightTrainerGcHeroOpenMenuSubWaza__FP13FIGHT_TRAINERP15FightOutPok
+         continue;
+       }
+     }
++    }
+     if (target == 0)
+     {
+       continue;

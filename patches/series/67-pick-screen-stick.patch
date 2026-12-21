@@ -1,0 +1,55 @@
+# The choosing screen before a Battle Mode or online battle takes its picks from the Control Pad alone (menuCBEntryPadInput,
+# and fn_800676EC for looking at a Pokemon with R held). On a keyboard the arrow keys and WASD are the Control Stick, so
+# a player there pressed them and nothing was picked. The stick's direction now counts as the pad's on this screen
+# (host/online.c, colo_pick_stick).
+diff --git a/src/game/menu/menuCB_range_80062948.c b/src/game/menu/menuCB_range_80062948.c
+index 6df07cc..05cc2a6 100644
+--- a/src/game/menu/menuCB_range_80062948.c
++++ b/src/game/menu/menuCB_range_80062948.c
+@@ -1576,6 +1576,7 @@ void fn_80063AD4(u8* context, UICmdMsg* msg)
+ void fn_800676EC(u8* context)
+ {
+     extern u32 fn_800F7BC4(s32);
++    extern u32 colo_pick_stick(s32 device, s32 held);
+     extern s32 toolentryTaisenGetControlerType(s32);
+ 
+     extern void fn_800679C0__c297(u8*, s32);
+@@ -1585,7 +1586,7 @@ void fn_800676EC(u8* context)
+     u32 mask;
+     s32 selection;
+ 
+-    buttons = fn_800F7BC4(1);
++    buttons = fn_800F7BC4(1) | colo_pick_stick(1, 1);
+     if ((buttons & 0x20) != 0) {
+         if (toolentryTaisenGetControlerType(0) == 1) {
+             switch (*(s32*)&lbl_803A9F08[0]) {
+@@ -1593,7 +1594,7 @@ void fn_800676EC(u8* context)
+                 if (lbl_803A9F08[4] == 0) {
+                     u16 maxPokemon;
+ 
+-                    buttons = fn_800F7BC4(1);
++                    buttons = fn_800F7BC4(1) | colo_pick_stick(1, 1);
+                     selection = -1;
+                     maxPokemon = toolentryTaisenGetPokemonNum(0, COLO_NO_VALUE, COLO_NO_VALUE);
+                     if (buttons & 1) {
+@@ -1630,7 +1631,7 @@ void fn_800676EC(u8* context)
+                 fn_800679C0__c297(context, 1);
+                 break;
+             case 2:
+-                buttons = fn_800F7BC4(1);
++                buttons = fn_800F7BC4(1) | colo_pick_stick(1, 1);
+                 mask = 0;
+                 switch (*(s32*)&lbl_803A9F08[0xC]) {
+                 case 0: mask = 1; break;
+@@ -1754,6 +1755,11 @@ static inline void menuCBEntryPadInput(int player)
+ 
+     controller = toolentryTaisenGetControlerType(player);
+     buttons = fn_800F7BC4(controller) & ((u32 (*)(s32))GSinputButtonsChanged)(controller);
++    {
++        extern u32 colo_pick_stick(s32 device, s32 held);
++
++        buttons |= colo_pick_stick(controller, 0);
++    }
+ 
+     toolentryTaisenGetBattlePlayerID(player);
+     if ((buttons & 0x40) != 0) {

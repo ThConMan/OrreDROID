@@ -1,0 +1,17 @@
+Generation 5 and 6 Sheer Force: it takes a move's certain added effects away too (Fake Out's flinch), as Showdown deletes
+every secondary (host/gen6_abilities.inc colo_gen6_sheer_force_drops); XD: and its chance ones, and the Pledges' rainbow.
+
+diff --git a/src/game/fight_range_exact_802247D0.c b/src/game/fight_range_exact_802247D0.c
+index faa0a9c..9cb781a 100644
+--- a/src/game/fight_range_exact_802247D0.c
++++ b/src/game/fight_range_exact_802247D0.c
+@@ -280,7 +280,8 @@ void wsCmd15(void) {
+         power = 0x63;
+     }
+ 
+-    if ((lbl_80478D78[3] & 0x80) != 0 && (u8)fn_802096E8(fieldD9) == 1) {
++    extern int colo_gen6_sheer_force_drops(void);   /* port: Sheer Force takes a certain added effect too (host/gen6_abilities.inc) */
++    if ((lbl_80478D78[3] & 0x80) != 0 && (u8)fn_802096E8(fieldD9) == 1 && !colo_gen6_sheer_force_drops()) {
+         lbl_80478D78[3] = lbl_80478D78[3] & 0x7f;
+         fightSeqSetTsuikaKouka(0, 0x80);
+         goto skipIncrement;

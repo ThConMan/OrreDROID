@@ -1,0 +1,33 @@
+# A Pokemon's personality value is two random draws, which the decomp writes as one expression, (GSrand() & 0xFFFF) | (GSrand() << 16),
+# in pokemonCreate and in pokemonCreateRndFit's helper. C leaves the order of the two calls open. The original compiler makes the right one
+# first, so on the console the first draw is the high half; clang makes the left one first, so the port had the first draw as the low half.
+# From the same random state the port then gave a different nature and gender (shininess is the same either way), and pokemonCreateRndFit,
+# which draws until a nature and gender fit, took a different number of draws, so every roll after it (the rest of a trainer's party, a
+# battle's damage and accuracy) left the console's sequence. Here the first draw is taken first, in a statement of its own. The decomp keeps
+# the single expression: written in two statements, the original compiler no longer reproduces retail's main.dol.
+diff --git a/src/game/pokemon_range_8011F5FC.c b/src/game/pokemon_range_8011F5FC.c
+index f59b083..4f45a9d 100644
+--- a/src/game/pokemon_range_8011F5FC.c
++++ b/src/game/pokemon_range_8011F5FC.c
+@@ -3790,7 +3790,10 @@ void pokemonCreate(u8* ptr, u32 pokemon_data_id, u32 level, const void* attest)
+     pokemonInit(ptr);
+     pokemonSetStatus(ptr, 0, 0x6E, 0, pokemon_data_id & 0xFFFF);
+ 
+-    pokemonSetStatus(ptr, 0, 0x6F, 0, (GSrand() & 0xFFFF) | (GSrand() << 16));
++    {
++        u32 high = GSrand() << 16;   /* the first draw, as on the console */
++        pokemonSetStatus(ptr, 0, 0x6F, 0, (GSrand() & 0xFFFF) | high);
++    }
+ 
+     gamedataAttestBiosCopy((void*)pokemonGetStatus(ptr, 0, 0x70, 0), attest);
+     pokemonSetStatus(ptr, 0, 0x77, 0,
+@@ -3854,7 +3857,8 @@ void pokemonCreate(u8* ptr, u32 pokemon_data_id, u32 level, const void* attest)
+  * Exact with GC/1.3.2 only; see the RULE-EXCEPTION notes below.
+  */
+ static inline u32 pokemonCreateRndFitRand32(void) {
+-    return (GSrand() & 0xFFFF) | (GSrand() << 16);
++    u32 high = GSrand() << 16;   /* the first draw, as on the console */
++    return (GSrand() & 0xFFFF) | high;
+ }
+ 
+ /*

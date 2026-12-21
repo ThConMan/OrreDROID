@@ -1,0 +1,18 @@
+# Diamond and Pearl's items (past XD's key items, host/gen4.c) in the bag, under Generation 4's rules. item.cpp's own
+# check of an item number (itemIdOk) stops at the game's item count, and only itemDataCheckValid knew of the port's
+# items: taking a Gen 4 item from a Pokemon (or swapping it for another) found no room for it in the bag
+# (itemCheckAddItemDataIdAry), and adding, finding and sorting records would have skipped it. It now lets those numbers
+# past the count when the rules give them rows, as itemDataCheckValid does.
+diff --git a/src/game/pxdvs/app/item/item.cpp b/src/game/pxdvs/app/item/item.cpp
+index 4580b0f..049e35a 100644
+--- a/src/game/pxdvs/app/item/item.cpp
++++ b/src/game/pxdvs/app/item/item.cpp
+@@ -81,7 +81,7 @@ static void _itemSortAry(ITEM* ary, u16 n, u8 mode);
+ 
+ static inline bool itemIdOk(u16 id) {
+     if (itemDB_GetName(id) == 0) return false;
+-    if (id >= *item_data_index_number) return false;
++    if (id >= *item_data_index_number && !colo_gen4_rules()) return false;   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+     return true;
+ }
+ 

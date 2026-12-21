@@ -1,0 +1,41 @@
+# XD: the particle engine's containers reach their fields by name, so move effects that start from a nested emitter
+# (Sludge Bomb and Shadow Ball among them) and 3D shape particles show again.
+# peContainer has virtual functions. CodeWarrior puts its vtable pointer after the fields (started at 0x19, activeList
+# at 0x10); clang puts it first (started at 0x1D, activeList at 0x14). peContainer.cpp sets started by name, but
+# peEmitter.cpp's PEC/PECR and peShape.cpp's PSC read the console's offsets in XD's CodeWarrior branch, so a nested
+# emitter's container never counted as started: Emit returned 0, no particle was made, and every move whose effect is
+# an emitter of emitters drew nothing. peShapeContainer::Update likewise never ran. Both now use the #else branch's
+# member access under COLO_XD, as THIS_F does (game/gcfield.h). PEN/PED/PEI (no vtable) were checked to match.
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/peEmitter.cpp b/src/game/pxdvs/GSAPI/GSparticle/peEmitter.cpp
+index 68e9998..34516ac 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/peEmitter.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/peEmitter.cpp
+@@ -439,6 +439,14 @@ enum GSgfxLayerType { GSgfxLayerType_draft_dummy };
+ #define PENR PEN
+ #define PE_EMITTER_NODE_SIZE PE_NODE_SIZE(0x104, peEmitterNodeE)
+ #endif
++#if defined(__MWERKS__) && defined(COLO_XD)
++/* peContainer has virtual functions: CodeWarrior puts its vtable pointer after the fields (started at 0x19), clang
++   puts it first (started at 0x1D), so a container's fields are reached by name, as peContainer.cpp does */
++#undef PEC
++#undef PECR
++#define PEC(x, T, off, m) (*(T)&((peEmitterContainer*)(x))->m)
++#define PECR PEC
++#endif
+ inline peEmitterContainer::peEmitterContainer(peEmitterNode* e, _peEmitter* em, unsigned short n) : peContainer(e, PE_EMITTER_NODE_SIZE, n) {
+     peEmitterNode* node;
+     peEmitterNode* next;
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/peShape.cpp b/src/game/pxdvs/GSAPI/GSparticle/peShape.cpp
+index 9d827f4..06ab046 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/peShape.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/peShape.cpp
+@@ -757,7 +757,8 @@ extern "C++" {
+ #define PE_NEXT(n) PE_NODE_LINK28(n)
+ #define PE_PREV(n) PE_NODE_LINK2C(n)
+ #define PE_DEPTH(n) PE_NODE_F(n, f32, 0x84)
+-#ifdef __MWERKS__
++/* (XD: by name, as peShapeContainer's vtable pointer is first under clang and after the fields under CodeWarrior) */
++#if defined(__MWERKS__) && !defined(COLO_XD)
+ #define PSC(T, off, m) (*(T*)((u8*)this + (off)))
+ #else
+ #define PSC(T, off, m) (*(T*)&this->m)

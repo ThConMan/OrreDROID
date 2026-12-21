@@ -1,0 +1,100 @@
+# Shadowtrade (host/xd/shadowtrade.c): a Shadow Pokemon received from another save gets an id of its own, one of the
+# save's records 0x54..0x7F past the disc's story ids or, past those, an entry from 0x100 up that the port keeps in a
+# sidecar beside the save, and its record remembers the story id N it came as. darkPokemonGetDarkPokemon, which every
+# use of a record by id goes through, gives the sidecar's record for an id from 0x100. The disc's Shadow table (DDPK)
+# has no rows for those ids, so its two lookups (deckGetDeckDarkPokemon, DeckDarkPokemon::getDeckDarkPokemonObj), which
+# every read by Shadow id goes through (shadow moves, gauge maximum, levels, catch values, bonus EXP, Hyper pattern,
+# Miror B.'s escape flag, the meters keyed by the record's own id), read N's row for it (colo_xd_shadow_story, the id
+# itself for any other). The loops over every id by index (the story's met/snagged/purified counts, the story count,
+# Miror B.'s candidates) skip such an entry: it is no story Shadow.
+diff --git a/src/game/pxdvs/app/deck/deck.cpp b/src/game/pxdvs/app/deck/deck.cpp
+index 320e456..51dfece 100644
+--- a/src/game/pxdvs/app/deck/deck.cpp
++++ b/src/game/pxdvs/app/deck/deck.cpp
+@@ -1167,7 +1167,10 @@ void deckInitDarkPokemon(void) {
+     }
+ }
+ 
++extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadowtrade entries (host/xd/shadowtrade.c) */
++
+ DeckDarkPokemon* deckGetDeckDarkPokemon(u32 index) {
++    index = colo_xd_shadow_story(index);   /* port: a traded-in Shadow's entry reads its story id's row */
+     if (index < 0x80) {
+         return &_deckDarkPokemon[index];
+     }
+@@ -1197,6 +1200,7 @@ DeckPokemon* DeckPokemon::getDeckPokemonObj(u32 index) {
+ }
+ 
+ DeckDarkPokemon* DeckDarkPokemon::getDeckDarkPokemonObj(u32 index) {
++    index = colo_xd_shadow_story(index);   /* port: a traded-in Shadow's entry reads its story id's row */
+     if (_deckDarkPokemonSize <= index) {
+         return 0;
+     }
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+index 013fcaa..585490d 100644
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadowtrade entries (host/xd/shadowtrade.c) */
+ /* port: the lock on a Shadow Pokemon's first roll (host/shiny.c, COLO_SHINY_SHADOW) */
+ extern "C" signed char colo_xd_shadow_rare(void);
+ #include <dolphin/types.h>
+@@ -1370,6 +1371,9 @@ static u8 _fightTrainer_GetListUnderTakerDarkPoke(u8* list) {
+     DeckDarkPokemon* deckDark;
+ 
+     for (i = 0; i < 0x80; i++) {
++        if (colo_xd_shadow_story(i) != i) {   /* port: a traded-in Shadow's entry is never Miror B.'s */
++            continue;
++        }
+         deckDark = DeckDarkPokemon::getDeckDarkPokemonObj(i);
+         dark = darkPokemonGetDarkPokemon(i);
+         if (dark->getStatus() != 2) {
+diff --git a/src/game/pxdvs/app/pokemon/darkPokemon.cpp b/src/game/pxdvs/app/pokemon/darkPokemon.cpp
+index 84c5867..2ce6f9d 100644
+--- a/src/game/pxdvs/app/pokemon/darkPokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/darkPokemon.cpp
+@@ -1,3 +1,5 @@
++extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadowtrade entries (host/xd/shadowtrade.c) */
++extern "C" void* colo_xd_shadow_side(unsigned int id);
+ #include <dolphin/types.h>
+ #ifndef __MWERKS__
+ #include <game/gcdata.h>
+@@ -137,6 +139,9 @@ s32 darkpokemonScenarioPokemonIterate(darkpokemonIterateListener* listener) {
+         return 0;
+     }
+     for (i = 0; i < deckGetDarkPokemonSize(); i++) {
++        if (colo_xd_shadow_story(i) != i) {   /* port: a traded-in Shadow's entry is no story Shadow */
++            continue;
++        }
+         DeckDarkPokemon* deck = deckGetDeckDarkPokemon(i);
+         DarkPokemon* dark = darkPokemonGetDarkPokemon(i);
+         if (deck != NULL && dark != NULL && deck->isScenarioPokemon() && listener->exec(i, deck, dark) == 0) {
+@@ -195,6 +200,9 @@ DarkPokemon* darkPokemonGetDarkPokemon(u32 p0) {
+     if (p0 < 0x80U) {
+         return (DarkPokemon *)(temp_r3 + (p0 * 0x48));
+     }
++    if (p0 >= 0x100U) {   /* port: Shadowtrade's entries past the save's records, in a sidecar */
++        return (DarkPokemon *)colo_xd_shadow_side(p0);
++    }
+     return NULL;
+ }
+ }
+diff --git a/src/game/pxdvs/app/pokemon/darkPokemonBios.cpp b/src/game/pxdvs/app/pokemon/darkPokemonBios.cpp
+index a7366b6..38a4d23 100644
+--- a/src/game/pxdvs/app/pokemon/darkPokemonBios.cpp
++++ b/src/game/pxdvs/app/pokemon/darkPokemonBios.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadowtrade entries (host/xd/shadowtrade.c) */
+ #include <game/pcret.h>
+ #include <game/pxdvs/app/hero/hero.hpp>
+ #include <game/statusval.h>
+@@ -45,6 +46,9 @@ u32 darkpokemonBiosGetScenarioNum(void) {
+     u16 i;
+     u32 count = 0;
+     for (i = 0; i < deckGetDarkPokemonSize(); i++) {
++        if (colo_xd_shadow_story(i) != i) {   /* port: a traded-in Shadow's entry is no story Shadow */
++            continue;
++        }
+         DeckDarkPokemon* deck = deckGetDeckDarkPokemon(i);
+         if (deck != NULL && deck->isScenarioPokemon()) {
+             count++;

@@ -1,0 +1,161 @@
+# The Ability Capsule and Ability Patch (host/abilityitems.c), under generation 6's items: the bag's USE (bagItemUse)
+# asks colo_ability_item_use first, outside battle, which uses an item the port adds as a use function would (their rows
+# have none), and the coupon exchange's goods (the shop locations of type 2 to 4, which share one list) come from
+# colo_ability_goods, which adds them. And the Pokemon the player can get (a Shadow Pokemon, a gift) go through
+# colo_found_pokemon once their personality is set, which gives one in ten its hidden ability (host/species.c).
+# pokemonCreate clears the hidden ability mark (colo_new_pokemon): pokemonInit leaves the ability flag byte as it was and
+# pokemonCreate sets it only half the time, so a Pokemon made in a reused buffer could have kept a mark. Other items,
+# shops and Pokemon are the game's own.
+diff --git a/src/game/fight_trainer_range_801F7F80.c b/src/game/fight_trainer_range_801F7F80.c
+index f768041..2cb040e 100644
+--- a/src/game/fight_trainer_range_801F7F80.c
++++ b/src/game/fight_trainer_range_801F7F80.c
+@@ -13,6 +13,7 @@
+ #include "game/pokemon.h"
+ #include "game/fight_action.h"
+ extern u32 colo_cheat_shadow_personality(u16 darkIndex, u32 rnd);   /* port: cheats (host/cheats.c) */
++extern void colo_found_pokemon(void* pokemon);   /* port: one in ten has its hidden ability (host/species.c) */
+ 
+ extern void* memcpy(void* destination, const void* source, u32 size);
+ 
+@@ -1293,6 +1294,7 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(
+                 darkPokemonSetFlag24(darkIndex, i, value);
+             }
+         }
++        colo_found_pokemon(pokemon);   /* port: a Shadow Pokemon, by its personality (host/species.c) */
+     }
+     pokemonResetBasisStatus(pokemon);
+     return 1;
+diff --git a/src/game/gs_event_exec.c b/src/game/gs_event_exec.c
+index b3d5512..f8a80a2 100644
+--- a/src/game/gs_event_exec.c
++++ b/src/game/gs_event_exec.c
+@@ -979,6 +979,7 @@ after:
+ 
+ /* bagItemUse - 0x80013F80 | size: 0x17c */
+ extern u32 lbl_8047A2E0;
++extern s32 colo_ability_item_use(u32 item, s32* out);   /* port: host/abilityitems.c */
+ typedef s32 (*MusicFp)(u16, s32*);
+ extern MusicFp itemDataBiosGetFieldUseFunc();
+ extern MusicFp itemDataBiosGetBattleUseFunc();
+@@ -1022,6 +1023,12 @@ s32 bagItemUse(s32 entry_idx, s32 target_n, s32* out) { void* colo_r3_1 = 0;
+     idx = 0;
+ after:
+     id = (u16)idx;
++    if ((s32)lbl_8047A2E0 == 0) {   /* port: an item the port adds that is used from the bag (host/abilityitems.c) */
++        r = colo_ability_item_use(id, out);
++        if (r >= 0) {
++            return r == 0 ? 0 : 3;
++        }
++    }
+     (colo_r3_1 = (void*)itemDataBiosGetPtr(id));
+     if ((s32)lbl_8047A2E0 == 0) {
+         fp = itemDataBiosGetFieldUseFunc(colo_r3_1);
+diff --git a/src/game/hero_pokemon.c b/src/game/hero_pokemon.c
+index 9157950..297db97 100644
+--- a/src/game/hero_pokemon.c
++++ b/src/game/hero_pokemon.c
+@@ -1477,6 +1477,7 @@ void heroPokemonGetCelebi() { colo_asm_missing("heroPokemonGetCelebi"); }
+ 
+ 
+ #else
++extern void colo_found_pokemon(void* pokemon);   /* port: one in ten has its hidden ability (host/species.c) */
+ u32 heroPokemonGetCelebi(u8* arg1) {
+     extern u32 gamedataGetStatus__c81(u32 a, u32 b);
+     extern void gamedataAttestCreate__c197(u32* a, u32 b, u32 c, u8 d, u8 e);
+@@ -1501,6 +1502,7 @@ u32 heroPokemonGetCelebi(u8* arg1) {
+     pokemonSetCatchStatus__c458(buf, 0xff, 0xa, 4, 1, 0x7991, GSmsgGetGSchar__c382(0x12af));
+     tmp = pokemonCreateRndFit__c529(buf, -1, -1, 0, 0x7991);
+     pokemonSetStatus(buf, 0, 0x6f, 0, tmp);
++    colo_found_pokemon(buf);   /* port: a gift, by its personality (host/species.c) */
+     pokemonResetBasisStatus__c594(buf);
+     memoDataSet__c660(0, buf);
+     return (u32)heroGetPokemon__c716(arg1, buf, 1);
+@@ -1538,6 +1540,7 @@ u32 heroPokemonGetPikachu(u8* arg1) {
+     tmp = pokemonCreateRndFit__c992(buf, -1, -1, 0, 0x7991);
+     pokemonSetStatus(buf, 0, 0x6f, 0, tmp);
+     pokemonDoItemSoubi__c1122(buf, 0xca, 1);
++    colo_found_pokemon(buf);   /* port: a gift, by its personality (host/species.c) */
+     pokemonResetBasisStatus__c1026(buf);
+     memoDataSet__c1059(0, buf);
+     return (u32)heroGetPokemon__c1091(arg1, buf, 1);
+@@ -1573,6 +1576,7 @@ u32 heroPokemonGetHouou(u8* arg1) {
+     pokemonSetCatchStatus__c1263(buf, 0xff, 0x46, 4, 0, 0x2740, GSmsgGetGSchar__c1238(0x12ad));
+     tmp = pokemonCreateRndFit__c1288(buf, -1, -1, 0, 0x2740);
+     pokemonSetStatus(buf, 0, 0x6f, 0, tmp);
++    colo_found_pokemon(buf);   /* port: a gift, by its personality (host/species.c) */
+     pokemonResetBasisStatus__c1313(buf);
+     memoDataSet__c1336(0, buf);
+     return (u32)heroGetPokemon__c1358(arg1, buf, 1);
+@@ -1602,6 +1606,7 @@ u32 heroPokemonGetPrasle(u32 arg1) {
+     pokemonSetCatchStatus__c1442(local, 0xfe, 0xd, 4, 0, 0x911D, msg);
+     tmp = pokemonCreateRndFit__c1464(local, -1, -1, 0, 0x911D);
+     pokemonSetStatus(local, 0, 0x6f, 0, tmp);
++    colo_found_pokemon(local);   /* port: a gift, by its personality (host/species.c) */
+     pokemonResetBasisStatus__c1485(local);
+     memoDataSet__c1506(0, local);
+     return (u32)heroGetPokemon__c1526(arg1, local, 1);
+@@ -1634,6 +1639,7 @@ u32 heroPokemonGetEifie(u32 arg1) {
+     pokemonSetStatus(buf, 0, 0x6f, 0, tmp);
+     pokemonSetStatus(buf, 0, 0x79, 0, 0x3ff4);
+     pokemonSetStatus(buf, 0, 0x99, 0, 0xdc);
++    colo_found_pokemon(buf);   /* port: a gift, by its personality (host/species.c) */
+     pokemonResetBasisStatus__c1614(buf);
+     return (u32)heroCatchPokemon__c1631(arg1, buf, 0xfe, 4, 0);
+ }
+@@ -1665,6 +1671,7 @@ u32 heroPokemonGetBlacky(u32 arg1) {
+     pokemonSetStatus(buf, 0, 0x6f, 0, tmp);
+     pokemonSetStatus(buf, 0, 0x79, 0, 0x4a6f);
+     pokemonSetStatus(buf, 0, 0x99, 0, 0xdc);
++    colo_found_pokemon(buf);   /* port: a gift, by its personality (host/species.c) */
+     pokemonResetBasisStatus__c1695(buf);
+     return (u32)heroCatchPokemon__c1705(arg1, buf, 0xfe, 4, 0);
+ }
+diff --git a/src/game/menuShop.c b/src/game/menuShop.c
+index 680e7e0..821f098 100644
+--- a/src/game/menuShop.c
++++ b/src/game/menuShop.c
+@@ -14,6 +14,7 @@
+ 
+ #include "game/records/lbl_80266E80.h"
+ #include "dolphin/types.h"
++u16* colo_ability_goods(u32 mode, u16* goods);   /* port: host/abilityitems.c */
+ 
+ /* Cross-TU: declared file-scope in game/menuNameEntry.c (the segment this
+  * file was split from originally shared one translation unit with); redeclared
+@@ -2205,6 +2206,7 @@ static inline u32 shopOpenItemList(ShopListMenu* params, u32 loc, u8 mode, u8 fl
+     count = 0;
+     params->selection = &lbl_8047A3F8;
+     list = (u16*)lbl_80478E44 + ((u16*)lbl_80478E54)[loc * 2 + 1];
++    list = colo_ability_goods(mode, list);   /* port: the coupon exchange's added goods (host/abilityitems.c) */
+     p = list;
+     while (*p != 0) {
+         p++;
+@@ -2717,6 +2719,7 @@ void fn_8002C408(s32 mapIdx, u8 mode)
+         money = shopGetMoney(type, &params.work);
+         cheapest = 0x98967F;
+         list = (u16*)lbl_80478E44 + *(u16*)(lbl_80478E54 + 2 + mapIdx * 4);
++        list = colo_ability_goods(mode, list);   /* port: the coupon exchange's added goods (host/abilityitems.c) */
+         p = list;
+         count = 0;
+         while (*p != 0) {
+diff --git a/src/game/pokemon_range_8011F5FC.c b/src/game/pokemon_range_8011F5FC.c
+index a4f4098..21accf2 100644
+--- a/src/game/pokemon_range_8011F5FC.c
++++ b/src/game/pokemon_range_8011F5FC.c
+@@ -458,6 +458,7 @@ extern void fn_801EEB34(void);
+ 
+ extern void gamedataAttestBiosCopy(void* dst, const void* src);
+ void pokemonCreate(u8* ptr, u32 pokemon_data_id, u32 level, const void* attest);
++extern void colo_new_pokemon(void* pokemon);   /* port: host/species.c */
+ u32 pokemonCreateRndFit(u8*, s8, s8, s8, u32);
+ extern void fadeSet(u16, f32);
+ extern void fadeCheck(u32 wait);
+@@ -3792,6 +3793,7 @@ void pokemonCreate(u8* ptr, u32 pokemon_data_id, u32 level, const void* attest)
+     }
+ 
+     pokemonInit(ptr);
++    colo_new_pokemon(ptr);   /* port: no hidden ability mark left from the buffer (host/species.c) */
+     pokemonSetStatus(ptr, 0, 0x6E, 0, pokemon_data_id & 0xFFFF);
+ 
+     {

@@ -1,0 +1,43 @@
+# As patches/series/830 for Colosseum: a stat change from a move's added effect (fightSeqSetTsuikaKouka's
+# fightSeqCondChgAct) plays its animation (fightSeqFightEffect, _fightSeqFightEffectStatusUpDown) by UserWork's stat change
+# byte, which the added effect never set. The one-stage changes went past it (the effect byte picks the animation); a
+# two-stage one (Acid Spray, Seed Flare) played whatever the byte last held: another stat's (Growl's Attack), or with no
+# stat named at all the byte's amount as a sequence of its own, one of the generic ones (a Poke Ball's, with the
+# Pokemon's cry; a faint's), and the battle could wait on it for good. The added effect sets the byte to its change, as
+# the game's held items do (_fightSeqSoubiItemCheckTurnSubAbiCntUp).
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 8665226..7aff3df 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -3066,6 +3066,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+         case 0x15:
+             if (fightSeqCondChgAct(0x10, ServerWork[3] - 0xE, (u16)self, 0) == 0) {
+                 UserWork[0x160A4] = ServerWork[3] & 0x3F;
++                UserWork[0x1601E] = (u8)(0x10 | (ServerWork[3] - 0xE));   /* port: the change, for its animation (series-xd 830) */
+                 UserWork[0x160A5] = 0;
+                 fightSeq_CallWazaSeq(WAZA_CondUpTsuikaMsg);
+             }
+@@ -3079,6 +3080,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+         case 0x1C:
+             if (fightSeqCondChgAct(0x90, ServerWork[3] - 0x15, (u16)self, 0) == 0) {
+                 UserWork[0x160A4] = ServerWork[3] & 0x3F;
++                UserWork[0x1601E] = (u8)(0x90 | (ServerWork[3] - 0x15));   /* port: the change, for its animation (series-xd 830) */
+                 UserWork[0x160A5] = 0;
+                 fightSeq_CallWazaSeq(WAZA_CondDownTsuikaMsg);
+             }
+@@ -3092,6 +3094,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+         case 0x2D:
+             if (fightSeqCondChgAct(0x20, ServerWork[3] - 0x26, (u16)self, 0) == 0) {
+                 UserWork[0x160A4] = ServerWork[3] & 0x3F;
++                UserWork[0x1601E] = (u8)(0x20 | (ServerWork[3] - 0x26));   /* port: the change, for its animation (series-xd 830) */
+                 UserWork[0x160A5] = 0;
+                 fightSeq_CallWazaSeq(WAZA_CondUpTsuikaMsg);
+             }
+@@ -3105,6 +3108,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+         case 0x34:
+             if (fightSeqCondChgAct(0xA0, ServerWork[3] - 0x2D, (u16)self, 0) == 0) {
+                 UserWork[0x160A4] = ServerWork[3] & 0x3F;
++                UserWork[0x1601E] = (u8)(0xA0 | (ServerWork[3] - 0x2D));   /* port: the change, for its animation (series-xd 830) */
+                 UserWork[0x160A5] = 0;
+                 fightSeq_CallWazaSeq(WAZA_CondDownTsuikaMsg);
+             }

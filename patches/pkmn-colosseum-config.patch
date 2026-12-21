@@ -1,0 +1,983 @@
+diff --git a/config/GC6E01/common_rel/symbols.txt b/config/GC6E01/common_rel/symbols.txt
+index e16556388..5d93c1c60 100644
+--- a/config/GC6E01/common_rel/symbols.txt
++++ b/config/GC6E01/common_rel/symbols.txt
+@@ -99,8 +99,6 @@ lbl_125_data_2D2C = .data:0x00002D2C; // type:object size:0x42D60
+ lbl_125_data_45A8C = .data:0x00045A8C; // type:object size:0x8
+ lbl_125_data_45A94 = .data:0x00045A94; // type:object size:0x3A50
+ lbl_125_data_494E4 = .data:0x000494E4; // type:object size:0xEB60
+-// Message resource 0x58044..0x647B4: typed prefix, source templates and readable catalogues.
+-// Full resource coverage remains recorded in docs/DATA_MATCHING.md.
+ lbl_125_data_58044 = .data:0x00058044; // type:object size:0x3F20
+ lbl_125_data_5BF64 = .data:0x0005BF64; // type:object size:0x90
+ lbl_125_data_5BFF4 = .data:0x0005BFF4; // type:object size:0x9C
+@@ -115,10 +113,9 @@ lbl_125_data_61E46 = .data:0x00061E46; // type:object size:0x31
+ lbl_125_data_61E77 = .data:0x00061E77; // type:object size:0x11F2
+ lbl_125_data_63069 = .data:0x00063069; // type:object size:0x5
+ lbl_125_data_6306E = .data:0x0006306E; // type:object size:0x1094
+-lbl_125_data_64102 = .data:0x00064102; // type:object size:0xC
++lbl_125_data_64102 = .data:0x00064102; // type:object size:0xC data:wstring
+ lbl_125_data_6410E = .data:0x0006410E; // type:object size:0x6A6
+ lbl_125_data_647B4 = .data:0x000647B4; // type:object size:0x124E0
+-// Message resource 0x76C94..0x89CFC: preserve its base and complete extent.
+ lbl_125_data_76C94 = .data:0x00076C94; // type:object size:0x4568
+ lbl_125_data_7B1FC = .data:0x0007B1FC; // type:object size:0x6C
+ lbl_125_data_7B268 = .data:0x0007B268; // type:object size:0x5849
+@@ -130,7 +127,6 @@ lbl_125_data_85FFD = .data:0x00085FFD; // type:object size:0x17
+ lbl_125_data_86014 = .data:0x00086014; // type:object size:0x3774
+ lbl_125_data_89788 = .data:0x00089788; // type:object size:0x234
+ lbl_125_data_899BC = .data:0x000899BC; // type:object size:0x340
+-// Complete GS VM bank: typed prefix followed by compiled semantic source.
+ lbl_125_data_89CFC = .data:0x00089CFC; // type:object size:0x9C
+ lbl_125_data_89D98 = .data:0x00089D98; // type:object size:0x1F1C
+ lbl_125_data_8BCB4 = .data:0x0008BCB4; // type:object size:0x20
+diff --git a/config/GC6E01/splits.txt b/config/GC6E01/splits.txt
+index 4d0a786f2..12a0e3966 100644
+--- a/config/GC6E01/splits.txt
++++ b/config/GC6E01/splits.txt
+@@ -11,6 +11,24 @@ Sections:
+ 	.sdata2     type:rodata align:32
+ 	.sbss2      type:bss align:4
+ 
++game/data/sbss2_8047E700.c:
++	.sbss2      start:0x8047E700 end:0x8047E708
++
++game/data/sbss_80478DC0.c:
++	.sbss       start:0x80478DC0 end:0x8047A6E0
++
++game/data/sdata_80478820.c:
++	.sdata      start:0x80478820 end:0x804788D8
++
++game/data/sdata_804788D8.c:
++	.sdata      start:0x804788D8 end:0x80478950
++
++game/data/sdata_80478950.c:
++	.sdata      start:0x80478950 end:0x80478958
++
++game/data/sdata_80478958.c:
++	.sdata      start:0x80478958 end:0x80478970
++
+ game/data/bss_8039A700.c:
+ 	.bss        start:0x8039A700 end:0x8039E700
+ 
+@@ -52,6 +70,9 @@ game/gs_task_residual_80006908.c:
+ game/data/data_802E28F0.c:
+ 	.data       start:0x802E28F0 end:0x802E4B78
+ 
++game/data/data_802E4B78.c:
++	.data       start:0x802E4B78 end:0x802E4B96
++
+ game/data/data_802E4B98.c:
+ 	.data       start:0x802E4B98 end:0x802E4C80
+ 
+@@ -755,6 +776,9 @@ game/data/bss_803D6E40.c:
+ game/data/bss_803F6E40.c:
+ 	.bss        start:0x803F6E40 end:0x803FB380
+ 
++game/data/bss_803FB380.c:
++	.bss        start:0x803FB380 end:0x803FB3C8
++
+ game/data/data_802E51C8.c:
+ 	.data       start:0x802E52B8 end:0x802E52C8
+ 
+@@ -1788,6 +1812,9 @@ dolphin/sdk_r48_80099400_o2.c:
+ 	.text       start:0x80099400 end:0x80099790
+ 	.bss        start:0x803FB3C8 end:0x803FB488
+ 
++game/data/bss_803FB488.c:
++	.bss        start:0x803FB488 end:0x803FB4A0
++
+ dolphin/sdk_r48_80099790_suffix.c:
+ 	.text       start:0x80099790 end:0x8009A0E0
+ 	.data       start:0x8030FFA0 end:0x80310198
+@@ -1804,6 +1831,12 @@ dolphin/os/OSAlarm.c:
+ 	.text       start:0x8009A27C end:0x8009A92C
+ 	.sbss       start:0x8047A6E0 end:0x8047A6E8
+ 
++game/data/sbss_8047A6E8.c:
++	.sbss       start:0x8047A6E8 end:0x8047A710
++
++game/data/sbss_8047A714.c:
++	.sbss       start:0x8047A710 end:0x8047A760
++
+ dolphin/sdk_exact_8009A92C.c:
+ 	.text       start:0x8009A92C end:0x8009A9D8
+ 
+@@ -1841,6 +1874,15 @@ dolphin/os/OSError.c:
+ 	.bss        start:0x803FB4F0 end:0x803FB538
+ 	.sdata      start:0x80478990 end:0x80478998
+ 
++game/data/sdata_80478998.c:
++	.sdata      start:0x80478998 end:0x804789A8
++
++game/data/bss_803FB538.c:
++	.bss        start:0x803FB538 end:0x803FB820
++
++dolphin/os/OSReset_data.c:
++	.bss        start:0x803FB820 end:0x803FB840
++
+ game/data/data_80310CD8.c:
+ 	.data       start:0x80310CD8 end:0x80311818
+ 
+@@ -1889,9 +1931,15 @@ dolphin/sdk_candidate_8009ED70.c:
+ game/data/data_80311868.c:
+ 	.data       start:0x80311868 end:0x803119B8
+ 
++game/data/data_803119B8.c:
++	.data       start:0x803119B8 end:0x803119EF
++
+ game/data/data_803119F0.c:
+ 	.data       start:0x803119F0 end:0x80311A24
+ 
++game/data/data_80311A24.c:
++	.data       start:0x80311A24 end:0x80311AC8
++
+ dolphin/os/OSMemory_exact_8009F1B8.c:
+ 	.text       start:0x8009F1B8 end:0x8009F54C
+ 
+@@ -1913,9 +1961,6 @@ dolphin/sdk_candidate_8009FADC.c:
+ dolphin/os/OSState_fn_8009FAEC.c:
+ 	.text       start:0x8009FAEC end:0x8009FAF8
+ 
+-dolphin/os/OSReset_data.c:
+-	.bss        start:0x803FB820 end:0x803FB840
+-
+ dolphin/os/OSReset_candidate_prefix.c:
+ 	.text       start:0x8009FAF8 end:0x8009FE38
+ 
+@@ -1944,6 +1989,9 @@ dolphin/os/OSThread.c:
+ 	.sdata      start:0x804789A8 end:0x804789AC
+ 	.sbss       start:0x8047A760 end:0x8047A76C
+ 
++game/data/sdata_804789B0.c:
++	.sdata      start:0x804789B0 end:0x804789B8
++
+ dolphin/os/OSTime_range_800A2778.c:
+ 	.text       start:0x800A2778 end:0x800A27FC
+ 
+@@ -2014,16 +2062,28 @@ crt/__start.c:
+ 	.init       start:0x80003100 end:0x80003458
+ 	.sbss       start:0x8047A770 end:0x8047A778
+ 
++game/data/sbss_8047A778.c:
++	.sbss       start:0x8047A778 end:0x8047A780
++
+ dolphin/dvd/DVDLow.c:
+ 	.text       start:0x800A3EB0 end:0x800A4CF0
+ 	.bss        start:0x803FC290 end:0x803FC360
+ 	.sdata      start:0x804789B8 end:0x804789BC
+ 	.sbss       start:0x8047A780 end:0x8047A7C8
+ 
++game/data/sdata_804789C0.c:
++	.sdata      start:0x804789C0 end:0x804789E8
++
++game/data/bss_803FC360.c:
++	.bss        start:0x803FC360 end:0x803FC3F8
++
+ dolphin/dvd/DVDFs.c:
+ 	.text       start:0x800A4CF0 end:0x800A4D28
+ 	.sbss       start:0x8047A7C8 end:0x8047A7D8
+ 
++game/data/sbss_8047A7D8.c:
++	.sbss       start:0x8047A7D8 end:0x8047A838
++
+ dolphin/dvd/dvdfs_range_800A4D28.c:
+ 	.text       start:0x800A4D28 end:0x800A5624
+ 
+@@ -2111,12 +2171,21 @@ dolphin/dvd/DVD_range_800A7880.c:
+ game/data/data_80311C00.c:
+ 	.data       start:0x80311C00 end:0x80311CB8
+ 
++game/data/data_80311CB8.c:
++	.data       start:0x80311CB8 end:0x80311D36
++
+ game/data/data_80311D38.c:
+ 	.data       start:0x80311D38 end:0x80311DB8
+ 
++game/data/data_80311DB8.c:
++	.data       start:0x80311DB8 end:0x80311E54
++
+ game/data/data_80311E54.c:
+ 	.data       start:0x80311E54 end:0x80311FEC
+ 
++game/data/data_80311FEC.c:
++	.data       start:0x80311FEC end:0x80312078
++
+ dolphin/dvd/DVD_exact_800A7CCC.c:
+ 	.text       start:0x800A7CCC end:0x800A7DE8
+ 
+@@ -2147,12 +2216,24 @@ dolphin/vi/vi.c:
+ 	.sdata      start:0x804789F8 end:0x80478A08
+ 	.sbss       start:0x8047A848 end:0x8047A8A0
+ 
++game/data/sbss_8047A8A0.c:
++	.sbss       start:0x8047A8A0 end:0x8047A978
++
++game/data/sdata_80478A08.c:
++	.sdata      start:0x80478A08 end:0x80478AB8
++
++game/data/data_803124B8.c:
++	.data       start:0x803124B8 end:0x80312500
++
+ game/data/data_80312500.c:
+ 	.data       start:0x80312500 end:0x80312554
+ 
+ game/data/data_80312558.c:
+ 	.data       start:0x80312558 end:0x803125A0
+ 
++game/data/data_803125A0.c:
++	.data       start:0x803125A0 end:0x803125E8
++
+ game/data/data_803125E8.c:
+ 	.data       start:0x803125E8 end:0x80312668
+ 
+@@ -2191,6 +2272,9 @@ dolphin/dsp_task.c:
+ 	.text       start:0x800AE9FC end:0x800AF280
+ 	.data       start:0x80312668 end:0x803127A8
+ 
++game/data/data_803127A8.c:
++	.data       start:0x803127A8 end:0x803127EE
++
+ game/data/data_803127F0_prefix.c:
+ 	.data       start:0x803127F0 end:0x80312AE0
+ 
+@@ -2207,6 +2291,9 @@ dolphin/sdk_range_800AF8A0.c:
+ 	.text       start:0x800AF8A0 end:0x800B016C
+ 	.bss        start:0x803FC620 end:0x803FC840
+ 
++game/data/bss_803FC840.c:
++	.bss        start:0x803FC840 end:0x803FC860
++
+ dolphin/sdk_exact_800B016C.c:
+ 	.text       start:0x800B016C end:0x800B0174
+ 
+@@ -2279,6 +2366,15 @@ dolphin/sdk_candidate_800B5C5C.c:
+ 	.sbss       start:0x8047A978 end:0x8047A9A0
+ 	.sdata2     start:0x8047C2E0 end:0x8047C308
+ 
++game/data/sbss_8047A9A0.c:
++	.sbss       start:0x8047A9A0 end:0x8047A9F0
++
++game/data/bss_803FCDD8.c:
++	.bss        start:0x803FCDD8 end:0x803FED60
++
++game/data/bss_803FED64.c:
++	.bss        start:0x803FED60 end:0x803FFFB0
++
+ dolphin/sdk_exact_800B6FE0.c:
+ 	.text       start:0x800B6FE0 end:0x800B71F0
+ 
+@@ -2507,6 +2603,9 @@ trk/TRKDispatch_range_800BF53C.c:
+ trk/TRKRestoreFlags.c:
+ 	.data       start:0x80313818 end:0x803138B0
+ 
++crt/ansi_files_data.c:
++	.data       start:0x803138B0 end:0x803139F0
++
+ game/data/rodata_8026FA34.c:
+ 	.rodata     start:0x8026FA34 end:0x8026FA40
+ 
+@@ -2675,6 +2774,9 @@ crt/global_destructor_chain_exact_800C4668.c:
+ 	.text       start:0x800C4668 end:0x800C46B0
+ 	.sbss       start:0x8047A9F0 end:0x8047A9F4
+ 
++game/data/sbss_8047A9F8.c:
++	.sbss       start:0x8047A9F8 end:0x8047AA1C
++
+ crt/runtime.c:
+ 	.text       start:0x800C46B0 end:0x800C4D8C
+ 	.rodata     start:0x8026FE58 end:0x8026FE70
+@@ -2688,9 +2790,6 @@ dolphin/sdk_r52_800C4D8C_suffix.c:
+ crt/exit.c:
+ 	.text       start:0x800C4E44 end:0x800C5458
+ 
+-crt/ansi_files_data.c:
+-	.data       start:0x803138B0 end:0x803139F0
+-
+ dolphin/sdk_range_800C5458.c:
+ 	.text       start:0x800C5458 end:0x800C754C
+ 	.rodata     start:0x8026FF00 end:0x8026FFE0
+@@ -2740,6 +2839,9 @@ crt/printf_residual_800C8864.c:
+ game/data/sdata2_8047C418.c:
+ 	.sdata2     start:0x8047C418 end:0x8047C4A0
+ 
++game/data/sdata_80478AC0.c:
++	.sdata      start:0x80478AC0 end:0x80478AD8
++
+ crt/string_range_800CA78C.c:
+ 	.text       start:0x800CA78C end:0x800CA7FC
+ 
+@@ -2768,6 +2870,9 @@ crt/math_e_log_800CB814.c:
+ 	.sbss       start:0x8047AA20 end:0x8047AA28
+ 	.sdata2     start:0x8047C5F8 end:0x8047C678
+ 
++game/data/sbss_8047AA28.c:
++	.sbss       start:0x8047AA28 end:0x8047AA50
++
+ crt/math_e_pow_800CBA90.c:
+ 	.text       start:0x800CBA90 end:0x800CC2C0
+ 	.rodata     start:0x80270048 end:0x80270078
+@@ -2869,6 +2974,15 @@ dolphin/si/SI_range_800CF764.c:
+ 	.sdata      start:0x80478AD8 end:0x80478ADC
+ 	.sbss       start:0x8047AA50 end:0x8047AA60
+ 
++game/data/sbss_8047AA60.c:
++	.sbss       start:0x8047AA60 end:0x8047AAF8
++
++game/data/sdata_80478AE0.c:
++	.sdata      start:0x80478AE0 end:0x80478AE8
++
++game/data/bss_804001B0.c:
++	.bss        start:0x804001B0 end:0x804007E8
++
+ game/data/data_80313F48.c:
+ 	.data       start:0x80313FB0 end:0x80314060
+ 
+@@ -2990,6 +3104,9 @@ game/gs_gfx_layer_candidate_800D6B00.c:
+ 	.text       start:0x800D6B00 end:0x800D7230
+ 	.bss        start:0x804007E8 end:0x80400948
+ 
++game/data/bss_80400948.c:
++	.bss        start:0x80400948 end:0x80400F30
++
+ game/gs_gfx_layer_exact_800D7230.c:
+ 	.text       start:0x800D7230 end:0x800D76A8
+ 
+@@ -3090,6 +3207,12 @@ game/gs_log.cpp:
+ game/data/sdata2_8047CAC8.c:
+ 	.sdata2     start:0x8047CAC8 end:0x8047CAF8
+ 
++game/data/sbss_8047AB18.c:
++	.sbss       start:0x8047AB18 end:0x8047AF18
++
++game/data/bss_804011B8.c:
++	.bss        start:0x804011B8 end:0x80401C10
++
+ game/data/data_80315490.c:
+ 	.data       start:0x80315490 end:0x803155B0
+ 
+@@ -3195,6 +3318,9 @@ game/gs_mem.c:
+ 	.text       start:0x800E202C end:0x800E3604
+ 	.sdata      start:0x80478AF0 end:0x80478AF8
+ 
++game/data/sdata_80478AF8.c:
++	.sdata      start:0x80478AF8 end:0x80478B00
++
+ game/gs_model_main.c:
+ 	.text       start:0x800E3604 end:0x800E3928
+ 	.sdata2     start:0x8047CB58 end:0x8047CB60
+@@ -3404,9 +3530,15 @@ game/gs_model_anim_suffix_exact_800ED4D4.c:
+ game/data/data_803155D0.c:
+ 	.data       start:0x803155D0 end:0x80315678
+ 
++game/data/data_80315678.c:
++	.data       start:0x80315678 end:0x80315690
++
+ game/data/data_80315690.c:
+ 	.data       start:0x80315690 end:0x8035B060
+ 
++game/data/data_8035B060.c:
++	.data       start:0x8035B060 end:0x8035B088
++
+ game/gs_model_anim_suffix_candidate_800ED8C4.c:
+ 	.text       start:0x800ED8C4 end:0x800EE044
+ 	.sdata2     start:0x8047CC80 end:0x8047CC90
+@@ -3499,6 +3631,12 @@ game/gs_vm.c:
+ 	.sdata2     start:0x8047CCB8 end:0x8047CCC8
+ 	.sbss2      start:0x8047E710 end:0x8047E718
+ 
++game/data/sbss2_8047E718.c:
++	.sbss2      start:0x8047E718 end:0x8047E728
++
++game/data/sdata_80478B08.c:
++	.sdata      start:0x80478B08 end:0x80478BF8
++
+ game/data/rodata_80271300.c:
+ 	.rodata     start:0x80271300 end:0x80271E00
+ 
+@@ -3681,6 +3819,9 @@ game/win_msg_exact_80105A3C.c:
+ 	.text       start:0x80105A3C end:0x80106F98
+ 	.data       start:0x8035B0F8 end:0x8035B3F0
+ 
++game/data/data_8035B3F0.c:
++	.data       start:0x8035B3F0 end:0x8035B3FE
++
+ game/win_sequence.c:
+ 	.text       start:0x80106F98 end:0x801070F4
+ 
+@@ -3702,27 +3843,45 @@ game/data/bss_80408400_prefix.c:
+ game/data/data_8035B430.c:
+ 	.data       start:0x8035B430 end:0x8035B448
+ 
++game/data/data_8035B448.c:
++	.data       start:0x8035B448 end:0x8035B466
++
+ game/data/data_8035B468.c:
+ 	.data       start:0x8035B468 end:0x8035B4FC
+ 
+ game/data/data_8035B500.c:
+ 	.data       start:0x8035B500 end:0x8035B878
+ 
++game/data/data_8035B878.c:
++	.data       start:0x8035B878 end:0x8035B8A0
++
+ game/data/data_8035B8A0.c:
+ 	.data       start:0x8035B8A0 end:0x8035B904
+ 
+ game/data/data_8035B904.c:
+ 	.data       start:0x8035B904 end:0x8035B950
+ 
++game/data/data_8035B950.c:
++	.data       start:0x8035B950 end:0x8035B96B
++
+ game/data/data_8035B96C.c:
+ 	.data       start:0x8035B96C end:0x8035B988
+ 
++game/data/data_8035B988.c:
++	.data       start:0x8035B988 end:0x8035B9F8
++
+ game/data/data_8035B9F8.c:
+ 	.data       start:0x8035B9F8 end:0x8035BA10
+ 
++game/data/data_8035BA10.c:
++	.data       start:0x8035BA10 end:0x8035BA48
++
+ game/data/data_8035BA48.c:
+ 	.data       start:0x8035BA48 end:0x8035BA60
+ 
++game/data/data_8035BA60.c:
++	.data       start:0x8035BA60 end:0x8035BB50
++
+ game/data/data_8035BB50.c:
+ 	.data       start:0x8035BB50 end:0x8035BB88
+ 
+@@ -4549,6 +4708,9 @@ musyx/runtime/synth.c:
+ game/data/sdata2_8047D3B0.c:
+ 	.sdata2     start:0x8047D3B0 end:0x8047D3B8
+ 
++game/data/sbss_8047AF60.c:
++	.sbss       start:0x8047AF60 end:0x8047AF66
++
+ game/data/bss_80435FF8.c:
+ 	.bss        start:0x80435FF8 end:0x80445F30
+ 
+@@ -4581,6 +4743,9 @@ musyx/runtime/synthvoice.c:
+ 	.bss        start:0x80445F50 end:0x80446F10
+ 	.sbss       start:0x8047AFD0 end:0x8047AFE8
+ 
++game/data/sbss_8047AFE8.c:
++	.sbss       start:0x8047AFE8 end:0x8047B030
++
+ game/data/bss_80446F10.c:
+ 	.bss        start:0x80446F10 end:0x80448440
+ 
+@@ -4637,6 +4802,9 @@ musyx/runtime/snd3d.c:
+ 	.sbss       start:0x8047B030 end:0x8047B050
+ 	.sdata2     start:0x8047D468 end:0x8047D4B8
+ 
++game/data/sbss_8047B050.c:
++	.sbss       start:0x8047B050 end:0x8047B128
++
+ musyx/runtime/snd_init.c:
+ 	.text       start:0x8015FE88 end:0x8015FFDC
+ 
+@@ -4668,6 +4836,9 @@ musyx/runtime/hardware.c:
+ 	.sdata      start:0x80478BF8 end:0x80478C08
+ 	.sdata2     start:0x8047D4D8 end:0x8047D4F0
+ 
++game/data/sdata_80478C08.c:
++	.sdata      start:0x80478C08 end:0x80478C38
++
+ game/data/rodata_80273548.c:
+ 	.rodata     start:0x80273548 end:0x802737B8
+ 
+@@ -4808,6 +4979,12 @@ game/generator.c:
+ 	.sbss       start:0x8047B180 end:0x8047B1A0
+ 	.sdata2     start:0x8047D6B0 end:0x8047D720
+ 
++game/data/sbss_8047B1A0.c:
++	.sbss       start:0x8047B1A0 end:0x8047B1F0
++
++game/data/sdata_80478C40.c:
++	.sdata      start:0x80478C40 end:0x80478C50
++
+ game/data/rodata_80273A00.c:
+ 	.rodata     start:0x80273A00 end:0x80273D98
+ 
+@@ -5018,6 +5195,9 @@ game/people/people.c:
+ game/data/sdata2_8047D8A8.c:
+ 	.sdata2     start:0x8047D8A8 end:0x8047D908
+ 
++game/data/sbss_8047B1F8.c:
++	.sbss       start:0x8047B1F8 end:0x8047B220
++
+ game/data/rodata_802741F8.c:
+ 	.rodata     start:0x802741F8 end:0x802744F0
+ 
+@@ -5121,6 +5301,9 @@ hsd/displayfunc.c:
+ hsd/hsd_sdata2_8047DA18.c:
+ 	.sdata2     start:0x8047DA18 end:0x8047DA30
+ 
++game/data/sbss_8047B260.c:
++	.sbss       start:0x8047B260 end:0x8047B268
++
+ game/data/bss_80465378.c:
+ 	.bss        start:0x80465378 end:0x804653A8
+ 
+@@ -5261,6 +5444,9 @@ hsd/shadow.c:
+ 	.sbss       start:0x8047B310 end:0x8047B318
+ 	.sdata2     start:0x8047DDB8 end:0x8047DE00
+ 
++game/data/sbss_8047B318.c:
++	.sbss       start:0x8047B318 end:0x8047B358
++
+ game/data/bss_80465710.c:
+ 	.bss        start:0x80465710 end:0x80465728
+ 
+@@ -5298,6 +5484,9 @@ hsd/texpdag.c:
+ 	.sdata2     start:0x8047DEA8 end:0x8047DEB0
+ 	.sbss2      start:0x8047E730 end:0x8047E738
+ 
++game/data/sdata_80478CA8.c:
++	.sdata      start:0x80478CA8 end:0x80478D00
++
+ hsd/tobj.c:
+ 	.text       start:0x801BBAC8 end:0x801BF098
+ 	.rodata     start:0x80275638 end:0x802756F8
+@@ -5331,9 +5520,15 @@ hsd/hsd_sdata2_8047DF58.c:
+ game/battle_sdata2_8047DF90.c:
+ 	.sdata2     start:0x8047DF90 end:0x8047DF98
+ 
++game/data/sbss_8047B398.c:
++	.sbss       start:0x8047B398 end:0x8047B3D0
++
+ game/data/bss_80466DE8.c:
+ 	.bss        start:0x80466DE8 end:0x804670E8
+ 
++game/data/data_8036DCA8.c:
++	.data       start:0x8036DCA8 end:0x8036DCB7
++
+ game/data/rodata_802757F0.c:
+ 	.rodata     start:0x802757F0 end:0x802758E8
+ 
+@@ -5481,6 +5676,9 @@ game/memcard.c:
+ 	.sbss       start:0x8047B3D0 end:0x8047B3D8
+ 	.sdata2     start:0x8047E160 end:0x8047E180
+ 
++game/data/sbss_8047B3D8.c:
++	.sbss       start:0x8047B3D8 end:0x8047B460
++
+ game/data/bss_80467378.c:
+ 	.bss        start:0x80467378 end:0x80467C80
+ 
+@@ -5785,6 +5983,18 @@ dolphin/thp/THPPlayer.c:
+ 	.sbss       start:0x8047B468 end:0x8047B480
+ 	.sdata2     start:0x8047E4A8 end:0x8047E4B0
+ 
++game/data/sdata_80478D08.c:
++	.sdata      start:0x80478D08 end:0x80478D78
++
++game/data/sdata_80478D78.c:
++	.sdata      start:0x80478D78 end:0x80478D80
++
++game/data/sdata_80478D80.c:
++	.sdata      start:0x80478D80 end:0x80478D98
++
++game/data/sdata_80478D98.c:
++	.sdata      start:0x80478D98 end:0x80478DB4
++
+ dolphin/thp/THPAudioDecode.c:
+ 	.text       start:0x801E4AC4 end:0x801E4EF0
+ 	.bss        start:0x8046AE20 end:0x8046C190
+@@ -5802,6 +6012,9 @@ dolphin/thp/THPDec.c:
+ 	.sbss       start:0x8047B4A0 end:0x8047B5B8
+ 	.sdata2     start:0x8047E4B0 end:0x8047E4D0
+ 
++game/data/sbss_8047B5B8.c:
++	.sbss       start:0x8047B5B8 end:0x8047B670
++
+ game/data/bss_8046D630.c:
+ 	.bss        start:0x8046D630 end:0x804782E0
+ 
+@@ -6180,6 +6393,9 @@ game/data/data_80379A3C.c:
+ game/data/data_80379BF4.c:
+ 	.data       start:0x80379BF4 end:0x8038FF64
+ 
++game/data/data_8038FF64.c:
++	.data       start:0x8038FF64 end:0x8038FFFC
++
+ game/data/data_8038FFFC.c:
+ 	.data       start:0x8038FFFC end:0x8039A028
+ 
+@@ -6569,6 +6785,9 @@ game/fight_trainer_ai_waza_value_candidate_80245FC4.c:
+ game/data/data_8039A648.c:
+ 	.data       start:0x8039A648 end:0x8039A690
+ 
++game/data/data_8039A690.c:
++	.data       start:0x8039A690 end:0x8039A6A6
++
+ game/data/data_8039A6A8.c:
+ 	.data       start:0x8039A6A8 end:0x8039A6B8
+ 
+@@ -6737,9 +6956,18 @@ game/gba/GBA.c:
+ 	.bss        start:0x804782E0 end:0x804787E0
+ 	.sbss       start:0x8047B670 end:0x8047B678
+ 
++game/data/sbss_8047B678.c:
++	.sbss       start:0x8047B678 end:0x8047B684
++
+ game/data/bss_804787E0.c:
+ 	.bss        start:0x804787E0 end:0x80478800
+ 
++game/data/bss_80478800.c:
++	.bss        start:0x80478800 end:0x80478820
++
++game/data/data_8039A6C8.c:
++	.data       start:0x8039A6C8 end:0x8039A6DB
++
+ game/gba/GBARead.c:
+ 	.text       start:0x8025F524 end:0x8025F618
+ 
+@@ -6826,248 +7054,8 @@ game/gs_range_80266250_exact.c:
+ crt/__start_mem_80003458.c:
+ 	.init       start:0x80003458 end:0x800034AC
+ 
+-# Reconstructed MetroTRK hardware-vector assembly. Keep its physical owner
+-# separate from the six exact C helpers on either side.
+ crt/interrupt_vectors:
+ 	.init       start:0x800034AC end:0x800053E0
+ 
+ crt/__start_mem_800053E0.c:
+ 	.init       start:0x800053E0 end:0x80005544
+-
+-# Retained upstream source data; disjoint from the completed code owners.
+-game/data/data_802E4B78.c:
+-	.data       start:0x802E4B78 end:0x802E4B96
+-
+-game/data/sbss_8047A6E8.c:
+-	.sbss       start:0x8047A6E8 end:0x8047A710
+-
+-game/data/sdata_80478998.c:
+-	.sdata      start:0x80478998 end:0x804789A8
+-
+-game/data/bss_803FB538.c:
+-	.bss        start:0x803FB538 end:0x803FB820
+-
+-game/data/data_803119B8.c:
+-	.data       start:0x803119B8 end:0x803119EF
+-
+-game/data/sdata_804789B0.c:
+-	.sdata      start:0x804789B0 end:0x804789B8
+-
+-game/data/sbss_8047A778.c:
+-	.sbss       start:0x8047A778 end:0x8047A780
+-
+-game/data/sdata_804789C0.c:
+-	.sdata      start:0x804789C0 end:0x804789E8
+-
+-game/data/bss_803FC360.c:
+-	.bss        start:0x803FC360 end:0x803FC3F8
+-
+-game/data/sbss_8047A7D8.c:
+-	.sbss       start:0x8047A7D8 end:0x8047A838
+-
+-game/data/data_80311CB8.c:
+-	.data       start:0x80311CB8 end:0x80311D36
+-
+-game/data/data_80311FEC.c:
+-	.data       start:0x80311FEC end:0x80312078
+-
+-game/data/data_80311DB8.c:
+-	.data       start:0x80311DB8 end:0x80311E54
+-
+-game/data/sbss_8047A8A0.c:
+-	.sbss       start:0x8047A8A0 end:0x8047A978
+-
+-game/data/sdata_80478A08.c:
+-	.sdata      start:0x80478A08 end:0x80478AB8
+-
+-game/data/data_803127A8.c:
+-	.data       start:0x803127A8 end:0x803127EE
+-
+-game/data/bss_803FC840.c:
+-	.bss        start:0x803FC840 end:0x803FC860
+-
+-game/data/bss_803FCDD8.c:
+-	.bss        start:0x803FCDD8 end:0x803FED60
+-
+-game/data/sbss_8047A9F8.c:
+-	.sbss       start:0x8047A9F8 end:0x8047AA1C
+-
+-game/data/sdata_80478AC0.c:
+-	.sdata      start:0x80478AC0 end:0x80478AD8
+-
+-game/data/sdata_80478AE0.c:
+-	.sdata      start:0x80478AE0 end:0x80478AE8
+-
+-game/data/bss_804001B0.c:
+-	.bss        start:0x804001B0 end:0x804007E8
+-
+-game/data/bss_80400948.c:
+-	.bss        start:0x80400948 end:0x80400F30
+-
+-game/data/bss_804011B8.c:
+-	.bss        start:0x804011B8 end:0x80401C10
+-
+-game/data/sdata_80478AF8.c:
+-	.sdata      start:0x80478AF8 end:0x80478B00
+-
+-game/data/sdata_80478B08.c:
+-	.sdata      start:0x80478B08 end:0x80478BF8
+-
+-game/data/data_8035B3F0.c:
+-	.data       start:0x8035B3F0 end:0x8035B3FE
+-
+-game/data/data_8035B448.c:
+-	.data       start:0x8035B448 end:0x8035B466
+-
+-game/data/data_8035B950.c:
+-	.data       start:0x8035B950 end:0x8035B96B
+-
+-game/data/sbss_8047AF60.c:
+-	.sbss       start:0x8047AF60 end:0x8047AF66
+-
+-game/data/sbss_8047AFE8.c:
+-	.sbss       start:0x8047AFE8 end:0x8047B030
+-
+-game/data/sdata_80478C08.c:
+-	.sdata      start:0x80478C08 end:0x80478C38
+-
+-game/data/sbss_8047B1A0.c:
+-	.sbss       start:0x8047B1A0 end:0x8047B1F0
+-
+-game/data/sdata_80478C40.c:
+-	.sdata      start:0x80478C40 end:0x80478C50
+-
+-game/data/sbss_8047B1F8.c:
+-	.sbss       start:0x8047B1F8 end:0x8047B220
+-
+-game/data/sbss_8047B260.c:
+-	.sbss       start:0x8047B260 end:0x8047B268
+-
+-game/data/sdata_80478CA8.c:
+-	.sdata      start:0x80478CA8 end:0x80478D00
+-
+-game/data/data_8036DCA8.c:
+-	.data       start:0x8036DCA8 end:0x8036DCB7
+-
+-game/data/data_8039A690.c:
+-	.data       start:0x8039A690 end:0x8039A6A6
+-
+-game/data/sbss_8047B678.c:
+-	.sbss       start:0x8047B678 end:0x8047B684
+-
+-game/data/bss_80478800.c:
+-	.bss        start:0x80478800 end:0x80478820
+-
+-game/data/data_8039A6C8.c:
+-	.data       start:0x8039A6C8 end:0x8039A6DB
+-
+-game/data/bss_803FB380.c:
+-	.bss        start:0x803FB380 end:0x803FB3C8
+-
+-game/data/bss_803FB488.c:
+-	.bss        start:0x803FB488 end:0x803FB4A0
+-
+-# Zero-initialized owners reconstructed from the existing symbol boundaries.
+-game/data/sbss2_8047E700.c:
+-	.sbss2      start:0x8047E700 end:0x8047E708
+-
+-game/data/sbss_80478DC0.c:
+-	.sbss       start:0x80478DC0 end:0x8047A6E0
+-
+-game/data/sbss_8047A714.c:
+-	.sbss       start:0x8047A710 end:0x8047A760
+-
+-game/data/sbss_8047A9A0.c:
+-	.sbss       start:0x8047A9A0 end:0x8047A9F0
+-
+-game/data/bss_803FED64.c:
+-	.bss        start:0x803FED60 end:0x803FFFB0
+-
+-game/data/sbss_8047AA28.c:
+-	.sbss       start:0x8047AA28 end:0x8047AA50
+-
+-game/data/sbss_8047AA60.c:
+-	.sbss       start:0x8047AA60 end:0x8047AAF8
+-
+-game/data/sbss_8047AB18.c:
+-	.sbss       start:0x8047AB18 end:0x8047AF18
+-
+-game/data/sbss2_8047E718.c:
+-	.sbss2      start:0x8047E718 end:0x8047E728
+-
+-game/data/sbss_8047B050.c:
+-	.sbss       start:0x8047B050 end:0x8047B128
+-
+-game/data/sbss_8047B318.c:
+-	.sbss       start:0x8047B318 end:0x8047B358
+-
+-game/data/sbss_8047B398.c:
+-	.sbss       start:0x8047B398 end:0x8047B3D0
+-
+-game/data/sbss_8047B3D8.c:
+-	.sbss       start:0x8047B3D8 end:0x8047B460
+-
+-game/data/sbss_8047B5B8.c:
+-	.sbss       start:0x8047B5B8 end:0x8047B670
+-
+-# Developer diagnostic strings reconstructed from existing source names.
+-game/data/data_80315678.c:
+-	.data       start:0x80315678 end:0x80315690
+-
+-game/data/data_8035B060.c:
+-	.data       start:0x8035B060 end:0x8035B088
+-
+-game/data/data_8035B878.c:
+-	.data       start:0x8035B878 end:0x8035B8A0
+-
+-game/data/data_8035B988.c:
+-	.data       start:0x8035B988 end:0x8035B9F8
+-
+-game/data/data_8035BA10.c:
+-	.data       start:0x8035BA10 end:0x8035BA48
+-
+-game/data/data_8035BA60.c:
+-	.data       start:0x8035BA60 end:0x8035BB50
+-
+-# SDK diagnostics/version literals reconstructed from source uses and build records.
+-game/data/data_80311A24.c:
+-	.data       start:0x80311A24 end:0x80311AC8
+-
+-game/data/data_803124B8.c:
+-	.data       start:0x803124B8 end:0x80312500
+-
+-game/data/data_803125A0.c:
+-	.data       start:0x803125A0 end:0x803125E8
+-
+-# Typed small game state; complete C arrays retain verified interior linker labels.
+-game/data/sdata_80478820.c:
+-	.sdata      start:0x80478820 end:0x804788D8
+-
+-game/data/sdata_804788D8.c:
+-	.sdata      start:0x804788D8 end:0x80478950
+-
+-# Two whole four-byte controller arrays, each with an interior mapped label.
+-game/data/sdata_80478950.c:
+-	.sdata      start:0x80478950 end:0x80478958
+-
+-game/data/sdata_80478958.c:
+-	.sdata      start:0x80478958 end:0x80478970
+-
+-# Typed battle state and sequence pairs with complete native object bounds.
+-game/data/sdata_80478D08.c:
+-	.sdata      start:0x80478D08 end:0x80478D78
+-
+-# One eight-byte flag array has original interior labels at offsets 3 and 5.
+-# The source-link view adds zero-sized labels without shortening the C array.
+-game/data/sdata_80478D78.c:
+-	.sdata      start:0x80478D78 end:0x80478D80
+-
+-game/data/sdata_80478D80.c:
+-	.sdata      start:0x80478D80 end:0x80478D98
+-
+-game/data/sdata_80478D98.c:
+-	.sdata      start:0x80478D98 end:0x80478DB4
+-
+-# Explicit initialized zeros; original symbol extents guarded before source linking.
+-game/data/data_8038FF64.c:
+-	.data       start:0x8038FF64 end:0x8038FFFC
+diff --git a/config/GC6E01/symbols.txt b/config/GC6E01/symbols.txt
+index 6a4d76654..970601dbd 100644
+--- a/config/GC6E01/symbols.txt
++++ b/config/GC6E01/symbols.txt
+@@ -9,12 +9,6 @@ __flush_cache = .init:0x80003424; // type:function size:0x34 scope:global
+ fn_80003458 = .init:0x80003458; // type:function size:0x30
+ fn_80003488 = .init:0x80003488; // type:function size:0x24
+ gTRKInterruptVectorTable = .init:0x800034AC; // type:label scope:global
+-# DTK requires a Function-kind padding marker at the start of a code-only split.
+-# This synthetic target marker describes the 7,988-byte hardware-vector template,
+-# not a callable function. Preserve its hidden status and the frozen denominator.
+-# The source owner is reconstructed assembly in src/crt/interrupt_vectors.s; its
+-# full physical .init interval is validated independently. Keep target analysis
+-# free of inferred outgoing relocations, as before this marker existed.
+ pad_00_800034AC_init = .init:0x800034AC; // type:function size:0x1F34 scope:global hidden noreloc
+ lbl_80003FF0 = .init:0x80003FF0; // type:label
+ lbl_80004000 = .init:0x80004000; // type:label
+@@ -10918,6 +10912,7 @@ lbl_803FB328 = .bss:0x803FB328; // type:object size:0x10
+ lbl_803FB338 = .bss:0x803FB338; // type:object size:0x48
+ lbl_803FB380 = .bss:0x803FB380; // type:object size:0x48 data:byte
+ lbl_803FB3C8 = .bss:0x803FB3C8; // type:object size:0xC0
++lbl_803FB488 = .bss:0x803FB488; // type:object size:0x18 data:byte
+ DriveInfo_803FB4A0 = .bss:0x803FB4A0; // type:object size:0x20 scope:local
+ __OSErrorTable = .bss:0x803FB4F0; // type:object size:0x44 scope:global data:4byte
+ lbl_803FB538 = .bss:0x803FB538; // type:object size:0x2E8 data:4byte
+@@ -10933,6 +10928,7 @@ Curr = .bss:0x803FC354; // type:object size:0xC scope:local data:4byte
+ BB2 = .bss:0x803FC360; // type:object size:0x20 scope:local
+ lbl_803FC380 = .bss:0x803FC380; // type:object size:0x20
+ DummyCommandBlock = .bss:0x803FC3A0; // type:object size:0x30 scope:local
++lbl_803FC3D0 = .bss:0x803FC3D0; // type:object size:0x28
+ WaitingQueue = .bss:0x803FC3F8; // type:object size:0x20 scope:local data:4byte
+ bb2Buf = .bss:0x803FC418; // type:object size:0x3F scope:local
+ block$16 = .bss:0x803FC458; // type:object size:0x30 scope:local
+@@ -10947,6 +10943,7 @@ lbl_803FC840 = .bss:0x803FC840; // type:object size:0x20
+ gxData = .bss:0x803FC860; // type:object size:0x4F8 scope:local
+ lbl_803FCDD8 = .bss:0x803FCDD8; // type:object size:0x28
+ gTRKBigEndian = .bss:0x803FCE00; // type:object size:0x4 scope:global data:4byte
++lbl_803FCE04 = .bss:0x803FCE04; // type:object size:0x4
+ lbl_803FCE08 = .bss:0x803FCE08; // type:object size:0x19B0
+ lbl_803FE7B8 = .bss:0x803FE7B8; // type:object size:0x18 data:4byte
+ lbl_803FE7D0 = .bss:0x803FE7D0; // type:object size:0x8 data:4byte
+@@ -11296,6 +11293,7 @@ __OSArenaLo = .sdata:0x80478988; // type:object size:0x4 scope:global data:4byte
+ lbl_80478990 = .sdata:0x80478990; // type:object size:0x4 data:4byte
+ @76 = .sdata:0x80478994; // type:object size:0x2 scope:local data:string
+ lbl_80478998 = .sdata:0x80478998; // type:object size:0x4 data:string
++lbl_8047899C = .sdata:0x8047899C; // type:object size:0x4
+ lbl_804789A0 = .sdata:0x804789A0; // type:object size:0x8 data:2byte
+ SwitchThreadCallback = .sdata:0x804789A8; // type:object size:0x4 scope:local data:4byte
+ lbl_804789B0 = .sdata:0x804789B0; // type:object size:0x8
+@@ -11329,6 +11327,7 @@ lbl_80478A48 = .sdata:0x80478A48; // type:object size:0x8 data:4byte
+ lbl_80478A50 = .sdata:0x80478A50; // type:object size:0x8 data:4byte
+ lbl_80478A58 = .sdata:0x80478A58; // type:object size:0x8 data:2byte
+ __GXVersion = .sdata:0x80478A60; // type:object size:0x4 scope:global data:4byte
++lbl_80478A64 = .sdata:0x80478A64; // type:object size:0x4
+ lbl_80478A68 = .sdata:0x80478A68; // type:object size:0x4
+ lbl_80478A6C = .sdata:0x80478A6C; // type:object size:0x4
+ lbl_80478A70 = .sdata:0x80478A70; // type:object size:0x8
+@@ -12408,6 +12407,7 @@ lbl_8047A6EC = .sbss:0x8047A6EC; // type:object size:0x4 data:4byte
+ lbl_8047A6F0 = .sbss:0x8047A6F0; // type:object size:0x4 data:4byte
+ lbl_8047A6F4 = .sbss:0x8047A6F4; // type:object size:0x4 data:4byte
+ __OSArenaHi = .sbss:0x8047A6F8; // type:object size:0x4 scope:global data:4byte
++lbl_8047A6FC = .sbss:0x8047A6FC; // type:object size:0x4
+ lbl_8047A700 = .sbss:0x8047A700; // type:object size:0x4 data:4byte
+ lbl_8047A704 = .sbss:0x8047A704; // type:object size:0x4 data:4byte
+ lbl_8047A708 = .sbss:0x8047A708; // type:object size:0x4 data:4byte
+@@ -12471,6 +12471,7 @@ FirstTimeInBootrom = .sbss:0x8047A824; // type:object size:0x4 scope:local data:
+ DVDInitialized = .sbss:0x8047A828; // type:object size:0x4 scope:local data:4byte
+ lbl_8047A82C = .sbss:0x8047A82C; // type:object size:0x4 data:4byte
+ FatalFunc = .sbss:0x8047A830; // type:object size:0x4 scope:local data:4byte
++lbl_8047A834 = .sbss:0x8047A834; // type:object size:0x4
+ lbl_8047A838 = .sbss:0x8047A838; // type:object size:0x4 data:4byte
+ bb2 = .sbss:0x8047A83C; // type:object size:0x4 scope:local data:4byte
+ idTmp = .sbss:0x8047A840; // type:object size:0x4 scope:local data:4byte
+@@ -13028,6 +13029,7 @@ lbl_8047B190 = .sbss:0x8047B190; // type:object size:0x4 data:4byte
+ lbl_8047B194 = .sbss:0x8047B194; // type:object size:0x4 data:4byte
+ lbl_8047B198 = .sbss:0x8047B198; // type:object size:0x4 data:4byte
+ lbl_8047B1A0 = .sbss:0x8047B1A0; // type:object size:0x1 data:byte
++lbl_8047B1A1 = .sbss:0x8047B1A1; // type:object size:0x1
+ lbl_8047B1A2 = .sbss:0x8047B1A2; // type:object size:0x2 data:2byte
+ lbl_8047B1A4 = .sbss:0x8047B1A4; // type:object size:0x4 data:4byte
+ lbl_8047B1A8 = .sbss:0x8047B1A8; // type:object size:0x4 data:4byte
+@@ -15464,12 +15466,3 @@ lbl_8047E720 = .sbss2:0x8047E720; // type:object size:0x8 data:4byte
+ lbl_8047E728 = .sbss2:0x8047E728; // type:object size:0x4 data:4byte
+ lbl_8047E730 = .sbss2:0x8047E730; // type:object size:0x4 data:4byte
+ lbl_8047E734 = .sbss2:0x8047E734; // type:object size:0x4 data:4byte
+-
+-lbl_803FC3D0 = .bss:0x803FC3D0; // type:object size:0x28
+-lbl_803FCE04 = .bss:0x803FCE04; // type:object size:0x4
+-lbl_8047899C = .sdata:0x8047899C; // type:object size:0x4
+-lbl_80478A64 = .sdata:0x80478A64; // type:object size:0x4
+-lbl_8047A6FC = .sbss:0x8047A6FC; // type:object size:0x4
+-lbl_8047A834 = .sbss:0x8047A834; // type:object size:0x4
+-lbl_8047B1A1 = .sbss:0x8047B1A1; // type:object size:0x1
+-lbl_803FB488 = .bss:0x803FB488; // type:object size:0x18 data:byte

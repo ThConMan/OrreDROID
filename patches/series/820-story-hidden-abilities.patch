@@ -1,0 +1,23 @@
+# Story editor: a trainer's Pokemon whose row's ability byte is 2 (which the disc's rows never have) is given its
+# species' hidden ability, where the rules have one, else its first: host/species.c colo_trainer_hidden, after
+# pokemonSetTokuseiFlag has written the byte as the Pokemon's ability flag (the launcher's src/story-edits.js writes it).
+diff --git a/src/game/fight_trainer_range_801F7F80.c b/src/game/fight_trainer_range_801F7F80.c
+index 2cb040e..bcdd2dc 100644
+--- a/src/game/fight_trainer_range_801F7F80.c
++++ b/src/game/fight_trainer_range_801F7F80.c
+@@ -14,6 +14,7 @@
+ #include "game/fight_action.h"
+ extern u32 colo_cheat_shadow_personality(u16 darkIndex, u32 rnd);   /* port: cheats (host/cheats.c) */
+ extern void colo_found_pokemon(void* pokemon);   /* port: one in ten has its hidden ability (host/species.c) */
++extern void colo_trainer_hidden(void* pokemon);   /* port: a row that asks for its hidden ability (host/species.c) */
+ 
+ extern void* memcpy(void* destination, const void* source, u32 size);
+ 
+@@ -1251,6 +1252,7 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(
+     }
+     if (tokusei >= 0) {
+         pokemonSetTokuseiFlag(pokemon, tokusei);
++        if (tokusei == 2) colo_trainer_hidden(pokemon);   /* port: the Story editor's hidden ability (host/species.c) */
+     }
+     if (item >= 0) {
+         if (item == 0) {

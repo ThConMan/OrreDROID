@@ -1,0 +1,20 @@
+# The main heap (GSmem) takes 4 MiB more than the console's 0xE80000 from the port's larger arena (host/main.c
+# colo_gsmem_extra, host/colo.h COLO_REL_BASE). Battle Revolution and pack models are bigger than the disc's: a battle with a
+# 2.5 MB model had about 50 KB of heap to spare, and opening the bag reloads every model; one that didn't fit left the
+# game with no model, and it crashed in GSmodelPopState (player report, Nov 19).
+diff --git a/src/game/main.c b/src/game/main.c
+index 44dc70f..5dced49 100644
+--- a/src/game/main.c
++++ b/src/game/main.c
+@@ -384,6 +384,11 @@ int main(int argc, char** argv) {
+      * addis r30, r31, 0xe8 => heapStart = arenaLo + (0xe8 << 16)
+      */
+     heapStart = (void*)((u32)arenaLo + 0x00E80000);
++    {
++        /* port: the main heap takes part of the room the port's arena has above the console's (host/main.c) */
++        extern u32 colo_gsmem_extra(void);
++        heapStart = (void*)((u32)heapStart + colo_gsmem_extra());
++    }
+ 
+     /* Initialize the GS memory allocator with heap region [arenaLo, heapStart) */
+     GSmemInit(0, arenaLo, heapStart);

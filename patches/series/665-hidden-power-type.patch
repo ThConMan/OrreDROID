@@ -1,0 +1,103 @@
+# Hidden Power shows its own type on the menus (host/hiddenpower.c): the move's row in the move table is Normal, so
+# every screen that draws a Pokemon's moves showed Hidden Power as NORMAL, though the battle uses the type the
+# Pokemon's IVs give it (pokemonGetMezamerupower). Where a screen asks the move table for the type of a move of a
+# Pokemon it has (the battle's move window through pokemonToMenuWazaStatus, the summary's moves, the versus battle's
+# Pokemon screen and Battle Mode's team screen), it asks colo_hidden_power_shown_type, which gives Hidden Power's type
+# from the Pokemon and any other move's as it was. Only what is drawn changes.
+diff --git a/src/game/gbaCommunication.c b/src/game/gbaCommunication.c
+index 4a14e6b..fa2426e 100644
+--- a/src/game/gbaCommunication.c
++++ b/src/game/gbaCommunication.c
+@@ -494,10 +494,12 @@ void menuStatusDrawMoveDetail(u8* context, u8* sprite)
+         case 0x165:
+             icon = 0x5D;
+             break;
+-        default:
+-            icon = fn_8010C46C(wazaGetStatus(0, move, 3, 0));
++        default: {   /* port: Hidden Power's own type (host/hiddenpower.c) */
++            extern u32 colo_hidden_power_shown_type(u32 pokemon, u32 move, u32 type);
++            icon = fn_8010C46C(colo_hidden_power_shown_type(pokemon, move, wazaGetStatus(0, move, 3, 0)));
+             break;
+         }
++        }
+         if (icon != 0) {
+             windowDrawSprite__c374(0, 0, context, icon, 0);
+         }
+diff --git a/src/game/menu/menuCB_range_80062948.c b/src/game/menu/menuCB_range_80062948.c
+index 1884bb7..9ac0300 100644
+--- a/src/game/menu/menuCB_range_80062948.c
++++ b/src/game/menu/menuCB_range_80062948.c
+@@ -463,6 +463,10 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+         if (v != 0) {
+             s32 w;
+             w = (u8) wazaDataBiosGetZokuseiDataId(wazaDataBiosGetPtr((u16) v));
++            {   /* port: Hidden Power's own type (host/hiddenpower.c) */
++                extern u32 colo_hidden_power_shown_type(u32 pokemon, u32 move, u32 type);
++                w = (u8) colo_hidden_power_shown_type((u32) h, v, w);
++            }
+             switch (w) {
+             case 0xfffe:
+                 break;
+@@ -495,6 +499,10 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+         if (v != 0) {
+             s32 w;
+             w = (u8) wazaDataBiosGetZokuseiDataId(wazaDataBiosGetPtr((u16) v));
++            {   /* port: Hidden Power's own type (host/hiddenpower.c) */
++                extern u32 colo_hidden_power_shown_type(u32 pokemon, u32 move, u32 type);
++                w = (u8) colo_hidden_power_shown_type((u32) h, v, w);
++            }
+             switch (w) {
+             case 0xfffe:
+                 break;
+@@ -527,6 +535,10 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+         if (v != 0) {
+             s32 w;
+             w = (u8) wazaDataBiosGetZokuseiDataId(wazaDataBiosGetPtr((u16) v));
++            {   /* port: Hidden Power's own type (host/hiddenpower.c) */
++                extern u32 colo_hidden_power_shown_type(u32 pokemon, u32 move, u32 type);
++                w = (u8) colo_hidden_power_shown_type((u32) h, v, w);
++            }
+             switch (w) {
+             case 0xfffe:
+                 break;
+@@ -559,6 +571,10 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+         if (v != 0) {
+             s32 w;
+             w = (u8) wazaDataBiosGetZokuseiDataId(wazaDataBiosGetPtr((u16) v));
++            {   /* port: Hidden Power's own type (host/hiddenpower.c) */
++                extern u32 colo_hidden_power_shown_type(u32 pokemon, u32 move, u32 type);
++                w = (u8) colo_hidden_power_shown_type((u32) h, v, w);
++            }
+             switch (w) {
+             case 0xfffe:
+                 break;
+diff --git a/src/game/menuFight.c b/src/game/menuFight.c
+index 4e8ac7f..08927ed 100644
+--- a/src/game/menuFight.c
++++ b/src/game/menuFight.c
+@@ -1050,6 +1050,10 @@ void menuFightDrawSecretPokemonStatus(u8* ctx, u8* sprite)
+         move = (u16)pokemonGetStatus__c538(pokemon, 0, 0x7F, slot);
+         if (move != 0) {
+             u16 icon = (u16)wazaGetStatus(0, move, 3, 0);
++            {   /* port: Hidden Power's own type (host/hiddenpower.c) */
++                extern u32 colo_hidden_power_shown_type(u32 pokemon, u32 move, u32 type);
++                icon = (u16)colo_hidden_power_shown_type((u32)pokemon, move, icon);
++            }
+             windowDrawSprite(0, 0, ctx, (u16)fn_8010C46C__c722(icon), 0);
+         }
+         break;
+diff --git a/src/game/pokemon_range_8011F77C.c b/src/game/pokemon_range_8011F77C.c
+index 76ef5eb..13263ae 100644
+--- a/src/game/pokemon_range_8011F77C.c
++++ b/src/game/pokemon_range_8011F77C.c
+@@ -281,6 +281,10 @@ void pokemonToMenuWazaStatus(u8* ptr, u8* out)
+ 
+             id = (u16)pokemonGetStatus(ptr, 0, 0x7F, i);
+             resolved = (u16)wazaGetStatus(0, id, 3, 0);
++            {   /* port: Hidden Power's own type (host/hiddenpower.c) */
++                extern u32 colo_hidden_power_shown_type(void* pokemon, u32 move, u32 type);
++                resolved = (u16)colo_hidden_power_shown_type(ptr, id, resolved);
++            }
+             *(u32*)(slot + 0x0) = GSmsgGetGSchar(wazaGetStatus(0, id, 1, 0));
+             *(u32*)(slot + 0x4) = GSmsgGetGSchar(fn_8010C4D4(resolved));
+             *(u16*)(slot + 0x8) = (u16)fn_8010C46C(resolved);

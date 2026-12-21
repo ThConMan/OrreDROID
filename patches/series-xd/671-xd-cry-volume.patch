@@ -1,0 +1,52 @@
+# Pokemon cries at a volume of their own (COLO_CRY_VOLUME, port_src/xd/musyx_dsp.c). XD streams its cries as it
+# streams its songs, so its mixer counted them as music: MusyX's sndStreamActivate now says which stream (its user word,
+# GSsnd's stream) a voice plays, and GSsnd says whether that stream's sound is a streamed sound effect, which XD's
+# cries are (its songs are streams that aren't). Nothing else changes, and unset, cries play as they did.
+diff --git a/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp b/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp
+index f27869c..e8e37b3 100644
+--- a/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp
++++ b/src/game/pxdvs/GSAPI/GSsnd/GSsnd.cpp
+@@ -406,6 +406,27 @@ static u32 _sndStreamGetSndID(u32 id) {
+     return s->sndId;
+ }
+ 
++/* Port: whether the stream MusyX knows by this user word plays a streamed sound effect: XD's Pokemon cries, from
++ * stm_se_nakigoe_archive (and a pack's own, host/xd/cries.c), the only ones it streams; its songs are streams that
++ * aren't sound effects. A user word that isn't one of this file's streams (_sndStreamInit's) is a movie's sound.
++ * port_src/xd/musyx_dsp.c gives cries their own volume (COLO_CRY_VOLUME). */
++extern "C" int colo_xd_stream_cry(u32 user) {
++    SndStream* s;
++    u32 id;
++    if (!_sndStreaming || user < (u32)_sndStreaming || user >= (u32)(_sndStreaming + _maxStreaming)) {
++        return 0;
++    }
++    s = &_sndStreaming[(user - (u32)_sndStreaming) / sizeof(SndStream)];
++    if (!s->state) {
++        return 0;
++    }
++    if (s->master) {
++        s = s->master;
++    }
++    id = s->sndId;
++    return id < *snd_data_number && snd_data[id].stream == 1 && snd_data[id].se == 1;
++}
++
+ static u8 _sndStreamGetValid(u32 id) {
+     if (_sndGetStream(id) || GSfsysGetStatus(id) == 1) {
+         return 1;
+diff --git a/src/musyx/runtime/stream.c b/src/musyx/runtime/stream.c
+index a3c5704..d37acbf 100644
+--- a/src/musyx/runtime/stream.c
++++ b/src/musyx/runtime/stream.c
+@@ -847,6 +847,11 @@ bool sndStreamActivate(SND_STREAMID stid) {
+         hwEnableIrq();
+         return 0;
+       }
++      /* Port: which stream the voice plays (its user word, GSsnd's stream), for a cry's own volume */
++      {
++        extern void colo_stream_voice(u32 voice, u32 user);
++        colo_stream_voice(streamInfo[i].voice, streamInfo[i].user);
++      }
+ 
+       streamInfo[i].last = 0;
+       streamInfo[i].state = 1;

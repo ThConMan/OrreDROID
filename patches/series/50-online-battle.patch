@@ -1,0 +1,122 @@
+# Online battles (host/online.c): the few points where a battle meets the network. A choice goes to the other player's game and
+# theirs comes back in place of their menu, a Pokemon sent in after a faint likewise; the action-creating functions note what a
+# player chose; the trainers' teams are made as a battle starts; GSrand draws from the battle's own stream. Every
+# hook does nothing unless the launcher started an online battle.
+diff --git a/src/game/fight_action.c b/src/game/fight_action.c
+index 1aa66d8..9bc28e1 100644
+--- a/src/game/fight_action.c
++++ b/src/game/fight_action.c
+@@ -1453,7 +1453,9 @@ u32 fightActionFlowKaisiNyuujouTrainer(void* action)
+     int offset;
+     u8 gridY;
+     u32 sequence;
++    extern void colo_online_build_teams(void);
+ 
++    colo_online_build_teams();
+     buff = fightActionDataBiosGetBuff(fightActionBiosGetFightActionDataPtr((FightAction*)action));
+     encount = (void*)fightEncountDataBiosGetPtr((u16)fightFloorGetStatus(0, 0, 0xd, 0));
+     sideId = fightFloorGetStatus(0, 0, 0x14, 0);
+diff --git a/src/game/fight_out_pokemon.c b/src/game/fight_out_pokemon.c
+index ae20911..21aceab 100644
+--- a/src/game/fight_out_pokemon.c
++++ b/src/game/fight_out_pokemon.c
+@@ -739,10 +739,12 @@ void* fightOutPokemonCreateFightActionAttackWaza(void* ctx, void* p2, u32 p3,
+                                                  u32 p7, u32 p8, u8 p9) {
+     extern void fightWazaCreate();
+     extern void fightActionBiosSetBuffDataId();
++    extern void colo_online_note_waza(void* pokemon, void* p2, u32 p3, u32 p4, void* p5, u32 p6, u32 p7, u32 p8, u32 p9);
+     u16 zokusei = (u16)p6;
+     void* result;
+     u8 created;
+ 
++    colo_online_note_waza(ctx, p2, p3, p4, p5, p6, p7, p8, p9);
+     result = pokemonGetStatus(ctx, 0, 0xD9, 0);
+     if (result == NULL) {
+         return NULL;
+@@ -773,9 +775,11 @@ void* fightOutPokemonCreateFightAction(void* r3, void* r4, u32 r5, u32 r6,
+ 
+ {
+     extern void fightActionBiosSetBuffDataId();
++    extern void colo_online_note_action(void* pokemon, void* p2, u32 p3, u32 p4, void* p5, u32 p6);
+   FightAction* action;
+   u8 cVar2;
+ 
++  colo_online_note_action(r3, r4, r5, r6, r7, r8);
+   action = (FightAction*)pokemonGetStatus(r3,0,0xfe,0);
+   if (action == NULL) {
+     return NULL;
+diff --git a/src/game/fight_trainer_range_801F7F80.c b/src/game/fight_trainer_range_801F7F80.c
+index 235866a..72bc11b 100644
+--- a/src/game/fight_trainer_range_801F7F80.c
++++ b/src/game/fight_trainer_range_801F7F80.c
+@@ -786,9 +786,12 @@ u32 fightTrainerSelectFightAction(void* context, void* param) {
+     extern void fightTrainerAiSelectFightAction(void* ctx, void* param);
+     extern s32 fightMenuFightTrainerAgbHeroOpenMenu(void* ctx, void* param);
+     extern s32 fightMenuFightTrainerGcHeroOpenMenu(void* ctx, void* param, u32 flags);
++    extern u32 colo_online_action_remote(void* trainer, void* param);
++    extern void colo_online_action_local(void* trainer);
+     void* result;
+     u32 slot;
+     u16 i;
++    s32 online;
+ 
+     result = fightTrainerGetStatus__c1668(context, 0, 0x4D, 0);
+     if (result != NULL) {
+@@ -805,7 +808,14 @@ u32 fightTrainerSelectFightAction(void* context, void* param) {
+     if ((u16)(u32)fightTrainerGetStatus__c1668(0, slot, 0x2, 0) != 0) {
+         fightTrainerAiSelectFightAction(context, param);
+     } else if (fightTrainerGetHeroKindInline(slot) == 0) {
+-        fightMenuFightTrainerGcHeroOpenMenu(context, param, 0);
++        online = colo_online_action_remote(context, param);
++        if (online == 2) {
++            return 0;
++        }
++        if (online == 0) {
++            fightMenuFightTrainerGcHeroOpenMenu(context, param, 0);
++            colo_online_action_local(context);
++        }
+     } else if (fightTrainerGetHeroKindInline(slot) == 1) {
+         if ((u8)fightMenuFightTrainerAgbHeroOpenMenu(context, param) == 0) {
+             return 0;
+@@ -842,10 +852,16 @@ s32 fightTrainerSelectIrekaeFightPokemon(void* context, void* p1, void* p2, void
+     extern s32 fightTrainerAiSelectIrekaeDasuFightPokemon(void* ctx, void* p1, void* p2, void* p3);
+     extern s32 fightMenuFightTrainerAgbHeroSelectIrekaeFightPokemon(void* ctx, void* p1, void* p2, void* p3);
+     extern s32 fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon(void* ctx, u32 zero, void* p1, void* p2, u32 flags);
++    extern s32 colo_online_irekae_remote(void* trainer);
++    extern void colo_online_irekae_local(void* trainer, s32 result);
+     u16 species;
+     u32 slot;
+     s32 result;
+ 
++    result = colo_online_irekae_remote(context);
++    if (result != -2) {
++        return result;
++    }
+     result = -1;
+     slot = (u16)(u32)fightTrainerGetStatus__c1679(context, 0, 0x43, 0);
+     species = (u16)(u32)fightTrainerGetStatus__c1679(0, slot, 0x2, 0);
+@@ -858,6 +874,7 @@ s32 fightTrainerSelectIrekaeFightPokemon(void* context, void* p1, void* p2, void
+     } else if (fightTrainerGetHeroKindInline(slot) == 1) {
+         result = fightMenuFightTrainerAgbHeroSelectIrekaeFightPokemon(context, p1, p2, p3);
+     }
++    colo_online_irekae_local(context, result);
+     return result;
+ }
+ 
+diff --git a/src/game/gs_math_random_exact_800E0C54.c b/src/game/gs_math_random_exact_800E0C54.c
+index 01a7da9..4e3f623 100644
+--- a/src/game/gs_math_random_exact_800E0C54.c
++++ b/src/game/gs_math_random_exact_800E0C54.c
+@@ -13,6 +13,12 @@ extern u32* lbl_80478C94;
+ 
+ u16 GSrand(void)
+ {
++    extern s32 colo_online_rand(void);
++    s32 online = colo_online_rand();
++
++    if (online >= 0) {
++        return online;
++    }
+     return HSD_Rand();
+ }
+ 

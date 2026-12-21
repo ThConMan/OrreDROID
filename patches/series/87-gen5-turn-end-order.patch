@@ -1,0 +1,397 @@
+The end of a turn in generation 5 and 6's order: with their moves (M_MOVES), each effect for every Pokemon before the
+next, in Pokemon Showdown's residual order, where the game's goes Pokemon by Pokemon. fightSeqTurnEnd runs a pass of
+fightSeqTurnEndAll, _fightSeqTurnEndJoutaiSub, Future Sight's or Perish Song's for each part (host/gen4.c
+colo_turn_end_kind), and each of their blocks runs only in its part's pass (colo_turn_end_part). Under other rules
+every block runs as before.
+
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 568e950..cb72931 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -7122,7 +7122,8 @@ static inline u32 fn_80230568_check(u32 statusId, u32 target)
+ #define fn_801F986C fightTrainerGetValidFightPokemonPtr
+ #define fn_80206608 fightPokemonCheckFightOut
+ #define fn_80202ADC fightPokemonCheckWriteJoutaiDataId
+-u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
++u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) {
++    extern int colo_turn_end_part(int part);   /* port: generation 5's order, effect by effect (host/gen4.c) */ u32 colo_r3_1 = 0;
+     extern u16  std103_battleGetResult();
+     extern u8   fn_801F4C14(u32 p1, u16 p2, u32 p3, u16 p4, u32 p5);
+     extern s16  fightOutPokemonIsPokemonJoutaiDataId(void* ctx, void* typeObj);
+@@ -7211,11 +7212,13 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x25 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(6)) {   /* port: TP_INGRAIN, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x25) == 1 && (u8)fn_80201704(ctx) == 0) {
+         extern void* colo_gen4_ingrain(void* pokemon, void* script);   /* port: Heal Block, Big Root (host/gen4.c) */
+         fn_8011BBD8(fieldD9, 0, 0x2d, 0, -(u16)fn_80203B5C(ctx, 0x10));
+         wsRunScript(lbl_8047B62C, colo_gen4_ingrain(ctx, (void*)lbl_803790AB), 0);
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7239,7 +7242,9 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+     }
+ 
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(4)) {   /* port: TP_RESIDUAL, generation 5's order (host/gen4.c) */
+     fightOutPokemonDoSoubiItemCheck__c1326(ctx, 0);
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7247,7 +7252,9 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+     }
+ 
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(4)) {   /* port: TP_RESIDUAL, generation 5's order (host/gen4.c) */
+     fightOutPokemonDoSoubiItemCheck__c1326(ctx, 1);
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7264,6 +7271,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x1c */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(7)) {   /* port: TP_LEECH_SEED, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x1c) == 1) {
+         u32 id = fightOutPokemonGetJoutaiParam((u32)ctx, 0x1c);
+         if ((u16)id != 0) {
+@@ -7285,6 +7293,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             }
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7293,10 +7302,12 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x3 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(8)) {   /* port: TP_POISON, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)3) == 1) {
+         fn_8011BBD8(fieldD9, 0, 0x2d, 0, (u16)fn_80203B5C(ctx, 8));
+         { void* hurt = colo_gen4_turn_hurt(ctx, (void*)lbl_8037925F); if (hurt != 0) wsRunScript(lbl_8047B62C, hurt, 0); }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7305,6 +7316,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x4 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(8)) {   /* port: TP_POISON, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)4) == 1) {
+ // port: conflicting declaration //         extern u16 fn_80203B5C();
+         s32 m;
+@@ -7318,6 +7330,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+         }
+         { void* hurt = colo_gen4_turn_hurt(ctx, (void*)lbl_8037925F); if (hurt != 0) wsRunScript(lbl_8047B62C, hurt, 0); }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7326,10 +7339,12 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x6 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(9)) {   /* port: TP_BURN, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)6) == 1) {
+         fn_8011BBD8(fieldD9, 0, 0x2d, 0, (u16)fn_80203B5C(ctx, 8));
+         { void* hurt = colo_gen4_turn_hurt(ctx, (void*)lbl_80379287); if (hurt != 0) wsRunScript(lbl_8047B62C, hurt, 0); }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7338,6 +7353,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x17 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(10)) {   /* port: TP_NIGHTMARE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x17) == 1) {
+         if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)8) == 1) {
+             fn_8011BBD8(fieldD9, 0, 0x2d, 0, (u16)fn_80203B5C(ctx, 4));
+@@ -7346,6 +7362,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             fn_80202810(ctx, (void*)0x17);
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7354,10 +7371,12 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x18 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(11)) {   /* port: TP_CURSE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x18) == 1) {
+         fn_8011BBD8(fieldD9, 0, 0x2d, 0, (u16)fn_80203B5C(ctx, 4));
+         { void* hurt = colo_gen4_turn_hurt(ctx, (void*)lbl_8037941F); if (hurt != 0) wsRunScript(lbl_8047B62C, hurt, 0); }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7366,6 +7385,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0xe */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(12)) {   /* port: TP_BIND, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0xe) == 1) {
+         u8* msg;
+         u32 vE;
+@@ -7385,6 +7405,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+         }
+         { void* hurt = colo_gen4_turn_hurt(ctx, (void*)msg); if (hurt != 0) wsRunScript(lbl_8047B62C, hurt, 0); }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7401,6 +7422,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0xb */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(24)) {   /* port: TP_LATE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0xb) == 1) {
+         s32 a;
+         s32 next;
+@@ -7426,6 +7448,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+         }
+         wsRunScript(lbl_8047B62C, (void*)lbl_8037930A, 0);
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7434,6 +7457,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0xd */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(24)) {   /* port: TP_LATE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0xd) == 1) {
+         s32 a;
+         s32 next;
+@@ -7467,6 +7491,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             }
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7475,6 +7500,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x29 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(15)) {   /* port: TP_DISABLE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x29) == 1) {
+         cnt = fn_80202108(ctx, (void*)0x29);
+         save = fightOutPokemonGetPokemonJoutai0C(ctx, 0x29);
+@@ -7488,6 +7514,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             wsRunScript(lbl_8047B62C, (void*)lbl_80378D2C, 0);
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7496,6 +7523,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x2a */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(14)) {   /* port: TP_ENCORE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x2a) == 1) {
+         u16 rs;
+         fieldD9 = fn_80202108(ctx, (void*)0x2a);
+@@ -7512,6 +7540,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             wsRunScript(lbl_8047B62C, (void*)lbl_80378D40, 0);
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7520,6 +7549,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x1d */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(15)) {   /* port: TP_DISABLE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x1d) == 1) {
+         s32 a;
+         s32 next;
+@@ -7532,6 +7562,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             fn_80201FDC(ctx, 0x1d, (s8)next);
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7540,6 +7571,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x24 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(15)) {   /* port: TP_DISABLE, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x24) == 1) {
+         s32 a;
+         s32 next;
+@@ -7552,6 +7584,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             fn_80201FDC(ctx, 0x24, (s8)next);
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7560,6 +7593,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x30 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(13)) {   /* port: TP_TAUNT, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x30) == 1) {
+         s32 a;
+         s32 next;
+@@ -7572,6 +7606,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             fn_80201FDC(ctx, 0x30, (s8)next);
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7588,6 +7623,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+ 
+     /* 0x26 */
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(20)) {   /* port: TP_YAWN, generation 5's order (host/gen4.c) */
+     if ((u8)fightOutPokemonIsPokemonJoutaiDataId(ctx, (void*)0x26) == 1) {
+         s32 a;
+         s32 next;
+@@ -7621,6 +7657,7 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+             fn_80201FDC(ctx, 0x26, (s8)next);
+         }
+     }
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     if ((u8)fn_802062FC(ctx) == 0) {
+@@ -7636,7 +7673,9 @@ u8 _fightSeqTurnEndJoutaiSub(s32 ctxArg, u32 side) { u32 colo_r3_1 = 0;
+     }
+ 
+     lbl_8047B618 = (lbl_8047B618 | 0x1000000) | 0x20;
++    if (colo_turn_end_part(24)) {   /* port: TP_LATE, generation 5's order (host/gen4.c) */
+     _fightCheckDarkPokemonAppear(ctx, 1);
++    }
+     lbl_8047B618 &= ~0x01000020;
+     wazaSequenceSysFreeAll();
+     return 1;
+diff --git a/src/game/fight_range_802128D0.c b/src/game/fight_range_802128D0.c
+index 6e648d3..ae320a3 100644
+--- a/src/game/fight_range_802128D0.c
++++ b/src/game/fight_range_802128D0.c
+@@ -59,6 +59,25 @@ void fightSeqTurnEnd(void)
+       fightSideInitJoutaiDataId(side,0x4d);
+     }
+   }
++  {
++    extern int colo_turn_end_by_effect(void);   /* port: generation 5's order, effect by effect (host/gen4.c) */
++    extern int colo_turn_end_parts(void);
++    extern int colo_turn_end_kind(int part);
++    extern void colo_turn_end_set(int part);
++    int part;
++    if (colo_turn_end_by_effect()) {
++      for (part = 1; part < colo_turn_end_parts(); part++) {
++        colo_turn_end_set(part);
++        switch (colo_turn_end_kind(part)) {
++        case 0: fightSeqTurnEndAll(); break;
++        case 1: fightFloorLoopValidFightOutPokemon(0,_fightSeqTurnEndJoutaiSub,0,1); break;
++        case 2: fightFloorLoopValidFightOutPokemon(0,fn_80230318,0,0); wazaSequenceSysFreeAll(); break;
++        case 3: fightFloorLoopValidFightOutPokemon(0,_fightJoutai1ETurnEndSub,0,1); wazaSequenceSysFreeAll(); break;
++        }
++      }
++      colo_turn_end_set(0);
++      wsRunEndOfTurnScript();
++    } else {
+   fightSeqTurnEndAll();
+   fightFloorLoopValidFightOutPokemon(0,_fightSeqTurnEndJoutaiSub,0,1);
+   wsRunEndOfTurnScript();
+@@ -66,6 +85,8 @@ void fightSeqTurnEnd(void)
+   wazaSequenceSysFreeAll();
+   fightFloorLoopValidFightOutPokemon(0,_fightJoutai1ETurnEndSub,0,1);
+   wazaSequenceSysFreeAll();
++    }
++  }
+   {
+     extern void colo_gen4_turn_end_trick_room(void);   /* port: Trick Room, after each Pokemon's (host/gen4.c) */
+     colo_gen4_turn_end_trick_room();
+diff --git a/src/game/fight_range_exact_8022DCB8.c b/src/game/fight_range_exact_8022DCB8.c
+index c23ad03..47a6c80 100644
+--- a/src/game/fight_range_exact_8022DCB8.c
++++ b/src/game/fight_range_exact_8022DCB8.c
+@@ -374,6 +374,13 @@ void fn_8022DF08(u32 ctx)
+     fightFloorSetStatus(0, 0, 0x36, 0, ctx);
+     move = pokemonGetStatus__c506(ctx, 0, 0xD9, 0);
+ 
++    {   /* port: generation 5's order, effect by effect: Rain Dish and Shed Skin with Leftovers (TP_RESIDUAL), Speed
++         * Boost and Truant late (TP_LATE) (host/gen4.c) */
++        extern int colo_turn_end_part(int part);
++        if (!colo_turn_end_part((u16)ability == 0x2C || (u16)ability == 0x3D ? 4 : 24)) {
++            return;
++        }
++    }
+     switch ((u16)ability) {
+     case 0x2C:
+         {
+diff --git a/src/game/fight_range_exact_802316FC.c b/src/game/fight_range_exact_802316FC.c
+index 2d22075..1d6d288 100644
+--- a/src/game/fight_range_exact_802316FC.c
++++ b/src/game/fight_range_exact_802316FC.c
+@@ -86,6 +86,7 @@ extern void* GSmsgGetGSchar(u32 key);
+ /* RULE-EXCEPTION(user-approved): opt_propagation off for fn_802317E4 only; the unit builds with -O4,s — see docs/RULE_EXCEPTIONS.md */
+ #pragma opt_propagation off
+ void fightSeqTurnEndAll(void) {
++    extern int colo_turn_end_part(int part);   /* port: generation 5's order, effect by effect (host/gen4.c) */
+     extern u16 std103_battleGetResult();
+ 
+     extern s32 fightSideIsJoutaiDataId();
+@@ -111,6 +112,8 @@ void fightSeqTurnEndAll(void) {
+     selected = 0;
+     fightFloorLoopValidFightOutPokemon(0, (void*)_fightFindFightOutPokemonWithSequenceSub, &selected, 0);
+ 
++    flags = lbl_80478D78;   /* port: weather blocks below write flags[5] even when TP_SIDES is skipped */
++    if (colo_turn_end_part(22)) {   /* port: TP_SIDES, generation 5's order (host/gen4.c) */
+     for (i = 0; i < 2; i++) {
+         side = (u32)fightFloorGetValidFightSidePtr(0, i);
+         if (side != 0) {
+@@ -206,10 +209,14 @@ void fightSeqTurnEndAll(void) {
+         extern void colo_gen4_turn_end_sides(void);   /* port: Tailwind, Lucky Chant (host/gen4.c) */
+         colo_gen4_turn_end_sides();
+     }
++    }
+     wazaSequenceSysFreeAll();
+-    fightFloorLoopValidFightOutPokemon(0, (void*)fn_80232024, 0, 1);
++    if (colo_turn_end_part(3)) {   /* port: TP_WISH */
++        fightFloorLoopValidFightOutPokemon(0, (void*)fn_80232024, 0, 1);
++    }
+     wazaSequenceSysFreeAll();
+ 
++    if (colo_turn_end_part(1)) {   /* port: TP_WEATHER */
+     if (weather == 2) {
+         fightFloorSetStatus(0, 0, 0x36, 0, selected);
+         if (fightFloorIsJoutaiDataId(0, 0x50) == 0) {
+@@ -309,6 +316,7 @@ void fightSeqTurnEndAll(void) {
+     if (std103_battleGetResult() != 0) {
+         return;
+     }
++    }
+     {
+         extern void colo_gen4_turn_end_field(void);   /* port: Gravity, after the weather (host/gen4.c) */
+         colo_gen4_turn_end_field();

@@ -1,0 +1,221 @@
+# Purify all (host/purifyall.c): with two or more Pokemon of the party whose hearts are open, the Relic Stone first asks whether to purify them all at once (preReliveMain, colo_purify_all_ask), as XD's Purification Chamber does (series-xd 672). YES goes to the ceremony's room as one Pokemon's ceremony does, in a mode of its own (2): reliveMain has the host play the purification's jingle once, in the dark, then purify each Pokemon ready with reliveCeremonyAll, quietly (colo_purify_all_quiet): no jingle, scene, message, fanfare or nickname asked, and the stored EXP's levels unsaid (_expRecover). A move a level brings goes in a free place unsaid; with four, the Pokemon's scene shows while the game asks which to forget, after the level it grew to, and goes dark again (purifyAllLearn). An evolution is shown, and comes back to the dark, not to the ceremony's scene. In the dark, a fade to black is skipped (colo_purify_all_darken): the game's starts clear, and showed the room for half a second. Back at the stone, the host names them all in one message (colo_purify_all_said). NO goes straight to the party menu; not asked (one ready, or COLO_PURIFY_ALL=0), the stone is retail's. After 840-form-scene-models.
+diff --git a/src/game/pokemon_relive.c b/src/game/pokemon_relive.c
+index 52c0c58..ae10616 100644
+--- a/src/game/pokemon_relive.c
++++ b/src/game/pokemon_relive.c
+@@ -509,6 +509,49 @@ static inline s16 expRecoverGetStat(u8* p, u32 id)
+     return (s16)pokemonGetStatus(p, 0, id, 0);
+ }
+ 
++/* port: Purify all (host/purifyall.c), in the dark: a move a level brings goes in a free place unsaid; with four, the
++ * Pokemon's scene shows while the game asks which to forget, after the level it grew to, and it goes dark again */
++extern int colo_purify_all_quiet(void);
++extern void colo_purify_all_darken(void);
++static void purifyAllLearn(u8* pokemon, u32 waza, u32 newLevel)
++{
++    extern void winMsgOpenField(s32, s32, s32);
++    extern void winMsgCloseField(s32);
++    extern void pokemonWazaCreate(u8*, u8, u32);
++    extern u16 pokemonBiosGetPokemonWazaDataId(u8*, u16);
++    extern u32 pokemonBiosGetNicknamePtr(u8*);
++    extern void msgctrlSetValue(s32, u32);
++    extern u32 loadSequence(int* r3, u32 r4, u16* r5, int r6);
++    extern void effectPlayWaza(u32* r3, u16* r4, int r5, int r6, int r7, int r8);
++    extern u32 lbl_80478DB0;
++    extern const f32 lbl_8047E680;
++    u8 slot;
++    u8 seq[16];
++    s32 free = 0;
++
++    while (free < 4 && pokemonBiosGetPokemonWazaDataId(pokemon, (u16)free) != 0) {
++        free++;
++    }
++    if (free < 4) {
++        pokemonWazaCreate(pokemon, (u8)free, waza);
++        return;
++    }
++    fn_801DADC0(1);
++    if (loadSequence((int*)seq, (u32)pokemon, (u16*)&lbl_80478DB0, 1) == 1) {
++        fadeSet(2, lbl_8047E680);
++        effectPlayWaza((u32*)seq, (u16*)&lbl_80478DB0, 1, 1, 1, 0);
++    }
++    msgctrlSetValue(0x32, pokemonBiosGetNicknamePtr(pokemon));
++    msgctrlSetValue(0x2F, (u8)newLevel);
++    winMsgOpenField(0x44CE, 1, 0);
++    if ((s32)evolutionWazaLearn(pokemon, waza, &slot, 0, _cbWazaForget__FP7PokemonUsl, 0) != 0) {
++        pokemonWazaCreate(pokemon, slot, waza);
++    }
++    winMsgCloseField(1);
++    colo_purify_all_darken();
++    wazaSequenceSysRelease();
++}
++
+ u32 _expRecover__FP7PokemonUl(u8* pokemon, u32 addExp)
+ {
+     extern void winMsgCloseLevelUpStatus(s32);
+@@ -575,6 +618,7 @@ u32 _expRecover__FP7PokemonUl(u8* pokemon, u32 addExp)
+             item = pokemonGetSoubiItemSoubiDataId(pokemon);
+             pokemonGetFriendFormPokemonFriendFilterId(pokemon, item, 0);
+             newLevel = pokemonBiosGetLevel(pokemon);
++            if (!colo_purify_all_quiet()) {   /* port: Purify all: not said */
+             std130_soundUnk_801653cc(0x4CA, 0, 0xFF);
+             msgctrlSetValue(0x2F, (u8)newLevel);
+             winMsgOpenField(0x44CE, 1, 0);
+@@ -595,9 +639,17 @@ u32 _expRecover__FP7PokemonUl(u8* pokemon, u32 addExp)
+             status.mode = 0;
+             winMsgOpenLevelUpStatus(&status, 1);
+             winMsgCloseLevelUpStatus(1);
++            }
+             wazaIndex = 0;
+             while ((u16)(waza = pokemonGetOboeWazaDataId(pokemon, newLevel, &wazaIndex)) != 0) {
+                 extern int colo_skip_move_prompt(void* pokemon, u32 move);   /* port: host/levelmoves.c */
++                if (colo_purify_all_quiet()) {   /* port: Purify all */
++                    if (pokemonSearchWazaDataId(pokemon, waza) == -1 && !colo_skip_move_prompt(pokemon, waza)) {
++                        purifyAllLearn(pokemon, waza, newLevel);
++                    }
++                    wazaIndex++;
++                    continue;
++                }
+                 if (pokemonSearchWazaDataId(pokemon, waza) == -1 && !colo_skip_move_prompt(pokemon, waza) &&
+                     (s32)evolutionWazaLearn(pokemon, waza, &slot, 0, _cbWazaForget__FP7PokemonUsl, 0) != 0) {
+                     pokemonWazaCreate(pokemon, slot, waza);
+@@ -665,6 +717,9 @@ void preReliveMain(void)
+     u16 action;
+     s32 picked;
+     u8 work[24];
++    s32 asked;
++    extern s32 colo_purify_all_ask(s32* first);   /* port: Purify all (host/purifyall.c) */
++    extern void colo_purify_all_said(void);
+ 
+     if (((ReliveSelection*)&lbl_8047B668)->mode == -1) {
+         return;
+@@ -736,9 +791,27 @@ void preReliveMain(void)
+         if ((u16)scriptGetDarkPointZeroPokemonNum() == 0) {
+             lbl_8047B668 = 0xFFFFFFFF;
+             ((u32*)&lbl_8047B668)[1] = 0xFFFFFFFF;
++        } else if ((asked = colo_purify_all_ask(&picked)) == 1) {
++            /* port: Purify all (host/purifyall.c): YES to purifying them all at once; the ceremony's room, its mode 2 */
++            species = (s16)pokemonGetStatus(heroGetStatus(0, 3, picked), 0, 0x6E, 0);
++            ((ReliveTarget*)lbl_804782BC)->mode = 2;
++            ((ReliveTarget*)lbl_804782BC)->species = species;
++            ((ReliveTarget*)lbl_804782BC)->index = picked;
++            fadeSet(3, lbl_8047E680);
++            fadeCheck(1);
++            reliveSaveSound((int*)work);
++            std098_mapWarpToMenuRoom(0x385);
++            floorSetFadeScript(0, 0);
++            _threadSwitch();
++            fadeSet(2, lbl_8047E68C);
++            fadeCheck(1);
++            reliveRestoreSound((int*)work);
++            colo_purify_all_said();
+         } else {
++            if (asked == 0) {   /* (not asked: the stone's line first; after NO to them all, straight to which one) */
+             winMsgOpenField(0x3B0F, 1, 0);
+             winMsgCloseField(1);
++            }
+             picked = menuPokemonOpen(7, 0, 0);
+             if (picked != -1) {
+                 species = (s16)pokemonGetStatus(heroGetStatus(0, 3, picked), 0, 0x6E, 0);
+@@ -840,6 +913,8 @@ u32 _expRecover__FP7PokemonUl(u8* pokemon, u32 addExp);
+ u32 loadSequence(int *r3,u32 r4,u16 *r5,int r6);
+ void effectPlayWaza(u32 *r3,u16 *r4,int r5,int r6,int r7,int r8);
+ extern u32 exribbonSetNarionalRibbon(u32 r3);
++extern int colo_purify_all_quiet(void);   /* port: Purify all (host/purifyall.c) */
++extern void colo_purify_all_darken(void);
+ #pragma push
+ /* Address: 0x8025E9BC | Size: 0x390 | Ghidra import */
+ void reliveCeremonyAll(u32 r3)
+@@ -877,6 +952,7 @@ void reliveCeremonyAll(u32 r3)
+   u32 evo;
+   u32 nick;
+ 
++  int quiet;
+   u8 auStack_18 [8];
+   u8 auStack_1c [4];
+   u8 auStack_20 [4];
+@@ -895,9 +971,11 @@ void reliveCeremonyAll(u32 r3)
+       pokemonInitPersistentJoutai(uVar1,0x3e);
+     }
+     pokemonSetDp(uVar1, lbl_8047E688);
++    quiet = colo_purify_all_quiet();   /* port: Purify all (host/purifyall.c): no jingle (played once, before them all) */
++    if (!quiet)
+     std130_soundUnk_801653cc(0x3f7,0,0xff);
+     sVar5 = pokemonBiosGetPokemonWazaDataId(uVar1,0);
+-    if (sVar5 != 0) {
++    if (sVar5 != 0 && !quiet) {
+       nick = pokemonBiosGetNicknamePtr(uVar1);
+       msgctrlSetValue(0x32,nick);
+       msgctrlSetValue(0x39,sVar5);
+@@ -906,8 +984,10 @@ void reliveCeremonyAll(u32 r3)
+     uVar4 = pokemonBiosGetPoolExp(uVar1);
+     uVar2 = uVar4;
+     msgctrlSetValue(0x2f,uVar2);
++    if (!quiet) {
+     winMsgOpenField(0x3b0b,1,0);
+     winMsgCloseField(1);
++    }
+     sVar7 = pokemonBiosGetFriend(uVar1);
+     pokemonBiosSetFriend(uVar1,(u16)(sVar7 + pokemonBiosGetPoolFriend(uVar1) + 0x46));
+     pokemonBiosSetPoolFriend(uVar1,0);
+@@ -915,11 +995,18 @@ void reliveCeremonyAll(u32 r3)
+     if (iVar3 == 1) {
+       evo = pokemonEvolutionCheck(uVar1,0,0,local_28,auStack_18);
+       if (((evo & 0xffff) != 0) && ((evo & 0xffff) != 0xffff)) {
++        if (quiet) {   /* port: Purify all: dark already, as a fade to black from dark starts clear */
++          colo_purify_all_darken();
++        } else {
+         fadeSet(3, lbl_8047E680);
+         fadeCheck(1);
++        }
+         wazaSequenceSysRelease();
+         iVar3 = pokemonEvolutionAll(uVar1,evo,local_28[0],auStack_18,0,1,1,0);
+-        if (iVar3 == 0) {
++        if (quiet) {   /* port: Purify all: back to the dark, not to its scene */
++          msgctrlSetValue(0x32,pokemonBiosGetNicknamePtr(uVar1));
++        }
++        else if (iVar3 == 0) {
+           fn_801DADC0(1);
+           iVar3 = loadSequence((int*)auStack_1c,uVar1,(u16*)&lbl_80478DB0,1);
+           if (iVar3 == 1) {
+@@ -941,6 +1028,10 @@ void reliveCeremonyAll(u32 r3)
+         }
+       }
+     }
++    if (quiet) {   /* port: Purify all: the ribbon, with no fanfare or message, and no nickname asked */
++      exribbonSetNarionalRibbon(uVar1);
++      return;
++    }
+     std130_soundUnk_801653cc(0x3ca,0,0xff);
+     exribbonSetNarionalRibbon(uVar1);
+     winMsgOpenField(0x3b0c,1,0);
+@@ -1003,9 +1094,13 @@ void reliveMain(void)
+     s32 loaded;
+     u8 seq[16];
+ 
+-    if ((lbl_804782BC.mode == 0) || (lbl_804782BC.mode == 1)) {
++    if ((lbl_804782BC.mode == 0) || (lbl_804782BC.mode == 1) || (lbl_804782BC.mode == 2)) {
+         fn_801DADC0(1);
+-        if (lbl_804782BC.mode == 0) {
++        if (lbl_804782BC.mode == 2) {
++            /* port: Purify all (host/purifyall.c): every Pokemon of the party ready, with none of the scene */
++            extern void colo_purify_all_run(void);
++            colo_purify_all_run();
++        } else if (lbl_804782BC.mode == 0) {
+             pokemon = heroGetStatus(0, 3, lbl_804782BC.index & 0xffff);
+             if (pokemonCheckValid(pokemon) != 1) {
+                 ok = 0;
+@@ -1041,8 +1136,13 @@ void reliveMain(void)
+                 reliveCeremonyAll(lbl_804782BC.index);
+             }
+         }
++        if (lbl_804782BC.mode == 2) {   /* port: Purify all: dark already (host/purifyall.c) */
++            extern void colo_purify_all_darken(void);
++            colo_purify_all_darken();
++        } else {
+         fadeSet(3, lbl_8047E680);
+         fadeCheck(1);
++        }
+         wazaSequenceSysRelease();
+ 
+         lbl_8047B668.mode = -1;

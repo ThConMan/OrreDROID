@@ -1,0 +1,68 @@
+# A person on a script's walk list reaches a point when it is within one step, and the console's step at 30 fps is two ticks
+# long. At 60 fps it is half that, so a walker held by collision just out of reach of a point never arrived and walked on the
+# spot until a dropped frame made one step long enough: Rui in the mayor's house in Phenac City, on a point 0.4 from where she
+# is held, with a step of 0.25. A walker held by collision now reaches as far as the console's step. At 30 fps, and on clear
+# floor at 60, nothing changes.
+diff --git a/src/game/people/people.c b/src/game/people/people.c
+index 20317db..e8c866e 100644
+--- a/src/game/people/people.c
++++ b/src/game/people/people.c
+@@ -3433,6 +3433,9 @@ void peopleMoveWalkList(PeopleEntry* entry, u8 loop)
+     f32 remaining;
+     f32 distance;
+     f32 angle;
++    f32 reach;
++    f32 wantX;
++    f32 wantZ;
+ 
+     switch (entry->subState) {
+     case 0:
+@@ -3442,15 +3445,27 @@ void peopleMoveWalkList(PeopleEntry* entry, u8 loop)
+         angle = peopleTurnTo(entry->field_5C, peopleGetPositionPtr(entry), 0.0f);
+         peopleStartTurnInline(entry->groupId, entry->index, angle, 1.0f);
+         entry->subState = 2;
++        entry->pad97 = 0;
+         /* fallthrough */
+     case 2:
+         peopleSetSpeedFromAmount(entry->groupId, entry->index, entry->moveSpeed);
+         GSvecSub(&delta, entry->transform, peopleGetPositionPtr(entry));
+         remaining = vecMag(&delta);
++        /*
++         * Port: a point counts as reached within one step, and the console's
++         * step at 30 fps is two ticks long. Scripts put points that close to
++         * collision (Rui's in the mayor's house, 0.4 from where she is held),
++         * so at 60 fps a walker held off one walks on the spot until a
++         * dropped frame. pad97: collision moved last tick's step.
++         */
++        reach = remaining;
++        if (entry->pad97 != 0 && GSgetFrameStep() == 1) {
++            reach = 2.0f * remaining;
++        }
+         for (;;) {
+             GSvecSub(&delta, entry->transform, entry->field_5C);
+             distance = vecMag(&delta);
+-            if (!(distance < remaining)) {
++            if (!(distance < reach)) {
+                 break;
+             }
+             GSvecCopy(entry->transform, entry->field_5C);
+@@ -3468,11 +3483,18 @@ void peopleMoveWalkList(PeopleEntry* entry, u8 loop)
+             angle = peopleTurnTo(entry->field_5C, entry->transform, 0.0f);
+             peopleStartTurnInline(entry->groupId, entry->index, angle, 2.0f);
+             remaining -= distance;
++            if (remaining < 0.0f) {
++                remaining = 0.0f;
++            }
++            reach = remaining;
+         }
+         GSvecSub(&delta, entry->field_5C, entry->transform);
+-        vecScale(&delta, &delta, remaining / distance);
++        vecScale(&delta, &delta, distance > 0.0f ? remaining / distance : 0.0f);
+         GSvecAdd(&delta, entry->transform, &delta);
++        wantX = delta.x;
++        wantZ = delta.z;
+         peopleMoveCommit(entry, &delta, (GSvec*)entry->transform);
++        entry->pad97 = __fabs(delta.x - wantX) > 0.0001f || __fabs(delta.z - wantZ) > 0.0001f;
+         break;
+     }
+ }

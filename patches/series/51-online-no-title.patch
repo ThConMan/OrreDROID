@@ -1,0 +1,19 @@
+# Online battles (host/online.c): an online game shows no title. The title's script hands over to the battle before it does anything,
+# as a title running beside a battle goes to the attract demo when the battle stops its music. Does nothing unless the launcher
+# started an online battle.
+diff --git a/src/game/gs_title_8001EF78.c b/src/game/gs_title_8001EF78.c
+index dc6574e..f1787f2 100644
+--- a/src/game/gs_title_8001EF78.c
++++ b/src/game/gs_title_8001EF78.c
+@@ -359,7 +359,11 @@ void std021_newGameIntroSequence(void)
+     s32 running;
+     GSmodel* model;
+     s32 status;
++    extern int colo_online_title(void);
+ 
++    if (colo_online_title()) {
++        return;
++    }
+     running = 1;
+     lbl_8047A31C = 0;
+     lbl_8047A348 = 0.0f;

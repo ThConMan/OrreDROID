@@ -1,0 +1,38 @@
+# XD crashed in a double battle as the opponent chose its moves (access violation in fightAi_CopyAllWazaValidTable, from
+# fightAiCombo_GetAllWazaMaxValueTable and fightAiCombo_Amagoi_Mizu_2, Rain Dance + a Water move; player report: Mt.
+# Battle battle 91 on Windows). GetAllWazaMaxValueTable copies one of the best-scoring combos to out on every pass of its
+# loop, as tbls[best[rnd % bestNum]], but best[] and bestNum are only set once a combo scores above 0. Before that (the
+# first combo here didn't qualify), both are whatever the stack and registers held: in the report bestNum was 2 and best[]
+# gave 238, so it read tbls[238] of the caller's 64, 0x28E8 bytes past it and off the top of the game thread's stack. On
+# the console the stray read stays in RAM, and nothing comes of it: every one of the 16 callers uses out only when the
+# best score is above 0, by which point bestNum and best[] are set. The port's build now starts bestNum at 0 and copies
+# tbls[0] while nothing has been picked, as 240-xd-ai-combo-pick-count and 260-xd-ai-pick-nothing-picked did for the
+# other combo picks. HSD_Rand is still called on every pass, so the random sequence is the console's.
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp b/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp
+index fa6e2c9..cad107a 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAiCombo.cpp
+@@ -796,7 +796,11 @@ s16 fightAiCombo_GetAllWazaMaxValueTable(AI_ALLWAZA_VALID_TBL* tbls, u8 num, s16
+     s16 values[0x40];
+     s16 maxVal = 0;
+     u8 i;
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     u8 bestNum;
++#else
++    u8 bestNum = 0;
++#endif
+ 
+     for (i = 0; i < num; i++) {
+         if (tbls != 0) {
+@@ -814,7 +818,11 @@ s16 fightAiCombo_GetAllWazaMaxValueTable(AI_ALLWAZA_VALID_TBL* tbls, u8 num, s16
+             }
+             {
+                 u16 r = (u16)HSD_Rand();
++#if defined(__MWERKS__) && !defined(COLO_XD)
+                 fightAi_CopyAllWazaValidTable(out, &tbls[best[GC_MODS(r, bestNum)]]);
++#else   /* nothing picked yet: best[] and bestNum are unset */
++                fightAi_CopyAllWazaValidTable(out, &tbls[bestNum != 0 ? best[GC_MODS(r, bestNum)] : 0]);
++#endif
+             }
+         }
+     }

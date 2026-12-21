@@ -1,0 +1,27 @@
+Generation 5 and 6 Sheer Force: it takes a move's certain added effects away too (Fake Out's flinch), as Showdown deletes
+every secondary (host/gen6_abilities.inc colo_gen6_sheer_force_drops); XD: and its chance ones, and the Pledges' rainbow.
+
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 6e08b11..fef6fcc 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -1,5 +1,7 @@
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" int colo_gen6_recoil(int dealt, unsigned int part);   /* port: generation 5 and 6's recoil (host/gen6_moves.inc) */
++extern "C" int colo_gen6_sheer_force_drops(void);   /* port: Sheer Force takes the added effects (host/gen6_abilities.inc) */
++extern "C" int colo_gen6_effect_chance(int chance);   /* port: generation 5 and 6's chances (the Pledges' rainbow) */
+ extern "C" {
+ void colo_gen4_move_ends(void);
+ unsigned int colo_gen4_pp_range(unsigned int move, unsigned int range);
+@@ -2564,7 +2566,10 @@ void WS_TSUIKA_CHECK(void) {
+     if ((u16)dbgMenuFightGetTuikakoukaFlag() == 1) {
+         chance = (0x63);
+     }
+-    if ((ServerWork[3] & 0x80) && (u16)fightWazaIsHit(waza) == 1) {
++    chance = colo_gen6_effect_chance(chance);
++    if (colo_gen6_sheer_force_drops() && ServerWork[3] != 0) {   /* port: Sheer Force: none of its added effects */
++        fightSeq_NextWazaSeq(1);
++    } else if ((ServerWork[3] & 0x80) && (u16)fightWazaIsHit(waza) == 1) {
+         ServerWork[3] &= 0x7F;
+         fightSeqTuikaAct(0, 0x80);
+     } else if ((ServerWork[3] & 0x80) && wazaId == 0x175 && lbl_804EB918 != 0) {

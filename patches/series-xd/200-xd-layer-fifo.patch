@@ -1,0 +1,70 @@
+# XD: enlarge model-drawing layer FIFOs (host/xd/gxfifo.c colo_xd_layer_fifo_size) so Battle Revolution and 3DS models
+# do not overflow battle, secondary (WazaSequence), shadow, translucent or menu passes, and count multi-wrap overflows
+# in layerFlushFifo via colo_xd_fifo_last_wraps so an overflowed pass can never slip past detection and corrupt GPU state.
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/layer.cpp b/src/game/pxdvs/GSAPI/GSgfxM/layer.cpp
+index 4dd3830..2b4cd58 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/layer.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/layer.cpp
+@@ -152,6 +152,11 @@ void* gsgfx_layer_activeFifo;
+ u8 gsgfx_layer_inPrimitive;
+ static GSgfxLayer* _layerBottom;
+ static u8 _layerRenderStats;
++#ifdef COLO_XD
++/* the port: layer FIFO sizing and exact ring-wrap counts (host/xd/gxfifo.c) */
++extern "C" u32 colo_xd_layer_fifo_size(s32 id, s32 pass, u32 size);
++extern "C" u32 colo_xd_fifo_last_wraps(void);
++#endif
+ static u32 _layerPerfColor[8] = {0xFF, 0x8000, 0x800000, 0x8080, 0x800080, 0x808000, 0x80FF, 0x808080};
+ static u32 _layerPerfUserColor[2] = {0xFF8000, 0};
+ static GSgfxLayer* _layerIDTable[16];
+@@ -303,7 +308,11 @@ static inline void layerFlushFifo(GSgfxLayer::PassFifo* f) {
+         GXSetCPUFifo(obj);
+     }
+     if (bit == 1) {
++#ifdef COLO_XD
++        f->unkAC += colo_xd_fifo_last_wraps();
++#else
+         f->unkAC++;
++#endif
+     }
+     rd = f->unk88;
+     if (rd == 0) {
+@@ -1454,6 +1463,9 @@ void GSgfxLayer::CreateFifo(GSgfxLayerPass pass, u32 size) {
+     f->pre = 0;
+     f->post = 0;
+     if (size != 0) {
++#ifdef COLO_XD
++        size = colo_xd_layer_fifo_size((s32)id, (s32)pass, size);
++#endif
+         f->size = (size + 0x1f) & ~0x1f;
+         f->data = GSmemAlloc(f->size);
+         DCFlushRange(f->data, f->size);
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/layerConfig.cpp b/src/game/pxdvs/GSAPI/GSgfxM/layerConfig.cpp
+index 01fc336..34ef259 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/layerConfig.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/layerConfig.cpp
+@@ -59,6 +59,10 @@ GSgfxLayer* GSgfxLayerFindByName(char* name);
+ void GSgfxLayerSetActive(GSgfxLayerID id);
+ }
+ 
++#ifdef COLO_XD
++/* the port: how big a layer's FIFOs are made (host/xd/gxfifo.c) */
++extern "C" u32 colo_xd_layer_fifo_size(s32 id, s32 pass, u32 size);
++#endif
+ #define ROUND_UP_32(x) (((x) + 31) & ~31)
+ 
+ static inline GSgfxLayer* FindLayer(GSgfxLayerID id) {
+@@ -121,7 +125,13 @@ GSgfxLayerID GSgfxLayerConfig::Add(char* name, u32 width, u32 height, u32 count,
+     GSgfxLayer* rel;
+ 
+     if (layer != NULL) {
++#ifdef COLO_XD
++        /* the FIFOs as they are made (layer.cpp CreateFifo: colo_xd_layer_fifo_size), or every Add makes it again */
++        u32 coloW = colo_xd_layer_fifo_size((s32)layer->id, 0, width), coloH = colo_xd_layer_fifo_size((s32)layer->id, 1, height);
++        if (ROUND_UP_32(coloW) != layer->passes[0].size || ROUND_UP_32(coloH) != layer->passes[1].size ||
++#else
+         if (ROUND_UP_32(width) != layer->passes[0].size || ROUND_UP_32(height) != layer->passes[1].size ||
++#endif
+             ROUND_UP_32(count) != ((u32)((GSgfxLayerVec*)layer->matrixStack)->last - (u32)((GSgfxLayerVec*)layer->matrixStack)->first) / 0x30 + 1) {
+             delete layer;
+             layer = NULL;

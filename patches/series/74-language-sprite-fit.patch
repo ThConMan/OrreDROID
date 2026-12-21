@@ -1,0 +1,138 @@
+# Menu pictures that keep their own size, as the European release draws them. PAL's menu items carry a fit in the low bits
+# of their first byte (0 in every US item): _windowCreateItemSprite copies it into the sprite (offset 0x75) and
+# winSpriteDrawTexture then draws the whole picture at its own size instead of stretched to the item's box, centred (1),
+# at the bottom left (2) or at the bottom right (3). A language pack's pictures are PAL's, often cut to another size than
+# the English ones; stretched to the US boxes they came out squashed or tall: the title's white PRESS START letters were
+# drawn 27% taller than the green ones in front, so their outline looked twice as thick. language.c writes PAL's fits
+# into the item table when a pack is loaded; without one every fit stays 0 and nothing changes.
+diff --git a/src/game/win_sprite.c b/src/game/win_sprite.c
+index 33e6586..ec46888 100644
+--- a/src/game/win_sprite.c
++++ b/src/game/win_sprite.c
+@@ -59,6 +59,7 @@ typedef struct WinSpriteDrawNode {
+     f32 scale_y;
+     f32 rotation;
+     u8 kind;
++    u8 fit;   /* port: how the picture sits in its box (PAL's, _windowCreateItemSprite) */
+ } WinSpriteDrawNode;
+ 
+ typedef struct WinSpriteVec3 {
+@@ -354,12 +355,40 @@ void winSpriteDrawTexture(u8* context, WinSpriteDrawNode* sprite)
+     s32 i;
+     extern s32 colo_prompt_sprite(u8* window, WinSpriteDrawNode* sprite, s32 after);
+     s32 prompt;
++    s16 box_x;
++    s16 box_y;
++    s16 box_w;
++    s16 box_h;
++    s32 fit;
+ 
+     prompt = colo_prompt_sprite(context, sprite, 0);
+     if (prompt == 1) {
+         return;
+     }
+ 
++    /* port: PAL keeps some menu pictures at their own size, placed in the item's box (the item's fit, 0 in every
++     * US item; a language pack gives PAL's, language.c): 1 centred, 2 at the bottom left, 3 at the bottom right.
++     * The US draws every picture stretched to its box, so a translated picture cut to another size than the
++     * English one came out stretched (the title's white PRESS START letters, taller than the green ones). */
++    fit = sprite->fit >= 1 && sprite->fit <= 3 ? sprite->fit : 0;
++    box_x = sprite->x;
++    box_y = sprite->y;
++    box_w = WIN_ABS(sprite->width);
++    box_h = WIN_ABS(sprite->height);
++    if (fit) {
++        box_w = sprite->crop_width;
++        box_h = sprite->crop_height;
++        if (fit == 1) {
++            box_x = sprite->x + (WIN_ABS(sprite->width) - box_w) / 2;
++            box_y = sprite->y + (WIN_ABS(sprite->height) - box_h) / 2;
++        } else {
++            box_y = sprite->y + WIN_ABS(sprite->height) - box_h;
++            if (fit == 3) {
++                box_x = sprite->x + WIN_ABS(sprite->width) - box_w;
++            }
++        }
++    }
++
+     red = (u8)((sprite->color[0] * context[0x88]) / 255);
+     green = (u8)((sprite->color[1] * context[0x89]) / 255);
+     blue = (u8)((sprite->color[2] * context[0x8A]) / 255);
+@@ -370,7 +399,12 @@ void winSpriteDrawTexture(u8* context, WinSpriteDrawNode* sprite)
+     texture = GSresFindById(sprite->texture_id);
+     if (texture != 0) {
+         gfxLoadTexture(0, texture);
+-        if (sprite->crop_width != WIN_ABS(sprite->width)) {
++        if (fit) {   /* port: the whole picture, as PAL draws one that keeps its own size */
++            left = sprite->crop_x;
++            width = sprite->crop_width;
++            top = sprite->crop_y;
++            height = sprite->crop_height;
++        } else if (sprite->crop_width != WIN_ABS(sprite->width)) {
+             width = sprite->crop_width - 2;
+             left = sprite->crop_x + 1;
+             if (width < 0) {
+@@ -381,7 +415,8 @@ void winSpriteDrawTexture(u8* context, WinSpriteDrawNode* sprite)
+             width = sprite->crop_width;
+         }
+ 
+-        if (sprite->crop_height != WIN_ABS(sprite->height)) {
++        if (fit) {
++        } else if (sprite->crop_height != WIN_ABS(sprite->height)) {
+             height = sprite->crop_height - 2;
+             top = sprite->crop_y + 1;
+             if (height < 0) {
+@@ -403,23 +438,23 @@ void winSpriteDrawTexture(u8* context, WinSpriteDrawNode* sprite)
+         sQuadV[1] = sQuadV[2] = 0.0f;
+     }
+ 
+-    center_x = (f32)sprite->x + (f32)WIN_ABS(sprite->width) / 2.0f;
+-    center_y = (f32)sprite->y + (f32)WIN_ABS(sprite->height) / 2.0f;
++    center_x = (f32)box_x + (f32)box_w / 2.0f;
++    center_y = (f32)box_y + (f32)box_h / 2.0f;
+ 
+     if (sprite->width < 0) {
+-        sQuadX[0] = sQuadX[1] = (f32)(sprite->x + WIN_ABS(sprite->width)) - center_x;
+-        sQuadX[2] = sQuadX[3] = (f32)sprite->x - center_x;
++        sQuadX[0] = sQuadX[1] = (f32)(box_x + box_w) - center_x;
++        sQuadX[2] = sQuadX[3] = (f32)box_x - center_x;
+     } else {
+-        sQuadX[0] = sQuadX[1] = (f32)sprite->x - center_x;
+-        sQuadX[2] = sQuadX[3] = (f32)(sprite->x + WIN_ABS(sprite->width)) - center_x;
++        sQuadX[0] = sQuadX[1] = (f32)box_x - center_x;
++        sQuadX[2] = sQuadX[3] = (f32)(box_x + box_w) - center_x;
+     }
+ 
+     if (sprite->height < 0) {
+-        sQuadY[0] = sQuadY[3] = (f32)sprite->y - center_y;
+-        sQuadY[1] = sQuadY[2] = (f32)(sprite->y + WIN_ABS(sprite->height)) - center_y;
++        sQuadY[0] = sQuadY[3] = (f32)box_y - center_y;
++        sQuadY[1] = sQuadY[2] = (f32)(box_y + box_h) - center_y;
+     } else {
+-        sQuadY[0] = sQuadY[3] = (f32)(sprite->y + WIN_ABS(sprite->height)) - center_y;
+-        sQuadY[1] = sQuadY[2] = (f32)sprite->y - center_y;
++        sQuadY[0] = sQuadY[3] = (f32)(box_y + box_h) - center_y;
++        sQuadY[1] = sQuadY[2] = (f32)box_y - center_y;
+     }
+ 
+     fn_800E0718(quaternion, lbl_8031554C, sprite->rotation);
+diff --git a/src/game/window_r50_80104A94_o2.c b/src/game/window_r50_80104A94_o2.c
+index a96b689..153a659 100644
+--- a/src/game/window_r50_80104A94_o2.c
++++ b/src/game/window_r50_80104A94_o2.c
+@@ -125,6 +125,7 @@ typedef struct WinSprite {
+     u8 alpha;             /* 0x67 */
+     u8 unk_68[0x74 - 0x68];
+     u8 unk_74;
++    u8 fit;               /* 0x75 (port, as PAL's): how winSpriteDrawTexture places the picture in the box */
+ } WinSprite;
+ 
+ typedef struct MenuData {
+@@ -181,6 +182,7 @@ s32 _windowCreateItemSprite__FP14tagWINDOW_WORK(WindowWork* window)
+         work->unk_56 = item->height;
+         work->alpha = item->alpha;
+         work->unk_74 = item->unk0_4;
++        work->fit = *(const u8*)item & 0xF;   /* port: PAL's item fit, the first byte's low bits (0 in every US item) */
+         if (item->spriteIndex != 0) {
+             sprite = menuSpriteBiosGetPtr(item->spriteIndex);
+             if (sprite->type == 1) {

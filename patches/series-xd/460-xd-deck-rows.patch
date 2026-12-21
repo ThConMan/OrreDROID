@@ -1,0 +1,23 @@
+# Difficulty (host/randomizer.c): a story trainer's small team can have more Pokemon, but the story deck's DPKM rows are
+# all taken (13 spare of 823). deckRegister asks colo_deck_pokemon_rows for the deck's rows: the story deck's is a
+# bigger copy (the disc's rows, then room for the added ones), every other deck's as it was.
+--- a/src/game/pxdvs/app/deck/deck.cpp
++++ b/src/game/pxdvs/app/deck/deck.cpp
+@@ -1086,6 +1086,8 @@
+     _deckTrainerAISize = 0;
+ }
+ 
++extern "C" DeckPokemon* colo_deck_pokemon_rows(u32 id, DeckPokemon* rows, u32* count);   /* port: host/randomizer.c */
++
+ void deckRegister(u32 kind, u32 id) {
+     CChankBlock chank;
+     char* data = (char*)GSresGetResource(kind, id);
+@@ -1108,6 +1110,8 @@
+     if ((sub = chank.searchSubChankID("DPKM")) != 0) {
+         _deckPokemonSize = ((DeckChankHeader*)sub)->count;
+         _deckPokemon = (DeckPokemon*)(sub + 0x10);
++        /* port: the story deck's rows may be a bigger copy, with room for the trainers' Pokemon that Difficulty adds */
++        _deckPokemon = colo_deck_pokemon_rows(id, _deckPokemon, &_deckPokemonSize);
+     }
+     if ((sub = chank.searchSubChankID("DTAI")) != 0) {
+         _deckTrainerAISize = ((DeckChankHeader*)sub)->count;

@@ -1,0 +1,35 @@
+# Runs the app in a Mac's iPhone simulator, without a disc (tools/ios_sim.sh). Only ever started by hand: Mac minutes are limited.
+name: Simulator
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "xd: only XD's part (empty: all of it)"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew list ninja >/dev/null 2>&1 || brew install ninja
+      - name: Get the game's compiled code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build
+          gh release download game-objects --repo "$GITHUB_REPOSITORY" --pattern ios-game.tar.gz --dir build
+          tar -xzf build/ios-game.tar.gz
+      - run: bash tools/ios_sim.sh "$ONLY"
+        env:
+          ONLY: ${{ inputs.only }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator
+          path: build/sim-out
+          retention-days: 3

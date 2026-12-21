@@ -1,0 +1,26 @@
+# "Umbreon forgot 25": after a Pokemon learned a move in battle in place of an old one, the message named the old move
+# with a number. Retail passes wazaGetStatus's whole result, the move name's message id (Taunt's is 0x8DD), straight on
+# to GSmsgGetGSchar. The register argument it was given here was a u8, as the decomp declares wazaGetStatus, so it
+# looked up message 0xDD instead, which prints a stored number.
+diff --git a/src/game/fight_range_exact_8021D9C0.c b/src/game/fight_range_exact_8021D9C0.c
+index d2f65db..d58ec90 100644
+--- a/src/game/fight_range_exact_8021D9C0.c
++++ b/src/game/fight_range_exact_8021D9C0.c
+@@ -588,7 +588,7 @@ void wsCmd5B(void) {
+ 
+ /* RULE-EXCEPTION(user-approved): local compiler-control pragma (optimize_for_size on) needed for the byte match of the code it covers - see docs/RULE_EXCEPTIONS.md */
+ #pragma optimize_for_size on
+-void wsCmd5A(void) { u8 colo_r3_1 = 0;
++void wsCmd5A(void) { u32 colo_r3_1 = 0;
+ 
+     extern s32 wazaGetStatus__c857(u32, u16, u32, u32);
+     extern void pokemonWazaCreate(u32, u16, u16);
+@@ -622,7 +622,7 @@ void wsCmd5A(void) { u8 colo_r3_1 = 0;
+                 }
+             } else {
+                 pokemonWazaCreate(pokemon, choice, lbl_8047B61C);
+-                (colo_r3_1 = (u8)wazaGetStatus__c857(0, move.value, 1, 0));
++                (colo_r3_1 = (u32)wazaGetStatus__c857(0, move.value, 1, 0));
+                 text = GSmsgGetGSchar((u32)colo_r3_1);
+                 msgctrlSetValue(0xe, text);
+                 msgctrlSetValue(0x5d, 0x468);

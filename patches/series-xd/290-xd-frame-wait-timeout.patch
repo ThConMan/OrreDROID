@@ -1,0 +1,57 @@
+# XD's frame waits give up after three seconds' worth of retraces on the port, as the game already does on the console
+# while the GPU is busy. GSgfxRender waits for the last frame's XFB copy (gsgfxState->xfb back to 0) and the token and
+# XFB waits do the same through GSgfxRenderWaitTick; waitTick only counted time while GSgfxGPUIsIdle said busy, and the
+# port's GPU is always idle (it runs a FIFO the moment it is set), so a wait whose interrupt never came spun for good:
+# the Windows freezes at a TV movie's start or stop (series-xd/280) stopped the game thread there, the music looping its
+# last seconds and F9 dead. With the GPU idle, the wait now drops the frame the same way (abortFrameImpl: the token and
+# XFB waits end, the layers are rebuilt) after the vsync rate times three retraces, and says so in the log with what the
+# GPU had done (host/xd/gxfifo.c). Retraces that arrive in a burst of more than two between turns of the wait (a host
+# stall such as a shader compile, or another thread's long turn) don't count, so only a wait that keeps spinning gives
+# up. A frame that ends normally never reaches the limit, so nothing changes until a frame is lost.
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/render.cpp b/src/game/pxdvs/GSAPI/GSgfxM/render.cpp
+index e4e293f..c0b8fbf 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/render.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/render.cpp
+@@ -188,9 +188,17 @@ static inline void abortFrameImpl() {
+     _renderResetGX();
+ }
+ 
++#ifdef COLO_XD
++extern "C" void colo_xd_frame_wait_abort(u32 xfb, s32 phase, s32 waited);
++static s32 _waitSeenVsync;
++#endif
++
+ static inline void waitInit(GSgfxRenderWaitData* d) {
+     d->perfEntry = GSgfxPerfbarCPUEntry(0xFFFF00);
+     d->lastVsync = GSgfxVideoGetVsyncCount();
++#ifdef COLO_XD
++    _waitSeenVsync = d->lastVsync;
++#endif
+ }
+ 
+ static inline void waitTick(GSgfxRenderWaitData* d) {
+@@ -205,6 +213,24 @@ static inline void waitTick(GSgfxRenderWaitData* d) {
+             abortFrameImpl();
+         }
+     }
++#ifdef COLO_XD
++    else {
++        s32 now = GSgfxVideoGetVsyncCount();
++        s32 step = now - _waitSeenVsync;
++        _waitSeenVsync = now;
++        if (step > 2) {
++            d->lastVsync += step;
++        }
++        s32 diff = now - d->lastVsync;
++        if (diff < 0) {
++            d->lastVsync = now;
++        } else if ((u32)diff > GSgfxVideoGetVsyncRate() * 3u) {
++            colo_xd_frame_wait_abort((u32)gsgfxState->xfb, gsgfxState->phase, diff);
++            abortFrameImpl();
++            d->lastVsync = now;
++        }
++    }
++#endif
+ }
+ 
+ static inline void waitExit(GSgfxRenderWaitData* d) {

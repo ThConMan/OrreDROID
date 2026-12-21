@@ -1,0 +1,94 @@
+# A Poke Spot visitor the spot's script has no branch for (any of the port's more Poke Spot Pokemon: host/xd/pokespot.c)
+# fell through every branch of its preprocess and stayed hidden. When the script asks for its visitor (cmpEsaba 0x11),
+# colo_pokespot_field sets one it has no branch for up as a branch would, with a field model made from its battle model,
+# which is an entry of an archive of the port's: floorReadResourceID reads that id from there, not people_archive (0x9A),
+# and colo_fsys_forget drops the header GSfsys keeps from the archive's last read before it holds the next visitor.
+diff --git a/src/game/floorRead.cpp b/src/game/floorRead.cpp
+index 348338b..b11987f 100644
+--- a/src/game/floorRead.cpp
++++ b/src/game/floorRead.cpp
+@@ -97,6 +97,7 @@ void* floorDataBiosGetCurrentPtr();
+ void floorDataBiosSetMapResID(void*, u32);
+ void floorExecSoundScript();
+ u32 floorGetCurrentGroupID();
++u32 colo_pokespot_people_group(u32 id);   /* port: host/xd/pokespot.c */
+ void floorInitMap(u32, u32);
+ u8 floorIsPop();
+ u8 floorIsPush();
+@@ -164,6 +165,11 @@ void* floorReadResourceID(u32 group, u32 id) {
+     if (group == 0) {
+         group = floorGetCurrentGroupID();
+     }
++    /* port: a people model is read from people_archive (0x9A), but a Poke Spot visitor's made field model is in an
++     * archive of the port's (host/xd/pokespot.c) */
++    if (group == 0x9A) {
++        group = colo_pokespot_people_group(id);
++    }
+     void* res = GSresGetResource(group, id);
+     if (res != 0) {
+         return res;
+diff --git a/src/game/pxdvs/GSAPI/GSfsys/GSfsys2.cpp b/src/game/pxdvs/GSAPI/GSfsys/GSfsys2.cpp
+index 279b17c..02882b0 100644
+--- a/src/game/pxdvs/GSAPI/GSfsys/GSfsys2.cpp
++++ b/src/game/pxdvs/GSAPI/GSfsys/GSfsys2.cpp
+@@ -425,6 +425,34 @@ void GSfsysFree(u32 id) {
+     }
+ }
+ 
++/* port: forget an archive as if it had never been read (its header, which a read keeps for the next, and its cached
++ * blocks), for one whose file changes between reads (host/xd/pokespot.c's). 0, and nothing forgotten, while it's read. */
++extern "C" u8 colo_fsys_forget(u32 id) {
++    FsysWork* work;
++    BOOL intr;
++
++    if (_initFlag == 0) {
++        return 1;
++    }
++    intr = OSDisableInterrupts();
++    for (s32 i = 0; i < _fsysWorkMax; i++) {
++        work = &_fsysWork[i];
++        if (work->status != 0 && work->id == id && work->status != 1 && work->status != 12 && work->status != -999) {
++            OSRestoreInterrupts(intr);
++            return 0;
++        }
++    }
++    while ((work = _fsysGetWork(id, 0)) != 0) {
++        if (work->header != 0) {
++            _fsysMemFreeHeader(work);
++        }
++        work->status = 0;
++    }
++    OSRestoreInterrupts(intr);
++    GSfsysFreeCache(id);
++    return 1;
++}
++
+ GCuptr GSfsysOSLinkPreFunc(u32 a, u32 b, u32 size) {
+     GCuptr res = GSresAllocResourceAlign(size, 0x20, a, b, (void*)_fsysOSUnLink);
+     if (res == 0) {
+diff --git a/src/game/pxdvs/app/script/appScript.cpp b/src/game/pxdvs/app/script/appScript.cpp
+index ad351d7..640a6bc 100644
+--- a/src/game/pxdvs/app/script/appScript.cpp
++++ b/src/game/pxdvs/app/script/appScript.cpp
+@@ -350,6 +350,7 @@ u16 esabaGetPokemonID(s32);
+ void esabaSetEsaNum(s32, s32);
+ s32 esabaGetEsaNum(s32);
+ u8 esabaGetPokemonIsRare(s32);
++void colo_pokespot_field(s32 place);   /* port: a Poke Spot visitor with no field model of the disc's (host/xd/pokespot.c) */
+ Hero* savedataGetStatus(s32, s32);
+ DarkPokemon* darkPokemonGetDarkPokemon(PCARG(u16, u32));
+ void* Sequence_CreateNull();
+@@ -419,7 +420,12 @@ s32 AppScript::cmpEsaba(int command, GSscript::tigaVariant* args, GSscript::tiga
+             (u8)soundOpenPlay(0x576, 0, 0xFF);
+         }
+         break;
+-    case 0x11: result->setInteger(esabaGetPokemonID(args[1].getInteger())); break;
++    case 0x11:
++        /* port: a visitor the spot's script has no branch for (none of its three, Munchlax or Bonsly) gets a field model
++         * made from its battle model here, as the branches set theirs up (host/xd/pokespot.c) */
++        colo_pokespot_field(args[1].getInteger());
++        result->setInteger(esabaGetPokemonID(args[1].getInteger()));
++        break;
+     case 0x12: esabaSetEsaNum(args[1].getInteger(), args[2].getInteger()); break;
+     case 0x13: result->setInteger(esabaGetEsaNum(args[1].getInteger())); break;
+     case 0x14: result->setInteger(esabaGetPokemonIsRare(args[1].getInteger())); break;

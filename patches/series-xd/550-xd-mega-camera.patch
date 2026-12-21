@@ -1,0 +1,91 @@
+# The Mega Evolution effect's camera in XD (host/gen6_mega.inc): Colosseum turns its battle camera to the Pokemon with
+# fn_801D2C74, as its idle camera turns to one; XD's idle camera (battleCameraStartRandom) picks one at random. Here
+# colo_xd_mega_camera holds it on one Pokemon: a shot of it at once, in one of the idle camera's own two shots of a
+# Pokemon (patterns 10 and 11, which it picks only for a Pokemon with a trainer), and another as each ends, until let
+# go; then the idle camera goes on picking at random.
+diff --git a/src/game/pxdvs/app/battleGrid/battleCamera.cpp b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+index 2e0a65a..8bb6e00 100644
+--- a/src/game/pxdvs/app/battleGrid/battleCamera.cpp
++++ b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+@@ -310,6 +310,24 @@ static s32 gLastSelectedIndex = -1;
+ static void _battleCameraStartRandom(ModelSequence* seq);
+ static void _battleCameraUpdateWaza(void);
+ 
++/* Port: the Mega Evolution effect's shots of its Pokemon (host/gen6_mega.inc): while one is held, the idle camera keeps
++ * to it, each shot one of its own two of a Pokemon (10, 11) in turn, a new one as the last ends */
++static NullSequence* colo_mega_seq;
++static s8 colo_mega_pattern = -1;
++static void colo_mega_shot(void) {
++    static u8 next;
++    if (!wazaSequenceSysIsValidSequence(colo_mega_seq)) {
++        colo_mega_seq = 0;
++        return;
++    }
++    if (colo_mega_seq->m_visible == 0) {   /* (hidden under the effect: the shot when it shows again) */
++        return;
++    }
++    colo_mega_pattern = (s8)(10 + (next++ & 1));
++    _battleCameraStartRandom((ModelSequence*)colo_mega_seq);
++    colo_mega_pattern = -1;
++}
++
+ static inline void ClearCameraState(void) {
+     battleGridResetModelVisibilityFlags();
+     cameraMoveStop();
+@@ -380,11 +398,25 @@ void battleCameraUpdate(void) {
+         }
+         break;
+     case 3:
+-        battleCameraStartRandom(gBattleGridSimpleCamera);
++        /* Port: or the Mega Evolution effect's next shot */
++        if (colo_mega_seq != 0) {
++            colo_mega_shot();
++        } else {
++            battleCameraStartRandom(gBattleGridSimpleCamera);
++        }
+         break;
+     }
+ }
+ 
++/* Port: hold the battle's camera on a Pokemon's sequence for the Mega Evolution effect, a shot at once (0: let go, and
++ * the idle camera goes on as it does once the shot ends) */
++void colo_xd_mega_camera(NullSequence* seq) {
++    colo_mega_seq = seq;
++    if (seq != 0) {
++        colo_mega_shot();
++    }
++}
++
+ void battleCameraStop(void) {
+     ClearCameraState();
+     switch (g_mode) {
+@@ -524,6 +556,11 @@ static void _battleCameraStartRandom(ModelSequence* seq) {
+     }
+     g_mode = 1;
+     again = true;
++    /* Port: the Mega Evolution effect's shot (colo_mega_shot) */
++    if (colo_mega_pattern >= 0) {
++        pattern = (u8)colo_mega_pattern;
++        again = false;
++    }
+     while (again) {
+         bool noParent = (seq == 0 || seq->hasParent == 0);
+         pattern = (u16)HSD_Rand() % (noParent ? 10 : 12);
+@@ -548,6 +585,17 @@ static void _battleCameraStartRandom(ModelSequence* seq) {
+     }
+     if (seq != 0) {
+         _wazaSequenceCameraCalculateParams(seq, flags, &params);
++        /* Port: the Mega Evolution effect's shot keeps its distance from the model as big as it is: the idle camera's
++         * distances are by the species' size class, and a Pokemon's new form (Primal Kyogre's 3DS model) can be many
++         * times the size its class is for, which put the camera inside it */
++        if (colo_mega_pattern >= 0) {
++            if (params.distanceMin < params.size * 2.0f) {
++                params.distanceMin = params.size * 2.0f;
++            }
++            if (params.distanceMax < params.size * 3.0f) {
++                params.distanceMax = params.size * 3.0f;
++            }
++        }
+     }
+     switch (pattern) {
+     case 0:

@@ -1,0 +1,41 @@
+# The Strategy Memo's Matchup page has a Fairy row (host/types.c). The page shows how well each type's moves do against
+# the Pokemon, in two columns (Normal to Steel, Fire to Dark): each row is a backdrop, the type's picture and a mark
+# (0x144 Normal's to 0x154 Dark's), drawn by menuPdaMemoXD::PokemonAisyou, and there is a free row under DARK. With the
+# Fairy type on, Dark's mark draws its own, then asks the port to draw the Fairy type's backdrop and picture a row down
+# (colo_types_xd_memo_row), and draws the Fairy type's mark there, worked out as the others are (type 18;
+# zokuseiBiosGetWazaJoutai asks the port for every matchup). Without the Fairy type nothing changes.
+diff --git a/src/game/menuPdaMemoXD.cpp b/src/game/menuPdaMemoXD.cpp
+index c1a7946..ebbb367 100644
+--- a/src/game/menuPdaMemoXD.cpp
++++ b/src/game/menuPdaMemoXD.cpp
+@@ -856,6 +856,7 @@ void menuPdaMemoXD::SetJoutaiSprite(tagWINDOW_WORK* window, unsigned short jouta
+ }
+ }
+ 
++extern "C" int colo_types_xd_memo_row(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite);
+ extern "C++" {
+ void menuPdaMemoXD::PokemonAisyou(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite, MEMO_CONTENTS* contents) {
+     const s32 spriteIDs[17] = { 0x144, 0x145, 0x146, 0x147, 0x148, 0x149, 0x14A, 0x14B, 0x14C,
+@@ -888,6 +889,22 @@ void menuPdaMemoXD::PokemonAisyou(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite
+         joutai = (u16)zokuseiGetWazaJoutaiAsDefenseZokuseiAry(defense, types, count);
+     }
+     SetJoutaiSprite(window, joutai);
++    /* the Fairy type's row, under the Dark type's: its backdrop and picture, then its mark, a row down (host/types.c) */
++    s32 below;
++    if (i == 0x10 && (below = colo_types_xd_memo_row(window, sprite)) != 0) {
++        if (_akagi != 0) {
++            joutai = (u16)zokuseiGetWazaJoutai_PokemonId(18, id);
++        } else {
++            joutai = (u16)zokuseiGetWazaJoutaiAsDefenseZokuseiAry(18, types, count);
++        }
++        const u16 joutaiIDs[4] = { 0x43, 0x42, 0x3F, 0x41 };
++        const u16 markIDs[4] = { 0x16A, 0x16B, 0x16C, 0x16D };
++        for (u16 k = 0; k < 4; k++) {
++            if (joutai == joutaiIDs[k]) {
++                windowDrawSprite(0, below, window, markIDs[k], 0, window->layer);
++            }
++        }
++    }
+ }
+ }
+ 

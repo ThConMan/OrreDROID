@@ -1,0 +1,48 @@
+# TMs by their moves' names (host/tmnames.c, a feature: COLO_TM_NAMES=0 turns it off): the bag's TM list leaves out
+# its No./HM label and number, so a row is the move's name alone, and a shop's list names a TM by its move rather than
+# TM24. The TM's own name is drawn in a tab over the description box (the wrapped description draws).
+diff --git a/src/game/gs_pokemon_summary.c b/src/game/gs_pokemon_summary.c
+index cbb9643..096c476 100644
+--- a/src/game/gs_pokemon_summary.c
++++ b/src/game/gs_pokemon_summary.c
+@@ -708,6 +708,7 @@ void fn_800159BC() { colo_asm_missing("fn_800159BC"); }
+ #pragma push
+ #pragma peephole off
+ #endif
++extern int colo_tm_move_names(void);   /* host/tmnames.c */
+ s32 bagDrawTMList(int x, s32 pageIndex, u16* packedRange) {
+     s32 validCount;
+     s32 itemIndex;
+@@ -754,6 +755,9 @@ s32 bagDrawTMList(int x, s32 pageIndex, u16* packedRange) {
+             } else {
+                 labelId = 0x2AFF;
+             }
++            /* the move's name alone, at the row's start: the TM's own name is in a tab over the description */
++            textX = x - 9;
++            if (!colo_tm_move_names()) {
+             GSmsgPrintColor(x, y, -1, labelId);
+             textX = x + (u16)(GSmsgGetRect(labelId) >> 16);
+             if ((u8)hidenNo != 0xFF) {
+@@ -770,6 +774,7 @@ s32 bagDrawTMList(int x, s32 pageIndex, u16* packedRange) {
+                 GSmsgPrintColor(textX, y, -1, 0xCA);
+                 textX += (u16)(GSmsgGetRect(0xCA) >> 16);
+             }
++            }
+             GSmsgPrintColor(textX + 9, y, -1,
+                         wazaDataBiosGetName(wazaDataBiosGetPtr(itemDataBiosGetWazaIDByWazaMachineNo(machineNo))));
+ 
+diff --git a/src/game/menuShop.c b/src/game/menuShop.c
+index a39e9e1..59da0ec 100644
+--- a/src/game/menuShop.c
++++ b/src/game/menuShop.c
+@@ -1300,6 +1300,10 @@ static inline void shopDrawListRow(u8* ctx, u8* draw, u32 slot_id, s32 x_pos, in
+ 
+     (colo_r3_1 = (void*)itemDataBiosGetPtr(slot_id));
+     icon = itemDataBiosGetName(colo_r3_1);
++    {   /* a TM by its move's name (host/tmnames.c) */
++        extern u32 colo_tm_list_name(u32 item, u32 name);
++        icon = colo_tm_list_name(slot_id, icon);
++    }
+     if (icon != 0) {
+         GSmsgPrintColor(0, x_pos, -1, icon);
+     }

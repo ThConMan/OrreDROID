@@ -1,0 +1,46 @@
+# The Mega Evolution effect's camera (host/gen6_mega.inc colo_mega_camera_span): battleCameraStartWaza fits its shot of a
+# Pokemon to the Pokemon's size, and the effect's ball, wider than the Pokemon, filled the screen white from it for over a
+# second. While the effect turns the camera to its Pokemon, the shot is fitted to the ball instead: the size the field of
+# view frames, the distances and the camera's heights grow alike, and motion 1 (fixed distances) becomes the slow turn
+# (motion 2). Every other shot is as before.
+diff --git a/src/game/wazaSequenceCamera.c b/src/game/wazaSequenceCamera.c
+index 0ff0379..82ea732 100644
+--- a/src/game/wazaSequenceCamera.c
++++ b/src/game/wazaSequenceCamera.c
+@@ -517,8 +517,34 @@ void battleCameraStartWaza(void* owner, void* sequence) {
+ 
+     _wazaSequenceCameraCalculateParams__FP13ModelSequenceiP24wazaSequenceCameraParams(
+         owner, paramsFlags, lbl_804673A0);
+-    _wazaSequenceCameraSelectMotion__FP13ModelSequenceP12WazaSequenceP24wazaSequenceCameraParams(
+-        owner, sequence, lbl_804673A0);
++    {
++        /* port: the Mega Evolution effect's shots (host/gen6_mega.inc colo_mega_camera_span): framed as if the Pokemon
++         * were as big as the effect's ball, which is wider than it, so the ball stays in view. Its size (what the
++         * field of view is fitted to), the distances and the camera's heights grow alike: the shot the battle takes of
++         * a Pokemon that big, the same shapes from farther away */
++        extern f32 colo_mega_camera_span(void);
++        WazaSequenceCameraParams* megaParams = (WazaSequenceCameraParams*)lbl_804673A0;
++        f32 megaWant = colo_mega_camera_span();
++        f32 megaSpan = 0.75f * megaParams->size;
++        if (megaParams->height > megaSpan) {
++            megaSpan = megaParams->height;
++        }
++        if (megaSpan > 0.0f && megaWant > megaSpan) {
++            f32 megaScale = megaWant / megaSpan;
++            megaParams->size *= megaScale;
++            megaParams->height *= megaScale;
++            megaParams->distanceMin *= megaScale;
++            megaParams->distanceMax *= megaScale;
++            megaParams->heightMin *= megaScale;
++            megaParams->heightMax *= megaScale;
++        }
++        _wazaSequenceCameraSelectMotion__FP13ModelSequenceP12WazaSequenceP24wazaSequenceCameraParams(
++            owner, sequence, lbl_804673A0);
++        /* (motion 1, the pass beside it, keeps its own distances, a Pokemon's size: the slow turn about it instead) */
++        if (megaWant > 0.0f && megaParams->motion == 1) {
++            megaParams->motion = 2;
++        }
++    }
+     _wazaSequenceCameraDoPosition__FP13ModelSequenceP24wazaSequenceCameraParamsfb(
+         owner, lbl_804673A0, shift, reverse);
+     _wazaSequenceCameraDoFOV__FP13ModelSequenceP24wazaSequenceCameraParamsif(

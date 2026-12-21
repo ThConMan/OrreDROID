@@ -1,0 +1,25 @@
+# XD crashed in a double battle as the opponent chose its moves ("reading address 0x4" in fightAi_CreateAllWazaValid,
+# from fightTrainerAiSelectFightAction; player report: the last Miror B. battle, every time, after the first moves of
+# the turn). fightTrainerAiWazaHit102, the AI's check for Heal Bell and Aromatherapy (does any of the trainer's party
+# have a status to cure), passes its buf to fightFloorGetFightTrainerFightPokemonPtrAry, which zeroes 0x18 Pokemon
+# pointers first, but under __MWERKS__ (as XD is built) buf has 0x17. On Windows (clang 19, llvm-mingw) buf ends where
+# the function saved the caller's rbx, so the 0x18th zero cleared it, and fightAi_CreateAllWazaValid, which kept its
+# move array there across the call, read move[1] from address 4. As 150-xd-ai-move-buffers and 240-xd-short-arrays did
+# for the other fillers, the port's build gives buf the 0x18 entries the callee writes; every other call to it already
+# passes 0x18 (fightTrainerAiWazaHit007's u8 buf[0x60] is 0x18 pointers).
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAiWazaHit.cpp b/src/game/pxdvs/app/fight/fightTrainerAiWazaHit.cpp
+index 695bc4e..622d1b5 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAiWazaHit.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAiWazaHit.cpp
+@@ -1491,9 +1491,9 @@ s32 fightTrainerAiWazaHit102(void* ctx, u32 param1, u32 param2, u32 param3) {
+     extern u32 fightFloorGetFightTrainerFightPokemonPtrAry(u32 zero, void* ctx, void* buf, u32 one1, u32 one2);
+     extern u8 fightTrainerAiIsFightPokemonTokuseiDataId(void* ctx, GCuptr elem, u32 type);
+     extern u8 fightTrainerAiIsFightPokemonJoutaiNormal(void* ctx, GCuptr elem);
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     GCuptr buf[0x17];
+-#else
++#else   /* fightFloorGetFightTrainerFightPokemonPtrAry zeroes 0x18 */
+     GCuptr buf[0x18];
+ #endif
+     u32 count = fightFloorGetFightTrainerFightPokemonPtrAry(0, ctx, buf, 1, 1);

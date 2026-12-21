@@ -1,0 +1,134 @@
+# The Ability Capsule and Ability Patch (host/abilityitems.c), under generation 6's items: the bag's USE asks
+# colo_ability_item_use first, which uses an item the port adds as a use function would (their rows have none), and a
+# shop's goods come from colo_ability_goods, which adds them to the coupon exchange opened on a Mt. Battle floor
+# (menuShopOpen tells it the floor). And the Pokemon the player can get (a Shadow Pokemon, a Poke Spot Pokemon, a gift)
+# go through colo_found_pokemon once their personality is set, which gives one in ten its hidden ability
+# (host/species.c). pokemonCreate clears the hidden ability mark (colo_new_pokemon): pokemonInit leaves the flags byte's
+# spare bits as they were, so a Pokemon made in a reused or stack buffer could have kept a mark. Other items, shops and
+# Pokemon are the game's own.
+diff --git a/src/game/menuPocket.cpp b/src/game/menuPocket.cpp
+index 7abb870..b3a0bb2 100644
+--- a/src/game/menuPocket.cpp
++++ b/src/game/menuPocket.cpp
+@@ -161,6 +161,7 @@ void msgctrlSetValue(s32 id, GCuptr value);
+ u8* itemDataBiosGetPtr(u16 index);
+ u32 itemDataBiosGetBattleUseFunc(u8* p);
+ u32 itemDataBiosGetFieldUseFunc(u8* p);
++s32 colo_ability_item_use(u32 item, int* out);   /* port: host/abilityitems.c */
+ s32 itemDataBiosGetPrice(u8* p);
+ u32 itemDataBiosGetDoc(u8* p);
+ u32 itemDataBiosGetName(u8* p);
+@@ -1673,6 +1674,12 @@ s32 _actTukauNormal(int tab, int pos, int* out)
+     u16 raw = _getItemIDFromMenuPos(tab, pos);
+     u32 id = raw;
+     s32 ret;
++    {   /* port: an item the port adds that is used from the bag (host/abilityitems.c), as a use function's answer */
++        const s32 used = colo_ability_item_use(id, out);
++        if (used >= 0) {
++            return used;
++        }
++    }
+     UseFunc f = _getUseFunc(id);
+     if (f == 0) {
+         _infoBeep(0xC374);
+diff --git a/src/game/menuShop.cpp b/src/game/menuShop.cpp
+index 93ff70a..f6bb082 100644
+--- a/src/game/menuShop.cpp
++++ b/src/game/menuShop.cpp
+@@ -106,6 +106,8 @@ u16 pcboxGetItemCapacity(void*, u16);
+ int heroItemCheckAddItemDataId(Hero*, PCARG(u16, u32));
+ int heroItemAddItemDataId(Hero*, PCARG(u16, u32), PCARG(u16, u32), int);
+ int colo_premier_balls(u16 item, int count);   /* port: host/premierballs.c */
++void colo_xd_shop_opened(int shop);   /* port: host/abilityitems.c */
++u16* colo_ability_goods(u8 mode, u16* goods);
+ void* heroItemGetItemKindToItemAryPtr(Hero*, u8, u16*, u16*, u8*, u8*);
+ StatusU32 itemGetStatus(void*, u32, u32, u32);
+ u8* itemDataBiosGetPtr(u16);
+@@ -340,6 +342,7 @@ static int _getIsBattleDiskShopAllSelWithAllSellOutYet(void) {
+ }
+ extern "C" {
+ void menuShopOpen(int shop) {
++    colo_xd_shop_opened(shop);   /* port: the floor it is opened on (host/abilityitems.c) */
+     mailMainReceiveTerminate();
+     menuCreateOffScreen(20.0f / GSgfxVideoGetVsyncRate(), 50.0f);
+     ShopWork.shop = shop;
+@@ -1370,7 +1373,8 @@ static u32 getCouponMsgID(u8* se, int shop, MENU_COUPON_MSG_CODE code, int arg,
+ }
+ static u16* getGoodsList(int shop, int* count) {
+     int n = 0;
+-    u16* start = shopGoods + shopData[shop].goodsIdx;
++    /* port: the list with the port's goods added (host/abilityitems.c: Mt. Battle's Ability Capsule and Patch) */
++    u16* start = colo_ability_goods(shopData[shop].mode, shopGoods + shopData[shop].goodsIdx);
+     u16* p = start;
+     while (*p != 0) {
+         p++;
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+index 7ae5bcf..9091b1f 100644
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -1,6 +1,7 @@
+ extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadowtrade entries (host/xd/shadowtrade.c) */
+ /* port: the lock on a Shadow Pokemon's first roll (host/shiny.c, COLO_SHINY_SHADOW) */
+ extern "C" signed char colo_xd_shadow_rare(void);
++extern "C" void colo_found_pokemon(void* pokemon);   /* port: one in ten has its hidden ability (host/species.c) */
+ #include <dolphin/types.h>
+ #include <game/fightfloor.h>
+ #include <game/gcptr.h>
+@@ -1359,6 +1360,9 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon
+             }
+         }
+     }
++    if (darkId != 0) {
++        colo_found_pokemon(pokemon);   /* port: a Shadow Pokemon, by its personality (host/species.c) */
++    }
+     pokemonResetBasisStatus(pokemon);
+     return 1;
+ }
+@@ -1776,6 +1780,7 @@ static void _fightTrainerCreateDeckWildPoke(u16 id, Hero* hero) {
+             pokemon.setItemDataId(item1);
+         }
+     }
++    colo_found_pokemon(&pokemon);   /* port: a Poke Spot Pokemon, by its personality (host/species.c) */
+     deckCreate(trainerPokemonId, pokemonId, &pokemon);
+     pokemon_SetFightTrainerPokemonDataId(&pokemon, trainerPokemonId);
+     (s16)heroCatchPokemon(hero, &pokemon, 0, 0, 0);
+diff --git a/src/game/pxdvs/app/hero/heroMemberFunctions.cpp b/src/game/pxdvs/app/hero/heroMemberFunctions.cpp
+index 4dc7893..405ade4 100644
+--- a/src/game/pxdvs/app/hero/heroMemberFunctions.cpp
++++ b/src/game/pxdvs/app/hero/heroMemberFunctions.cpp
+@@ -17,6 +17,7 @@ extern "C" {
+ void* heroItemGetItemKindToItemAryPtr(Hero*, u8, u16*, u16*, u8*, u8*);
+ void* heroItemGetItemDataIdToItemAryPtr(Hero*, PCARG(u16, u32), u16*, u16*, u8*, u8*);
+ void itemSortAryByPriority(void*, u16, u32);
++void colo_found_pokemon(void* pokemon);   /* port: one in ten has its hidden ability (host/species.c) */
+ s32 itemGetQuantityInAry(void*, u16, u16, u16);
+ StatusS32 gamedataGetStatus(s32, s32);
+ void pokemonCreate(Pokemon*, u16, u8, s32);
+@@ -155,6 +156,7 @@ s16 Hero::pokemonGet(HeroPokemonGetParam * param, bool flag) {
+   if (param->shadowPokemonDataID != 0) {
+     pokemonSetDarkPokemonStatus(&pokemon, param->shadowPokemonDataID);
+   }
++  colo_found_pokemon(&pokemon);   /* port: a gift, by its personality (host/species.c) */
+   pokemonResetBasisStatus(&pokemon);
+   memoDataSet(0, &pokemon);
+   slot = (s16)heroGetPokemon(this, &pokemon, flag);
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index 5ff6670..2ecf0ad 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -762,6 +762,7 @@ u32 pokemonWazaGetZokusei(Pokemon*, u16);
+ void pokemonSetCatchStatus(Pokemon*, u32, u8, u32, u8, u32, char16*);
+ bool pokemonCheckValid(Pokemon*);
+ void pokemonCreate(Pokemon*, u16, u8, Attest*);
++extern "C" void colo_new_pokemon(void* pokemon);   /* port: host/species.c */
+ u32 pokemonCreateRndFit(Pokemon*, s8, s8, s8, u32);
+ u32 pokemonCreateRnd(void);
+ PCRET(u16) pokemonGetTokuseiDataId(Pokemon*);
+@@ -2568,6 +2569,7 @@ void pokemonCreate(Pokemon* pokemon, u16 pokemonDataId, u8 level, Attest* attest
+ 
+     if (pokemon && pokemonDataCheckValid(0, pokemonDataId) && attest) {
+         pokemonInit(pokemon);
++        colo_new_pokemon(pokemon);   /* port: no hidden ability mark left from the buffer (host/species.c) */
+         pokemon_SetPokemonDataId(pokemon, pokemonDataId);
+         pokemon_SetRnd(pokemon, pokemonCreateRnd());
+         gamedataAttestBiosCopy(pokemon_GetAttest(pokemon), attest);

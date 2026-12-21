@@ -1,0 +1,32 @@
+# Builds the unsigned iPhone app. Only ever started by hand: Mac minutes are limited.
+# The game's compiled code comes from this private repository's "game-objects" release (tools/ios_pack.sh).
+name: iPhone app
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew list ninja >/dev/null 2>&1 || brew install ninja
+      - name: Get the game's compiled code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build
+          gh release download game-objects --repo "$GITHUB_REPOSITORY" --pattern ios-game.tar.gz --dir build
+          tar -xzf build/ios-game.tar.gz
+      - run: bash tools/ios_app.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OrreiOS
+          path: |
+            build/ios/OrreiOS-unsigned.ipa
+            build/ios/app.map
+            build/xd-game/ios/app.map
+          retention-days: 7

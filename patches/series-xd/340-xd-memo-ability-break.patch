@@ -1,0 +1,75 @@
+# The P*DA's Strategy Memo froze on the Matchup page for a Pokemon with one of Generation 4's abilities (Discord
+# report Nov 16; reproduced with Eevee's Adaptability under Platinum rules). The page wraps each ability's description itself:
+# it copies the text two bytes at a time, word by word, until it has copied as many characters as the message
+# system counts. The port's descriptions of Generation 4's abilities (host/gen4_abilities.h) are Platinum's two
+# lines with a line break between them, the control code 0xFFFF and then the byte 0: three bytes, so the copy
+# reads that 0 as the text's end, never reaches the count, and loops forever. Retail's descriptions have no
+# control codes. A description with a line break is now split there into the two lines the wrap would draw.
+diff --git a/src/game/menuPdaMemoXD.cpp b/src/game/menuPdaMemoXD.cpp
+index dfcb29e..c1a7946 100644
+--- a/src/game/menuPdaMemoXD.cpp
++++ b/src/game/menuPdaMemoXD.cpp
+@@ -729,6 +729,42 @@ static inline void splitLines(u16* text, u16* buf1, u16* buf2, int best) {
+     buf2[n2] = 0;
+ }
+ 
++#ifdef COLO_XD
++/* The port's text for Generation 4's abilities (host/gen4_abilities.h) is Platinum's: two lines and a line break, the
++ * control code 0xFFFF and then the byte 0, three bytes. The wrap below reads the text two bytes at a time, so past the
++ * code it reads that 0 as the text's end, never reaches the length the message system counts, and the Matchup page
++ * hung. A text with a line break is split there instead, into the two lines the wrap would make. Byte by byte, as the
++ * characters after the code sit at odd addresses. 1: split into buf1 and buf2; 0: no control code (retail's text), for
++ * the game's wrap; -1: another control code or a third line, printed as it is. */
++static int memoSplitAtBreak(const u16* text, u16* buf1, u16* buf2) {
++    const u8* p = (const u8*)text;
++    u16* out = buf1;
++    int n = 0;
++    int found = 0;
++    for (;;) {
++        u16 ch = (u16)(p[0] << 8 | p[1]);
++        if (ch == 0) {
++            break;
++        }
++        if (ch == 0xFFFF) {
++            if (p[2] != 0 || found) {
++                return -1;
++            }
++            out[n] = 0;
++            out = buf2;
++            n = 0;
++            found = 1;
++            p += 3;
++            continue;
++        }
++        out[n++] = ch;
++        p += 2;
++    }
++    out[n] = 0;
++    return found;
++}
++#endif
++
+ extern "C++" {
+ void menuPdaMemoXD::PokemonTokuseiSetumei(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite, MEMO_CONTENTS* contents,
+                                           unsigned short slot) {
+@@ -747,6 +783,20 @@ void menuPdaMemoXD::PokemonTokuseiSetumei(tagWINDOW_WORK* window, tagSPRITE_WORK
+         u32 len = GSmsgGetCharLength(text);
+         u16* buf1 = new u16[len + 2];
+         u16* buf2 = new u16[len + 2];
++#ifdef COLO_XD
++        int split = memoSplitAtBreak(text, buf1, buf2);
++        if (split != 0) {
++            msgctrlSetValue(0x37, (GCuptr)(split > 0 ? buf1 : text));
++            GSmsgPrint2(window->layer, 0, 0, window->alpha | 0xFFFFFF00, 0x4276);
++            if (split > 0) {
++                msgctrlSetValue(0x37, (GCuptr)buf2);
++                GSmsgPrint2(window->layer, 0, 0x12, window->alpha | 0xFFFFFF00, 0x4276);
++            }
++            delete[] buf1;
++            delete[] buf2;
++            return;
++        }
++#endif
+         u16* name = buf1;
+         int n;
+         n = 0;

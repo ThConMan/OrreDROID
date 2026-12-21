@@ -1,0 +1,23 @@
+# XD's heaps say nothing when they are full: GSmemAllocHeap returns NULL, and most callers go on with it. A player
+# crashed snagging their first Shadow Pokemon with a big pack Pokemon's model in the battle, in _psListNew's memset of
+# the NULL HSD_Alloc gave it for a particle (player report, Nov 21). GSmemAllocHeap now tells the host
+# (colo_xd_alloc_failed, host/sdk.c), which logs the size and what the heap held; not for the file cache's heap in ARAM,
+# which fills up as it should. Nothing else changes: the allocation still fails as it did.
+--- a/src/game/pxdvs/GSAPI/GSmemman/GSmemman.cpp
++++ b/src/game/pxdvs/GSAPI/GSmemman/GSmemman.cpp
+@@ -164,8 +164,15 @@
+     return p;
+ }
+ 
++extern "C" void colo_xd_alloc_failed(s32 heap, u32 size);   /* port: host/sdk.c */
++
+ void* GSmemAllocHeap(s32 heap, u32 size) {
+     void* p = OSAllocFromHeap(heap, size);
++    /* port: the game says nothing when a heap is full, and most callers go on with NULL; the log says so. Not for the
++     * file cache's heap in ARAM (type 1), which is full whenever the cache is, as it should be. */
++    if (p == 0 && size != 0 && OSGetHeapType(heap) == 0) {
++        colo_xd_alloc_failed(heap, size);
++    }
+     return p;
+ }
+ 

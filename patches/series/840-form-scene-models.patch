@@ -1,0 +1,34 @@
+# The purification ceremony at the Relic Stone and the evolution scene show a Pokemon in its form's model, as the summary
+# and battle do (host/pokemonlook.c through host/gen6_mega.inc colo_gen6_pokemon_model, patch 310): a blue East Sea
+# Shellos was pink there, the plain model. Both made the model from the species' alone (pokemon_relive.c loadSequence,
+# evolution.c evolutionCreateModel).
+diff --git a/src/game/evolution.c b/src/game/evolution.c
+index 8dc8ef0..f0a40d1 100644
+--- a/src/game/evolution.c
++++ b/src/game/evolution.c
+@@ -125,6 +125,10 @@ static inline u32 evolutionCreateModel(u32 pkm, int kind)
+   if (no == 0xffff) {
+     return 0;
+   }
++  {   /* port: its form's model, as the summary and battle show it (host/pokemonlook.c: Shellos' sea...) */
++    extern u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);
++    no = (u16)colo_gen6_pokemon_model((void*)pkm, (u16)(int)pokemonGetStatus(pkm,0,0x6e,0), no);
++  }
+   rnd = pokemonBiosGetRnd(pkm);
+   shiny = (int)pokemonGetStatus(pkm,0,0xc1,0);
+   shiny = (-shiny | shiny) >> 0x1f;
+diff --git a/src/game/pokemon_relive.c b/src/game/pokemon_relive.c
+index 963ddce..52c0c58 100644
+--- a/src/game/pokemon_relive.c
++++ b/src/game/pokemon_relive.c
+@@ -331,6 +331,10 @@ u32 loadSequence(int *r3,u32 r4,u16 *r5,int r6)
+       uVar1 = 0;
+     }
+     else {
++      {   /* port: its form's model, as the summary and battle show it (host/pokemonlook.c: Shellos' sea...) */
++        extern u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);
++        sVar6 = (u16)colo_gen6_pokemon_model((void*)r4, sVar4, sVar6);
++      }
+       uVar1 = pokemonBiosGetRnd(r4);
+       uVar2 = (int)pokemonGetStatus(r4,0,0xc1,0);
+       uVar2 = (-uVar2 | uVar2) >> 0x1f;

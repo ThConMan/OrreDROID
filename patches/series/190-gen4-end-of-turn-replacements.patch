@@ -1,0 +1,234 @@
+# Generation 4's replacements come out at the end of the turn (GitHub issue 154).
+# 
+# Colosseum's engine (Ruby and Sapphire's) sends a fainted Pokemon's replacement out as soon as the move that made
+# it faint is over: check_battle_result_and_switch (wsCmd24) runs after each move and in the end of the turn, and
+# asks for the next Pokemon there. From Generation 4 on the replacement waits for the turn to end. Under Generation
+# 4's rules (host/gen4.c) the hooks here let it:
+# 
+# - wsCmd24 keeps its win and loss check, but its choosing and sending out pass over a slot whose trainer has
+# another Pokemon to send (colo_gen4_switch_waits, colo_gen4_slot_waits: in the choosing, in
+# _wsCmd24SelectIrekaeSub, and in the sending out, _fightCheckFaintedFightOutPokemonSub);
+# - _fightDoKizetuScriptSub runs a faint's script (its EXP) once, though the faint now waits through later moves'
+# ends (colo_gen4_faint_once);
+# - fightSeqTurnEnd sends them out once the turn's end is over (colo_gen4_turn_end_replacements);
+# - Wish (fn_80232024) and Future Sight (fn_80230318) count down at a slot left empty till then, and one that falls
+# due there is lost, as Platinum has it (colo_gen4_empty_slot_turn): the game's pass over a slot with no Pokemon
+# fighting in it, which would leave it to come true on the replacement a turn late;
+# - fightSeqRunWaza, where the game's own stops a move with no one left to aim at without a word, asks host/gen4.c
+# whom Platinum aims it at then, or to say "But there was no target..." (colo_gen4_no_target); and a move another
+# calls (Metronome, Mirror Move, Nature Power, Sleep Talk and the rest: wsCmd9E, wsCmd7C, wsCmdCC, wsCmd63) gets a
+# target still there, or no target, the same way (colo_gen4_called_script).
+# 
+# Without Generation 4's rules, and in a room for both games, each hook answers as the game's own code does.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index b3dc45d..7054621 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -10167,7 +10167,7 @@ s32 fightSeqGetItemType(u16 itemId) {
+ #if defined(FIGHT_RANGE_ALL) || defined(FIGHT_RANGE_EXACT_802128D0_ONLY)
+ void fightSeqRunWaza(u32 r3, u32 r4)
+ 
+-{ u32 colo_r3_4 = 0; u32 colo_r3_3 = 0; u32 colo_r3_2 = 0; u32 colo_r3_1 = 0;
++{ u32 colo_r3_4 = 0; u32 colo_r3_3 = 0; u32 colo_r3_2 = 0; u32 colo_r3_1 = 0; u32 colo_target = 0;
+ 
+ 
+     extern void msgctrlSetValue();
+@@ -10279,6 +10279,7 @@ void fightSeqRunWaza(u32 r3, u32 r4)
+   }
+   cVar14 = fightOutPokemonCheckFightOut(iVar4);
+   if (cVar14 != 0) goto LAB_0020fce0;
++  colo_target = iVar4;   /* port: the target chosen (host/gen4.c's colo_gen4_no_target) */
+   if (iVar3 == iVar5) {
+     iVar4 = (colo_r3_2 = (u32)fightTargetGetPtrAsNowFightType(0xf,uVar2));
+     cVar14 = fightOutPokemonCheckFightOut((void*)(u32)colo_r3_2);
+@@ -10293,9 +10294,18 @@ LAB_0020fc94:
+     }
+     cVar14 = fightOutPokemonCheckFightOut((void*)(u32)colo_r3_3);
+     if (cVar14 != 0) goto set_target;
+-    return;
++    goto outer_return;
+   }
+ outer_return:
++  {
++    /* port: no one left to aim at. Under Generation 4's rules the move goes on at whom Platinum aims it then (its
++     * BattleSystem_Defender: a side's or the field's moves, a two-turn move's charging turn), or it is "But there was
++     * no target..." (1); the game's own stops here (0) (host/gen4.c) */
++    extern u32 colo_gen4_no_target(u32 attacker, u32 target, u32 move, u32 context);
++    u32 aim = colo_gen4_no_target(uVar2, colo_target, r4, r3);
++    if (aim == 1) goto fn_802128D0_close;
++    if (aim != 0) { iVar4 = aim; goto set_target; }
++  }
+   return;
+ set_target:
+   fightFloorSetStatus(0,0,0x43,0,iVar4);
+@@ -10311,6 +10321,7 @@ LAB_0020fce0:
+     colo_gen4_move_starts(uVar2, r4);
+   }
+   wsRunScript__c1455(r3,colo_effect_script(uVar6 & 0xffff),1);
++fn_802128D0_close:
+   wazaSequenceSysFreeAll();
+   fightMenuAllFightTrainerCloseStatusMenu(0);
+   fightMenuAllFightOutPokemonCloseStatusMenu(0);
+@@ -12925,7 +12936,8 @@ void wsCmd9E(void)
+     }
+     fightFloorSetStatus(0, 0, 0x43, 0, result);
+     result = wazaGetStatus(0, selected, 9, 0);
+-    lbl_8047B610 = (u8*)colo_effect_script((u16)result);
++    { extern u32 colo_gen4_called_script(u32 effect);   /* port: a move another calls, at a target still there (host/gen4.c) */
++      lbl_8047B610 = (u8*)colo_gen4_called_script((u16)result); }
+ }
+ #pragma dont_inline on
+ #pragma optimize_for_size on
+@@ -14525,7 +14537,8 @@ zero_case:
+   fn_8011BBD8(uVar2,0,0x27,0,uVar1 & 0xffff);
+   fn_80209C1C(uVar2,uVar1);
+ done:
+-  lbl_8047B610 = (u8*)colo_effect_script(((s16)uVar3) & 0xffff);
++  { extern u32 colo_gen4_called_script(u32 effect);   /* port: a move another calls, at a target still there (host/gen4.c) */
++    lbl_8047B610 = (u8*)colo_gen4_called_script(((s16)uVar3) & 0xffff); }
+   return;
+ }
+ #undef fn_801F54A4
+@@ -15348,6 +15361,10 @@ u32 _wsCmd24SelectIrekaeSub(u32 trainer, u32 selector)
+             (u8)(u16)fn_8012640C(current, 0, 0x119, 0) == 1) {
+             continue;
+         }
++        {
++            extern int colo_gen4_slot_waits(u32 out);   /* port: its next one comes out at the turn's end (host/gen4.c) */
++            if (colo_gen4_slot_waits(current)) continue;
++        }
+ 
+         local_28[0] = 0;
+         if (fightTrainerGetIrekaeFightPokemon(ctx, local_28) == 0) {
+diff --git a/src/game/fight_range_80211A00_exact_80214450.c b/src/game/fight_range_80211A00_exact_80214450.c
+index e7e0a8a..18dcd5b 100644
+--- a/src/game/fight_range_80211A00_exact_80214450.c
++++ b/src/game/fight_range_80211A00_exact_80214450.c
+@@ -1722,7 +1722,8 @@ void wsCmdCC(void)
+   wsRunScript__c1604(lbl_8047B62C,(u32)lbl_80377EA4,0);
+       {
+         extern u32 colo_effect_script(u32 effect);   /* port: as every move's script is found (host/gen4.c) */
+-        lbl_8047B610 = (u8*)colo_effect_script(uVar4 & 0xffff);
++        { extern u32 colo_gen4_called_script(u32 effect);   /* port: a move another calls, at a target still there (host/gen4.c) */
++          lbl_8047B610 = (u8*)colo_gen4_called_script(uVar4 & 0xffff); }
+       }
+   return;
+ }
+diff --git a/src/game/fight_range_802128D0.c b/src/game/fight_range_802128D0.c
+index 4076d13..6e648d3 100644
+--- a/src/game/fight_range_802128D0.c
++++ b/src/game/fight_range_802128D0.c
+@@ -70,6 +70,10 @@ void fightSeqTurnEnd(void)
+     extern void colo_gen4_turn_end_trick_room(void);   /* port: Trick Room, after each Pokemon's (host/gen4.c) */
+     colo_gen4_turn_end_trick_room();
+   }
++  {
++    extern void colo_gen4_turn_end_replacements(void);   /* port: Generation 4's replacements come out now (host/gen4.c) */
++    colo_gen4_turn_end_replacements();
++  }
+   local_18 = 0;
+   fightFloorLoopValidFightOutPokemon(0,_fightSeqTurnEndSubFightOutPokemon,&local_18,0);
+   for (uVar6 = 0; (uVar6 & 0xffff) < 2; uVar6 = uVar6 + 1) {
+diff --git a/src/game/fight_range_exact_80219E10.c b/src/game/fight_range_exact_80219E10.c
+index 46233c5..0ffcf6e 100644
+--- a/src/game/fight_range_exact_80219E10.c
++++ b/src/game/fight_range_exact_80219E10.c
+@@ -107,6 +107,7 @@ void wsCmd9E(void)
+     }
+     fightFloorSetStatus(0, 0, 0x43, 0, result);
+     result = wazaGetStatus(0, selected, 9, 0);
+-    lbl_8047B610 = (u8*)colo_effect_script((u16)result);
++    { extern u32 colo_gen4_called_script(u32 effect);   /* port: a move another calls, at a target still there (host/gen4.c) */
++      lbl_8047B610 = (u8*)colo_gen4_called_script((u16)result); }
+ }
+ #pragma optimize_for_size reset
+diff --git a/src/game/fight_range_exact_8021CB58.c b/src/game/fight_range_exact_8021CB58.c
+index ac39151..cb9d75d 100644
+--- a/src/game/fight_range_exact_8021CB58.c
++++ b/src/game/fight_range_exact_8021CB58.c
+@@ -346,7 +346,8 @@ LAB_main:
+   uVar3 = fightSeqSelectTarget__c503(uVar1,uVar5,uVar4,0,1,1, (void*)0xffffffff);
+   fn_801F4C14(0,0,0x43,0,uVar3);
+   uVar3 = fn_8011BEB4(0,uVar5,9,0);
+-    lbl_8047B610 = (u8*)colo_effect_script((u16)uVar3);
++    { extern u32 colo_gen4_called_script(u32 effect);   /* port: a move another calls, at a target still there (host/gen4.c) */
++      lbl_8047B610 = (u8*)colo_gen4_called_script((u16)uVar3); }
+   return;
+ LAB_else:
+   bVar6 = fn_80201248(uVar1,auStack_18);
+diff --git a/src/game/fight_range_exact_8021D9C0.c b/src/game/fight_range_exact_8021D9C0.c
+index b1f13a5..27f5c27 100644
+--- a/src/game/fight_range_exact_8021D9C0.c
++++ b/src/game/fight_range_exact_8021D9C0.c
+@@ -426,7 +426,8 @@ zero_case:
+     wazaSetStatus(uVar2, 0, 0x27, 0, uVar1 & 0xffff);
+     fightWazaSetUseWazaStatus(uVar2, uVar1);
+ done:
+-    lbl_8047B610 = (u8*)colo_effect_script(((s16)uVar3) & 0xffff);   /* port: host/gen4.c */
++    { extern u32 colo_gen4_called_script(u32 effect);   /* port: a move another calls, at a target still there (host/gen4.c) */
++      lbl_8047B610 = (u8*)colo_gen4_called_script(((s16)uVar3) & 0xffff); }
+     return;
+ }
+ 
+diff --git a/src/game/fight_range_exact_80222C44.c b/src/game/fight_range_exact_80222C44.c
+index 6c603c0..7ce08a5 100644
+--- a/src/game/fight_range_exact_80222C44.c
++++ b/src/game/fight_range_exact_80222C44.c
+@@ -330,6 +330,10 @@ void wsCmd24(void) {
+ opByteCheck:
+     if (opByte != 1) goto advance;
+     if ((u8)fn_801F32B0(0) == 0) goto msgAdvance;
++    {
++        extern int colo_gen4_switch_waits(void);   /* port: Generation 4 sends the next one out at the turn's end (host/gen4.c) */
++        if (colo_gen4_switch_waits()) goto msgAdvance;
++    }
+ 
+     fightDbgMenuCheck();
+     if ((u16)std103_battleGetResult() != 0) {
+@@ -412,6 +416,10 @@ u32 _fightCheckFaintedFightOutPokemonSub(u32 r3)
+   int iVar5;
+ 
+   ctx = (void*)r3;
++  {
++    extern int colo_gen4_slot_waits(u32 out);   /* port: its next one comes out at the turn's end (host/gen4.c) */
++    if (colo_gen4_slot_waits(r3)) return 1;
++  }
+   fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0,ctx);
+   fightFloorGetFightOutPokemonPtrToHeroPtr(0,ctx);
+   uVar1 = (int)pokemonGetStatus__c351(ctx,0,0xd5,0);
+diff --git a/src/game/fight_range_exact_8022FE20.c b/src/game/fight_range_exact_8022FE20.c
+index 106167d..bb8d666 100644
+--- a/src/game/fight_range_exact_8022FE20.c
++++ b/src/game/fight_range_exact_8022FE20.c
+@@ -367,7 +367,8 @@ u32 fn_80230088(int r3)
+ u8 _fightDoKizetuScriptSub(void* ctx) {
+ // port: conflicting declaration //     extern void* fn_8012640C();
+     extern void fn_801F4C14();
+-    if ((u8)(u32)fn_8012640C(ctx, 0, 0x120, 0) == 1) {
++    extern int colo_gen4_faint_once(void* out);   /* port: a faint waiting for the turn's end is seen to once (host/gen4.c) */
++    if ((u8)(u32)fn_8012640C(ctx, 0, 0x120, 0) == 1 && colo_gen4_faint_once(ctx)) {
+         fn_801F4C14(0, 0, 0x46, 0, (u32)ctx);
+         fn_801F4C14(0, 0, 0x42, 0, (u32)ctx);
+         wsRunScript(lbl_8047B62C, (void*)lbl_80378721, 0);
+@@ -483,6 +484,8 @@ u32 fn_80230318(u32 input, u32 r4)
+ 
+   r3 = (void*)input;
+   if (fightOutPokemonCheckFightOut__c1048((void*)input) == 0) {
++    extern void colo_gen4_empty_slot_turn(u32 slot, u32 joutai, u32 kind);   /* port: Future Sight at an empty slot (host/gen4.c) */
++    colo_gen4_empty_slot_turn(input, 0x34, 0);
+     return 1;
+   }
+   lbl_8047B618 = lbl_8047B618 | 0x1000020;
+diff --git a/src/game/fight_range_exact_802316FC.c b/src/game/fight_range_exact_802316FC.c
+index 57a09e6..2d22075 100644
+--- a/src/game/fight_range_exact_802316FC.c
++++ b/src/game/fight_range_exact_802316FC.c
+@@ -352,6 +352,8 @@ u32 fn_80232024(u32 r3)
+ 
+   check = fightOutPokemonCheckFightOut(r3);
+   if (check == 0) {
++    extern void colo_gen4_empty_slot_turn(u32 slot, u32 joutai, u32 kind);   /* port: Wish at an empty slot (host/gen4.c) */
++    colo_gen4_empty_slot_turn(r3, 0x35, 1);
+     return 1;
+   }
+   check = fightOutPokemonIsPokemonJoutaiDataId(r3,0x35);

@@ -1,0 +1,101 @@
+# The online choosing screen (menuCB_PokemonEntry, series-xd 81) as Colosseum's has it (series 67 and 68):
+# - It takes its picks from the Control Pad alone (_menuCBPokemonEntryEntCheck, and the Pokemon looked at with R held in
+# menuTool_tunaidePokemonSelect1_Ctrl). On a keyboard the arrow keys and WASD are the Control Stick, so the stick's
+# direction now counts as the pad's there (host/quickmoves.c, colo_pick_stick, shared with Colosseum).
+# - A menu's own pictures of buttons can be the controller's in use (host/quickmoves.c, colo_prompt_sprite):
+# winSpriteDrawTexture asks the port before it draws a sprite, which may draw it instead, or ask to be called again once
+# the sprite is drawn, to draw on top of it. The choosing screen's Control Pad directions, Y, X, L and R show as the
+# keyboard's keys or another controller's buttons this way, and Quick Battle's move panel its buttons (series-xd 211).
+diff --git a/src/game/menuCB_PokemonEntry.cpp b/src/game/menuCB_PokemonEntry.cpp
+index 826da9c..491b480 100644
+--- a/src/game/menuCB_PokemonEntry.cpp
++++ b/src/game/menuCB_PokemonEntry.cpp
+@@ -539,6 +539,9 @@ static void _menuCBPokemonEntryEntCheckGBA(GSinputDevice inputDevice, s32 player
+ static void _menuCBPokemonEntryEntCheckDebug(s32) {
+ }
+ 
++#ifdef COLO_XD
++extern "C" u32 colo_pick_stick(s32 device, s32 held);
++#endif
+ extern "C++" {
+ static inline u32 _btnTrg(GSinputDevice dev) {
+     return GSinputButtonsPressed(dev) & GSinputButtonsChanged(dev);
+@@ -554,6 +557,10 @@ static void _menuCBPokemonEntryEntCheck(GSinputDevice inputDevice, s32 player) {
+     s32 num;
+ 
+     buttons = _btnTrg(inputDevice);
++#ifdef COLO_XD
++    /* the stick (a keyboard's arrows and WASD) counts as the Control Pad here (host/quickmoves.c) */
++    buttons |= colo_pick_stick(inputDevice, 0);
++#endif
+     toolentryTaisenGetBattlePlayerID(player);
+     if (pauseIsPause() == 0 && (*windowGetKeyInfo() & 0x400) == 0 && windowSearchID(0xE2) == NULL) {
+         if (buttons & 0x140) {
+diff --git a/src/game/menuCB_externDB.cpp b/src/game/menuCB_externDB.cpp
+index 9a4b01f..664724f 100644
+--- a/src/game/menuCB_externDB.cpp
++++ b/src/game/menuCB_externDB.cpp
+@@ -5761,6 +5761,10 @@ static void menuCB_tunaidePokemonSelect0_Disp_Sub(tagWINDOW_WORK* window, tagSPR
+     }
+ }
+ 
++#ifdef COLO_XD
++/* the stick counts as the Control Pad on the choosing screen (host/quickmoves.c) */
++extern "C" u32 colo_pick_stick(s32 device, s32 held);
++#endif
+ extern "C" {
+ void menuTool_tunaidePokemonSelect1_Ctrl(tagWINDOW_WORK* window) {
+     u16 count;
+@@ -5791,7 +5795,11 @@ void menuTool_tunaidePokemonSelect1_Ctrl(tagWINDOW_WORK* window) {
+             }
+         }
+         if (windowGetKeyInfo()->on & 0x400) {
++#ifdef COLO_XD
++            u32 pad = GSinputButtonsPressed(1) | colo_pick_stick(1, 1);
++#else
+             u32 pad = GSinputButtonsPressed(1);
++#endif
+             if (pad & 0x400) {
+                 _CB.unkB104 = 5;
+             }
+diff --git a/src/game/pxdvs/app/menu/winSprite.cpp b/src/game/pxdvs/app/menu/winSprite.cpp
+index e7cf5f5..7a0c51c 100644
+--- a/src/game/pxdvs/app/menu/winSprite.cpp
++++ b/src/game/pxdvs/app/menu/winSprite.cpp
+@@ -610,6 +610,11 @@ static inline void wsCol(u8 r, u8 g, u8 b, u8 a)
+     GXWGFifo.u8 = a;
+ }
+ 
++#ifdef COLO_XD
++/* a menu's pictures of buttons as the controller in use has them (host/quickmoves.c): asked before a sprite is drawn,
++ * it may draw it instead (1), or have it drawn and be asked again after (2) to draw on top of it */
++s32 colo_prompt_sprite(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite, s32 after);
++#endif
+ void winSpriteDrawTexture(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
+ {
+     static f32 xy[8];
+@@ -630,6 +635,12 @@ void winSpriteDrawTexture(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
+     Quat4 q;
+     Vec3f v;
+     s32 i;
++#ifdef COLO_XD
++    s32 prompt = colo_prompt_sprite(w, sp, 0);
++    if (prompt == 1) {
++        return;
++    }
++#endif
+ 
+     if (tex != 0) {
+         if ((*(GStexture**)&gfx->dirty[0].tex[0]) != tex || (*(GStexture**)&gfx->dirty[1].tex[0]) != tex || tex->flag != 0) {
+@@ -762,6 +773,11 @@ void winSpriteDrawTexture(tagWINDOW_WORK* w, tagSPRITE_WORK* sp)
+         GXWGFifo.f32 = st[i * 2 + 1];
+     }
+     gfx->endSurface();
++#ifdef COLO_XD
++    if (prompt == 2) {
++        colo_prompt_sprite(w, sp, 1);
++    }
++#endif
+ }
+ 
+ void winSetSequence(tagSEQ_WORK* s, u32 id)

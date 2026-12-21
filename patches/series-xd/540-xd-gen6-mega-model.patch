@@ -1,0 +1,27 @@
+# A Pokemon comes out in its form's model: a Mega Evolved or Primal one in battle (it switched out and back), and a
+# Pokemon's variant (a forced form, a female model): host/gen6_mega.inc colo_gen6_pokemon_model, host/pokemonlook.c.
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index 3c2889d..1984d6e 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -3198,6 +3198,9 @@ void pokemonSetSequenceStatus(Pokemon* pokemon, u32 sequence)
+     }
+ }
+ 
++#ifdef COLO_XD
++extern "C" u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);
++#endif
+ u32 pokemonCreateSequence(FightPokemon* fightPokemon)
+ {
+     u32 sequence;
+@@ -3226,6 +3229,10 @@ u32 pokemonCreateSequence(FightPokemon* fightPokemon)
+         }
+         break;
+     }
++#ifdef COLO_XD
++    /* port: the model of its form: a Mega Evolved or Primal one's in battle, a variant's (host/pokemonlook.c) */
++    pkx = colo_gen6_pokemon_model(pokemon, dataId, pkx);
++#endif
+     sequence = Sequence_LoadPokemon(pkx, rnd, pokemonCheckRare(pokemon));
+     pokemonSetSequenceStatus(pokemon, sequence);
+     return sequence;

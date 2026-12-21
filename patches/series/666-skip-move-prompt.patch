@@ -1,0 +1,66 @@
+# Skip the level-up move prompt (COLO_SKIP_MOVE_PROMPT=1, host/levelmoves.c): where the game is about to ask whether a
+# Pokemon with four moves should forget one for a move it learns at its new level, it asks colo_skip_move_prompt
+# first, and with the option on the move is passed over without asking: in battle (WS_WAZAOBOE_CHECK) as one the
+# Pokemon already knows is, so the next move for the level is checked; after a Rare Candy, purification's stored EXP
+# and an evolution, evolutionWazaLearn isn't called, as when the player says not to learn it. Off, the game's own.
+diff --git a/src/game/evolution.c b/src/game/evolution.c
+index 4abe46f..8dc8ef0 100644
+--- a/src/game/evolution.c
++++ b/src/game/evolution.c
+@@ -591,7 +591,9 @@ static inline BOOL evolutionRun(EvoWork *work, u32 r5, u32 before, u32 after,
+   pokemonBiosCopy(pokemon,after);
+   for (i = 0; i < wazaNum; i++) {
+     waza = *wazaList;
+-    if (evolutionWazaLearn(pokemon,waza,&slot,0,cbWazaForget,(u32)work) != 0) {
++    extern int colo_skip_move_prompt(void* pokemon, u32 move);   /* port: host/levelmoves.c */
++    if (!colo_skip_move_prompt(pokemon,waza) &&
++        evolutionWazaLearn(pokemon,waza,&slot,0,cbWazaForget,(u32)work) != 0) {
+       /* Retail promotes slot and waza to int before the call. */
+       pokemonWazaCreate(pokemon,(s32)slot,(s32)waza);
+     }
+diff --git a/src/game/fight_range_exact_8021D9C0.c b/src/game/fight_range_exact_8021D9C0.c
+index 78d11c5..e71a99c 100644
+--- a/src/game/fight_range_exact_8021D9C0.c
++++ b/src/game/fight_range_exact_8021D9C0.c
+@@ -672,6 +672,13 @@ void WS_WAZAOBOE_CHECK(void) {
+     while (1) {
+         cVar5 = pokemonOboeWaza(uVar1, uVar2, 0, &lbl_8047B642);
+         if (cVar5 == -1) {
++            {   /* port: four moves already, and not asked (host/levelmoves.c): the next move, as for one it knows */
++                extern int colo_skip_move_prompt(u32 pokemon, u32 move);
++                if (colo_skip_move_prompt(uVar1, (u16)pokemonGetOboeWazaDataId(uVar1, uVar2, &lbl_8047B642))) {
++                    lbl_8047B642 = (char)lbl_8047B642 + 1;
++                    continue;
++                }
++            }
+             uVar3 = pokemonGetOboeWazaDataId(uVar1, uVar2, &lbl_8047B642);
+             lbl_8047B61C = uVar3;
+             lbl_8047B610 += 10;
+diff --git a/src/game/gs_title.c b/src/game/gs_title.c
+index 1325902..ea9f31c 100644
+--- a/src/game/gs_title.c
++++ b/src/game/gs_title.c
+@@ -4190,7 +4190,8 @@ s32 _itemUseRareCandy(u32 wazaDataId, u32* result) {
+             level = pokemonBiosGetLevel__c1419(pokemon);
+             index = 0;
+             while ((u16)(move = pokemonGetOboeWazaDataId__c1504(pokemon, level, &index)) != 0) {
+-                if (pokemonSearchWazaDataId__c1483(pokemon, move) == -1 &&
++                extern int colo_skip_move_prompt(void* pokemon, u32 move);   /* port: host/levelmoves.c */
++                if (pokemonSearchWazaDataId__c1483(pokemon, move) == -1 && !colo_skip_move_prompt(pokemon, move) &&
+                     evolutionWazaLearn(pokemon, move, &learnSlot, 1,
+                                        cbForgetWazaSelect__FP7PokemonUsl, 0) != 0) {
+                     pokemonWazaCreate(pokemon, learnSlot, move);
+diff --git a/src/game/pokemon_relive.c b/src/game/pokemon_relive.c
+index 7cb2dbe..963ddce 100644
+--- a/src/game/pokemon_relive.c
++++ b/src/game/pokemon_relive.c
+@@ -593,7 +593,8 @@ u32 _expRecover__FP7PokemonUl(u8* pokemon, u32 addExp)
+             winMsgCloseLevelUpStatus(1);
+             wazaIndex = 0;
+             while ((u16)(waza = pokemonGetOboeWazaDataId(pokemon, newLevel, &wazaIndex)) != 0) {
+-                if (pokemonSearchWazaDataId(pokemon, waza) == -1 &&
++                extern int colo_skip_move_prompt(void* pokemon, u32 move);   /* port: host/levelmoves.c */
++                if (pokemonSearchWazaDataId(pokemon, waza) == -1 && !colo_skip_move_prompt(pokemon, waza) &&
+                     (s32)evolutionWazaLearn(pokemon, waza, &slot, 0, _cbWazaForget__FP7PokemonUsl, 0) != 0) {
+                     pokemonWazaCreate(pokemon, slot, waza);
+                 }

@@ -1,0 +1,41 @@
+# Generation 6's terrains where XD's own code decides, as patches/series/80 for Colosseum: Camouflage's type, Secret
+# Power's added effect and the move Nature Power calls go by the terrain that's up (host/gen6_moves.inc).
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+index d9ad976..a8fcdbb 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+@@ -14,6 +14,7 @@ int colo_gen6_protect_move(unsigned int move);
+ int colo_gen6_stat_delta(unsigned int target, int delta, unsigned int stat, unsigned int flags);
+ void colo_gen6_stat_changed(unsigned int target, int delta, unsigned int flags, unsigned int result);
+ void colo_gen6_switch_out(unsigned int out);
++unsigned int colo_gen6_terrain_kind(unsigned int building, unsigned int what);   /* port: generation 6's terrains (host/gen6_moves.inc) */
+ int colo_gen4_mold_breaker(void* attacker);
+ }
+ /* port: Generation 4 (host/gen4.c) */
+@@ -535,7 +536,7 @@ void WS_HOGOSYOKU(void) {
+     zokusei = fightFloor_GetTikeiDataId(0);
+     cmd = (u8*)fightSeq_GetWazaSeq();
+     p = fightTargetGetPtrAsNowFightType(0x11, 0);
+-    if (!fightOutPokemonIsZokuseiDataId(p, zokusei = (colo_gen4_rules() ? 0 : getTikeiZokusei(zokusei)))) {   /* port: Normal, as Platinum's in a building */
++    if (!fightOutPokemonIsZokuseiDataId(p, zokusei = (colo_gen4_rules() ? colo_gen6_terrain_kind(0, 0) : getTikeiZokusei(zokusei)))) {   /* port: Normal, as Platinum's in a building */
+         for (i = 0; i < 2; i++) {
+             fightOutPokemonSetZokuseiDataId(p, i, zokusei);
+         }
+@@ -652,7 +653,7 @@ void WS_HIMITUNOTIKARA(void) {
+     u8 tikei = fightFloor_GetTikeiDataId(0);
+     fightSeq_GetWazaSeq();
+     u8* work = ServerWork;
+-    work[3] = colo_gen4_rules() ? 5 : tikeiDataBiosGetFightKoukaId(tikei);   /* port: paralysis, as Platinum's in a building */
++    work[3] = colo_gen4_rules() ? colo_gen6_terrain_kind(5, 1) : tikeiDataBiosGetFightKoukaId(tikei);   /* port: paralysis, as Platinum's in a building */
+     fightSeq_NextWazaSeq(1);
+ }
+ }
+@@ -1275,7 +1276,7 @@ void WS_SHIZENNOCHIKARA(void) {
+     fightSeq_GetWazaSeq();
+     atk = fightTargetGetPtrAsNowFightType(0x11, 0);
+     fw = fightOutPokemon_GetFightWazaPtr(atk);
+-    waza = colo_gen4_rules() ? 161 : tikeiDataBiosGetWazaId(fightFloor_GetTikeiDataId(0));   /* port: Tri Attack, as Platinum's in a building */
++    waza = colo_gen4_rules() ? colo_gen6_terrain_kind(161, 2) : tikeiDataBiosGetWazaId(fightFloor_GetTikeiDataId(0));   /* port: Tri Attack, as Platinum's in a building */
+     seq = wazaDB_GetSeqId(waza);
+     fightWazaSetUseWazaStatus(fw, waza);
+     fightMsgctrlSetValue(0x28, (GCuptr)GSmsgGetGSchar(wazaDB_GetName(waza)));

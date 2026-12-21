@@ -1,0 +1,10 @@
+build/
+rom/
+mods/
+manifest.json
+__pycache__/
+*.iso
+*.zip
+.ci-deps/
+/item-sprites/
+/ios/launcher/node_modules/

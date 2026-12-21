@@ -1,0 +1,39 @@
+# Save slots (host/saveslots.c): the title's New Game first asks where the new game goes (a new save of its own, or over
+# one of the saves there are), and Continue which save to go on with, when there is more than one. Either may change
+# the memory card in use and load its save, as pressing START at the title does (memory card task 1). Going back from
+# either returns to the title's menu, as answering no does.
+diff --git a/src/game/gs_title.c b/src/game/gs_title.c
+index ea9f31c..5d0f8a7 100644
+--- a/src/game/gs_title.c
++++ b/src/game/gs_title.c
+@@ -2693,6 +2693,8 @@ extern u32 lbl_8047A35C;
+ extern u32 lbl_8047A358;
+ #if !defined(GS_TITLE_SPLIT) || defined(GS_TITLE_RANGE_800210F0)
+ extern void colo_player_choose(void);   /* Play as (host/player.c) */
++extern int colo_saves_new_game(void);   /* Save slots (host/saveslots.c) */
++extern int colo_saves_continue(void);
+ extern void colo_player_named(void);
+ s32 titleMenuMain(void)
+ {
+@@ -2783,6 +2785,10 @@ s32 titleMenuMain(void)
+             break;
+ 
+         case 5:
++            if (colo_saves_new_game() < 0) {   /* Save slots (host/saveslots.c): where the new game goes */
++                state = 1;
++                break;
++            }
+             if (gamedatasaveGetStatus__c822(0, 4) == 0) {
+                 result = 0x3C3A;
+             } else if ((u16)fn_8006A718__c871(0) == 1) {
+@@ -2818,6 +2824,10 @@ s32 titleMenuMain(void)
+ 
+         case 2:
+             fn_800056E4__c1236(0);
++            if (colo_saves_continue() < 0) {   /* Save slots (host/saveslots.c): which save to go on with */
++                state = 1;
++                break;
++            }
+             if (gamedatasaveGetStatus__c822(0, 4) != 0) {
+                 state = 3;
+                 break;

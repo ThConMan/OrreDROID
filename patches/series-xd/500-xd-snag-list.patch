@@ -1,0 +1,76 @@
+# The P*DA's Snag List with More Shadow Pokemon (host/snaglist.c). The list shows every Shadow Pokemon met, ids 1 to
+# 0x7F, an extra (0x54 and up) too, in the order they were met, so the extras sat among the story's with nothing to
+# tell them apart. An extra keeps its place in each sort, beside the story's met around it, with its name drawn in a
+# Shadow purple. A row met but not snagged says where it was spotted under LOCATION (empty in retail until a snag),
+# and its entry names the trainer it was met with ("Snag failed! Trainer: ..."): the trainer's name is kept in the
+# Shadow Pokemon's record when it is first sent out (colo_xd_shadow_met), as a snag keeps it.
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -3,6 +3,8 @@
+ int colo_gen4_rules(void);
+ void colo_gen4_battle_start(void);
+ }
++/* port: a Shadow Pokemon met keeps its trainer's name, for the P*DA's Snag List (host/snaglist.c) */
++extern "C" void colo_xd_shadow_met(unsigned int id, void* trainer);
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ #include <game/gcptr.h>
+@@ -1596,6 +1598,7 @@
+                             fightOutPokemonSetOnZukanFlag(fop, 0U);
+                             if (((u16)encountId != 0xD9) && ((u16)encountId != 0x15E) && (pokemonIsDarkPokemon(poke) == 1)) {
+                                 darkPokemonBiosSetFightFlag(pokemon_GetDarkpokemonDataId(poke), 0);
++                                colo_xd_shadow_met(pokemon_GetDarkpokemonDataId(poke), trainer);   /* port: host/snaglist.c */
+                             }
+                         }
+                         battleGridAddPokemon((NullSequence*)gridSeq, (NullSequence*)seq);
+diff --git a/src/game/menuPdaDPMonitorList.cpp b/src/game/menuPdaDPMonitorList.cpp
+--- a/src/game/menuPdaDPMonitorList.cpp
++++ b/src/game/menuPdaDPMonitorList.cpp
+@@ -165,6 +165,10 @@
+     s32 tempCount;
+ };
+ 
++/* port: More Shadow Pokemon's extras named in a Shadow purple, and where one not snagged was spotted (host/snaglist.c) */
++extern "C" s32 colo_xd_snaglist_tint(u32 id, s32 color);
++extern "C" void colo_xd_snaglist_spotted(u32 id, s32 layer, s32 x, s32 y, u32 color);
++
+ extern "C" {
+ #ifdef __MWERKS__
+ void* __nw__FUl(u32);
+@@ -516,11 +520,14 @@
+             u32 placeMsg = menuPdaDPMListGetDarkPokemonPlaceMsgID(i, &floor);
+             msgctrlSetValue(0x37, name);
+             int yy = (s32)y;
++            color1 = colo_xd_snaglist_tint(GetDarkPokemonID(i), color1);   /* port */
+             GSmsgPrint2(window->layer, 0, yy, color1 | window->alpha, 0x4277);
+             menuPdaDPMListDispRelive(window, sprite, meter->x - base->x, yy, i, window->alpha, 1);
+             if (placeMsg != 0) {
+                 msgctrlSetValue(0x2F, floor + 1);
+                 GSmsgPrint2(window->layer, placeItem->x - base->x, yy, color2 | window->alpha, placeMsg);
++            } else {
++                colo_xd_snaglist_spotted(GetDarkPokemonID(i), window->layer, placeItem->x - base->x, yy, color2 | window->alpha);   /* port */
+             }
+             if (dark->isSnach()) {
+                 u16 spriteID = mballBiosGetSpriteID(dark->getCatchBallID());
+diff --git a/src/game/menuPdaDPMonitor.cpp b/src/game/menuPdaDPMonitor.cpp
+--- a/src/game/menuPdaDPMonitor.cpp
++++ b/src/game/menuPdaDPMonitor.cpp
+@@ -172,6 +172,9 @@
+     MENU_MODEL model;
+ };
+ 
++/* port: a Shadow Pokemon met but not snagged names its trainer (host/snaglist.c) */
++extern "C" u32 colo_xd_snaglist_info(void* dark, u32 msg);
++
+ extern "C" {
+ #ifdef __MWERKS__
+ void* __nw__FUl(u32);
+@@ -491,6 +494,7 @@
+     if (floorID == 0xB5) {
+         msg = 0x3C30;
+     }
++    msg = colo_xd_snaglist_info(dark, msg);   /* port */
+     if (msg != 0) {
+         dark->getOrgTrainer();
+         u32 place = floorGetPlaceName(floorID);

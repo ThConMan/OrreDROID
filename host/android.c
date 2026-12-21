@@ -1,0 +1,135 @@
+#include "colo.h"
+#if COLO_ANDROID
+#include <SDL.h>
+#include <android/log.h>
+#include <elf.h>
+#include <errno.h>
+#include <jni.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+
+#include "aarch64_context.inc"
+
+#if COLO_XD
+void colo_android_xd_halt_init(void) __asm__("_Z13GSgfxHaltInitv");
+void colo_android_xd_halt_init(void) { }
+#endif
+
+/* The native library contains code compiled ahead of time. Only guest data
+ * is copied to its original address in the game's virtual memory window. */
+__asm__(".section .rodata.colo_data,\"a\",%progbits\n.p2align 4\n"
+        "colo_data:\n.incbin \"data.elf\"\ncolo_data_end:\n.text\n");
+extern const u8 colo_data[], colo_data_end[];
+
+void colo_android_load_data(void)
+{
+    const size_t size = (uintptr_t)colo_data_end - (uintptr_t)colo_data;
+    const Elf64_Ehdr* header = (const Elf64_Ehdr*)colo_data;
+    if (size < sizeof *header || memcmp(header->e_ident, ELFMAG, SELFMAG)
+        || header->e_ident[EI_CLASS] != ELFCLASS64 || header->e_machine != EM_AARCH64
+        || header->e_phentsize != sizeof(Elf64_Phdr) || header->e_phoff > size
+        || header->e_phnum > (size - header->e_phoff) / sizeof(Elf64_Phdr))
+        colo_fatal("the game's Android data is damaged");
+
+    const Elf64_Phdr* ph = (const Elf64_Phdr*)(colo_data + header->e_phoff);
+    u64 lo = UINT64_MAX, hi = 0;
+    const u64 limit = COLO_BASE + COLO_IOS_FN_BASE;
+    for (unsigned i = 0; i < header->e_phnum; ++i) {
+        const Elf64_Phdr* seg = &ph[i];
+        if (seg->p_type != PT_LOAD || !seg->p_memsz) continue;
+        if (seg->p_vaddr < COLO_BASE || seg->p_vaddr >= limit || seg->p_memsz > limit - seg->p_vaddr
+            || seg->p_offset > size || seg->p_filesz > size - seg->p_offset || seg->p_filesz > seg->p_memsz)
+            colo_fatal("the game's Android data segment is damaged");
+        if (seg->p_vaddr < lo) lo = seg->p_vaddr;
+        if (seg->p_vaddr + seg->p_memsz > hi) hi = seg->p_vaddr + seg->p_memsz;
+    }
+    if (lo >= hi) colo_fatal("the game's Android data has no loadable segment");
+
+    const u64 page = (u64)sysconf(_SC_PAGESIZE);
+    lo &= ~(page - 1);
+    hi = (hi + page - 1) & ~(page - 1);
+    void* at = (void*)(uintptr_t)lo;
+    void* mapped = mmap(at, hi - lo, PROT_READ | PROT_WRITE,
+                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (mapped != at) {
+        if (mapped != MAP_FAILED) munmap(mapped, hi - lo);
+        colo_fatal("cannot map game data at %p", at);
+    }
+    for (unsigned i = 0; i < header->e_phnum; ++i)
+        if (ph[i].p_type == PT_LOAD && ph[i].p_filesz)
+            memcpy((void*)(uintptr_t)ph[i].p_vaddr, colo_data + ph[i].p_offset, ph[i].p_filesz);
+}
+
+void colo_android_menu(int over)
+{
+    int choice = 0;
+    if (!over) {
+        const SDL_MessageBoxButtonData buttons[] = {
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Resume"},
+            {0, 1, "Close game"},
+        };
+        const SDL_MessageBoxData menu = {
+            .title = "OrreDROID", .message = GAME_NAME " is paused.",
+            .numbuttons = 2, .buttons = buttons,
+        };
+        if (SDL_ShowMessageBox(&menu, &choice) < 0) return;
+    }
+    if (over || choice == 1) {
+        extern void colo_quitmenu_close_game(void);
+        colo_quitmenu_close_game();
+    }
+}
+
+void colo_android_tap(void)
+{
+    JNIEnv* env = SDL_AndroidGetJNIEnv();
+    if (!env) return;
+    jobject activity = SDL_AndroidGetActivity();
+    if (!activity) return;
+    jclass type = (*env)->GetObjectClass(env, activity);
+    if (type) {
+        jmethodID tap = (*env)->GetMethodID(env, type, "touchHaptic", "()V");
+        if (tap) (*env)->CallVoidMethod(env, activity, tap);
+        (*env)->DeleteLocalRef(env, type);
+    }
+    (*env)->DeleteLocalRef(env, activity);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+}
+
+static int end_code;
+
+static void record_game_exit(void)
+{
+    if (end_code) return;
+    FILE* state = fopen(COLO_XD ? ".xd-exit" : ".colosseum-exit", "w");
+    if (state) fclose(state);
+}
+
+int SDL_main(int argc, char** argv)
+{
+    extern int colo_main(int argc, char** argv);
+    if (argc < 5 || chdir(argv[2]) != 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "OrreDROID", "Cannot open game data folder: %s", strerror(errno));
+        return 1;
+    }
+    char logfile[1024];
+    snprintf(logfile, sizeof logfile, "%s/game.log", argv[4]);
+    if (freopen(logfile, "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    for (int i = 5; i + 1 < argc; i += 2)
+        if (!strncmp(argv[i], "COLO_", 5) || !strncmp(argv[i], "SMS_", 4)) setenv(argv[i], argv[i + 1], 1);
+    setenv("XDG_DATA_HOME", argv[2], 1);
+    setenv("XDG_STATE_HOME", argv[2], 1);
+    setenv("XDG_CACHE_HOME", argv[3], 1);
+    setenv("SMS_GX_BACKEND", "vulkan", 1);
+    setenv("COLO_AUTOSAVE", "1", 0);
+    setenv("SMS_GX_SCALE", "2", 0);
+    setenv("COLO_WIDESCREEN", "auto", 0);
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+    atexit(record_game_exit);
+    end_code = colo_main(2, argv);
+    record_game_exit();
+    return end_code;
+}
+#endif

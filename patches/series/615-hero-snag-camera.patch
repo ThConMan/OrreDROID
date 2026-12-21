@@ -1,0 +1,21 @@
+# Play as (host/player.c): a Game Boy Advance hero is shorter than Wes, whose Snag Machine motions the launcher moves onto
+# their battle model (its src/hero-snag.js). battleCameraStartWaza asks colo_hero_camera_scale how much smaller to make a
+# camera's moves about the trainer's model for the snag's slots, so its close-ups frame the hero's hand and the Snag Ball
+# as they frame Wes's. Wes's, and every other trainer's and Pokemon's, are as before.
+diff --git a/src/game/wazaSequenceCamera.c b/src/game/wazaSequenceCamera.c
+index ee04a7f..0ff0379 100644
+--- a/src/game/wazaSequenceCamera.c
++++ b/src/game/wazaSequenceCamera.c
+@@ -434,6 +434,12 @@ void battleCameraStartWaza(void* owner, void* sequence) {
+                 }
+                 GSmodelGetRotation(model, &offsetRotation);
+                 scaleValue = fn_801DABAC(owner);
++                {
++                    /* port: a Game Boy Advance hero played as in Wes's place (host/player.c) is shorter than he is,
++                     * so the snag's close-ups, made about Wes, are scaled to frame the hero as they frame him */
++                    extern f32 colo_hero_camera_scale(void* owner, void* sequence);
++                    scaleValue *= colo_hero_camera_scale(owner, sequence);
++                }
+                 set__5GSvecFfff(
+                     (f32*)&offsetScale, scaleValue, scaleValue, scaleValue);
+             }

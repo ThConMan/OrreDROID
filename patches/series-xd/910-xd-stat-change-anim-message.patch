@@ -1,0 +1,44 @@
+# When Contrary turns a stat drop into a raise (or a raise into a drop) inside fightSeqCondChgAct, the game's
+# stat-change animation still picked the move's un-flipped direction (ServerWork[3] for 1-stage added effects like
+# Bubble and Icy Wind, UserWork[0x1601E] for direct stat moves and 2-stage effects), playing the lower-stat animation
+# right before "<Foe>'s SPEED rose!". A +/-3 change (Cotton Guard, Tail Glow) also missed the 4-case table in
+# _fightSeqFightEffectStatusUpDown. And when a Contrary stat change hit +6 or -6, WS_MESSAGE_TBL printed the move's
+# original cap message ("won't go lower!" at +6 or "won't go higher!" at -6). Ask host/gen6_abilities.inc for the
+# actual stat animation and cap message.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 497335d..113e1f8 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -7,6 +7,8 @@ extern "C" int colo_gen6_infiltrated(void* side);   /* port: generation 6's Infi
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" int colo_gen6_recoil(int dealt, unsigned int part);   /* port: generation 5 and 6's recoil (host/gen6_moves.inc) */
+ extern "C" int colo_gen6_sheer_force_drops(void);   /* port: Sheer Force takes the added effects (host/gen6_abilities.inc) */
++extern "C" unsigned int colo_gen6_stat_anim(unsigned int target, unsigned int id);   /* port: Contrary and +/-3 stat animation (host/gen6_abilities.inc) */
++extern "C" unsigned int colo_gen6_stat_message(unsigned int msg);   /* port: Contrary stat cap message (host/gen6_abilities.inc) */
+ extern "C" int colo_gen6_effect_chance(int chance);   /* port: generation 5 and 6's chances (the Pledges' rainbow) */
+ extern "C" {
+ void colo_gen4_move_ends(void);
+@@ -1160,6 +1162,7 @@ void fightSeqFightEffect(u8 side, u32 effect, u16 arg) {
+             } else {
+                 id = _fightSeqFightEffectStatusUpDown(amount, kind);
+             }
++            id = (u8)colo_gen6_stat_anim((u32)p, id);   /* port: Contrary and +/-3 stat animation (series-xd 910) */
+             fightSeqFightOutPokemonEffect(id, p, 0, 1);
+         }
+         if (effect == 0x1A) {
+@@ -3223,6 +3226,7 @@ void WS_ALERT_MESSAGE_TBL(void) {
+     } else {
+         msg = fightFloor_GetAppointMsgId(0);
+     }
++    msg = colo_gen6_stat_message(msg);   /* port: Contrary stat cap message (series-xd 910) */
+     fightSeqOpenMsg(msg);
+     fightSeq_NextWazaSeq(5);
+ }
+@@ -3235,6 +3239,7 @@ void WS_MESSAGE_TBL(void) {
+     } else {
+         msg = fightFloor_GetAppointMsgId(0);
+     }
++    msg = colo_gen6_stat_message(msg);   /* port: Contrary stat cap message (series-xd 910) */
+     fightSeqOpenMsg(msg);
+     fightSeq_NextWazaSeq(5);
+ }

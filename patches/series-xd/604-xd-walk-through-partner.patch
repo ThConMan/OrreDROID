@@ -1,0 +1,28 @@
+# Walk through Jovi (host/partner.c, the feature Walk through Rui is in Colosseum: COLO_PARTNER_PASS=0 turns it off): in
+# the field, the hero (people group 0, index 0x64) and the one following him (Jovi, or whoever the story has along: 0x65,
+# 0x68 or 0x69, heroMove.cpp's getResID) no longer push each other out of their collision cylinders. XD's own game only
+# shrinks their distance a little (checkCollisionHeadToHead's 0.99): a follower who can't back away, as Jovi on the narrow
+# stairs of Gateon Port's Poke Mart, held Michael where he stood. Both still collide with walls and everyone else, and she
+# still follows at her distance.
+diff --git a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
+index 8be999d..c0ff2f5 100644
+--- a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
++++ b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
+@@ -370,6 +370,8 @@ block_29:
+ 
+ }
+ 
++extern "C" int colo_partner_pass_pair(s32 a0, s32 a1, s32 b0, s32 b1); /* port: host/partner.c */
++
+ extern "C++" {
+ extern "C++" {
+ #pragma peephole off
+@@ -388,6 +390,8 @@ static u8 checkCollision(GSCOLSYS2_HUMAN* human, int index, GSvec* start, GSvec*
+     do {
+         for (ev = floor->events, i = 0; i < 48; i++, ev++) {
+             if (i != index && (ev->flags & 1) && !(ev->flags & 2) &&
++                /* port: the hero and the one following him walk through each other (host/partner.c) */
++                !colo_partner_pass_pair(((HumanEvent*)human)->key0, (s32)((HumanEvent*)human)->key1, ev->key0, (s32)ev->key1) &&
+                 checkCollisionHeadToHead((GSCOLSYS2_HUMAN*)ev, human, &pos, pushp)) {
+                 break;
+             }

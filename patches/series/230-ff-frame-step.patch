@@ -1,0 +1,16 @@
+# Fast-forward keeps each frame's step to the console's (host/sdk.c colo_frame_step_cap): a frame's step (GSgetFrameStep)
+# is the retraces since the last frame, which grew with fast-forward's clock whenever frames came slower than it (a display
+# with V-Sync holds each present), so a walker's step outran the wall test and slipped past corners. XD's frame time is
+# held the same way in host/sdk.c (colo_xd_frame_time).
+diff --git a/src/game/main.c b/src/game/main.c
+index 9a41a3c..44dc70f 100644
+--- a/src/game/main.c
++++ b/src/game/main.c
+@@ -897,6 +897,7 @@ void mainRetraceDraw(void) {
+ 
+     /* Apply the draw mode from the per-frame flag */
+     { extern u8 colo_frame_wait_mode(u8 mode); GSgfxWaitRetrace(colo_frame_wait_mode(lbl_80478DD0)); }
++    { extern void colo_frame_step_cap(void); colo_frame_step_cap(); }   /* port: fast-forward keeps the console's frame step (host/sdk.c) */
+ 
+     /* Flush GX render commands */
+     fn_80101D8C();

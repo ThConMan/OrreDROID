@@ -1,0 +1,33 @@
+# XD: a hero played as in Michael's place (host/xd/player.c) is taller than he is: battleCameraStartWaza asks
+# colo_xd_hero_camera_scale how much bigger to make a camera's moves about a battle model, so the close-ups Michael's
+# snag model is filmed with (the Aura Reader's reveal, the Snag Ball's throw) frame the hero's face and hand as they frame his.
+diff --git a/src/game/pxdvs/app/battleGrid/battleCamera.cpp b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+index 71d809e..ab820d9 100644
+--- a/src/game/pxdvs/app/battleGrid/battleCamera.cpp
++++ b/src/game/pxdvs/app/battleGrid/battleCamera.cpp
+@@ -783,6 +783,9 @@ static void _battleCameraStartRandom(ModelSequence* seq) {
+ 
+ extern "C" {
+ 
++/* Port: host/xd/player.c */
++f32 colo_xd_hero_camera_scale(u16 model, u8 pokemon);
++
+ void battleCameraStartWaza(WazaSequence* waza) {
+     wazaSequenceCameraParams params;
+     GSvec rootPos;
+@@ -867,6 +870,15 @@ void battleCameraStartWaza(WazaSequence* waza) {
+                             scale.y = s;
+                             scale.x = s;
+                         }
++                        /* Port: a hero played as in Michael's place (host/xd/player.c) is taller than he is, so the close-ups his
++                         * snag model's moves are filmed with (the Aura Reader's reveal, the Snag Ball's throw) are moved out to
++                         * frame the hero as they frame him */
++                        {
++                            f32 k = colo_xd_hero_camera_scale(ms->m_unk4, ms->hasParent);
++                            scale.x *= k;
++                            scale.y *= k;
++                            scale.z *= k;
++                        }
+                         if (waza->flags & 0x4000) {
+                             GSboundGetMinMax(GSmodelGetBound(model), &boundMin, &boundMax, 1, 1, 0, 0);
+                             PSVECAdd(&boundMin, &boundMax, &boundSum);

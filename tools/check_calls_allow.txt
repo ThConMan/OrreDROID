@@ -1,0 +1,560 @@
+# tools/check_calls.py: what has been looked at and left, as CALLER CALLEE KIND.
+#
+# value: the caller hands on a result the callee's definition doesn't give. The console's r3 was whatever the callee left
+# there, and nothing depends on it: these are setters whose caller returns "their" value out of habit, and callers of those
+# ignore it. Each result is undefined here as it was on the console.
+_fightTrainerAiWazaDamage104SubPre1__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon wazaSetStatus value
+_fightTrainerAiWazaDamage104SubPre2__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon wazaSetStatus value
+_fightTrainerAiWazaDamage104SubPre3__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon wazaSetStatus value
+_fightTrainerAiWazaDamage122SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon wazaSetStatus value
+_fightTrainerAiWazaDamage126SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon wazaSetStatus value
+_fightTrainerAiWazaDamage203SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon wazaSetStatus value
+fightGSfloorPopData fightFloorSetShadow value
+fightGSfloorPushData wazaSequenceSysRelease value
+fightOutPokemonInitOneSelfTurn pokemonSetStatus value
+fightOutPokemonInitOneTurn pokemonSetStatus value
+fightOutPokemonSetPokemonJoutai08 pokemonSetJoutai08 value
+fightOutPokemonSetPokemonJoutai08 statusSetJoutai08 value
+fightOutPokemonSetPokemonJoutai0C pokemonSetJoutai0C value
+fightOutPokemonSetPokemonJoutai0C statusSetJoutai0C value
+fightOutPokemonSetPokemonJoutaiKaisuu pokemonSetJoutaiKaisuu value
+fightOutPokemonSetPokemonJoutaiKaisuu statusSetJoutaiKaisuu value
+fightOutPokemonSetTokuseiDataId pokemonSetStatus value
+fightOutPokemonSetZokuseiDataId pokemonSetStatus value
+fightOutPokemonWritePokemonJoutaiDataId pokemonWriteJoutaiDataId value
+fightOutPokemonWritePokemonJoutaiDataId statusWriteJoutaiDataId value
+fn_8004A7A8 fn_800FE6D0 value
+fn_80075A9C std078_flagSetFalse value
+fn_80075AE4 std078_flagSetFalse value
+fn_80075B2C std078_flagSetFalse value
+fn_80075BFC std078_flagSetFalse value
+fn_80075C68 menuClose value
+fn_80075D9C menuClose value
+fn_801CA858 heroSetStatus value
+fn_80201FDC fn_8011AB50 value
+fn_80201FDC fn_801217B4 value
+pdaPlaceSprite fn_800FE6D0 value
+pdaTrainerDataDraw fn_800FE6D0 value
+scriptSetPremium _flagSet value
+std244_spawnEffectAtPosition wazaSequenceSysRelease value
+
+# widen (XD): the caller reads a word where the definition gives a u8, s8, u16 or s16, but only ever uses the bits
+# the definition gives (it stores the word in a wider local and every use casts or masks it back), so the bits above
+# them, undefined here, never matter. Checked in each unit's optimized IR: no use depends on a higher bit.
+WS_APPEAR_EFFECT_WAIT fightFloor_GetEncountDataId widen  # keeps the low 16 bits: (u16) cast
+WS_COND_CHG_BIT_CHECK fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: (u16) cast
+WS_CRITICAL_CHECK figthOutPokemonGetPokemonDataId widen  # keeps the low 16 bits: & 0xffff
+WS_HARADAIKO fightOutPokemonMaxHpWaruValue widen  # keeps the low 16 bits: & 0xffff
+WS_HITCHECK fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+WS_HPHALF fightOutPokemonNowHpWaruValue widen  # keeps the low 16 bits: & 0xffff
+WS_HUNKA fightWaza_GetIryoku widen  # keeps the low 16 bits: & 0xffff
+WS_KOROGARU fightWaza_GetIryoku widen  # keeps the low 16 bits: (u16) cast
+WS_OUMU_CHECK fightOutPokemonGetFightOutPokemonEnemyOumuWazaDataIdAry widen  # keeps the low 8 bits: & 0xff
+WS_POKE_RESHUFFLE_END fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+WS_PP_DEC fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+WS_SPEABI_CHECK fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+_Z39fightSeqFightOutPokemonTokuseiCheckTurnP15FightOutPokemon fightOutPokemon_GetNamakeFlag widen  # keeps the low 8 bits: & 0xff
+_ZN12_GLOBAL__N_115_execActionMenuEitiPt menuPocketCologne widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+_ZN7_JOUTAI17writeJoutaiDataIdEtt joutaiBiosGetCount widen  # keeps the low 8 bits: & 0xff, (u8) cast
+_ZN7_JOUTAI17writeJoutaiDataIdEtt joutaiDataBiosGetMaxCount widen  # keeps the low 8 bits: & 0xff, (u8) cast
+colo.game_menuBattleDisk._ZL8dispFacemP6GSvec2P14tagWINDOW_WORKP14tagSPRITE_WORKP7Pokemon pokemonDataBiosGetStatusFaceMenuSpriteId widen  # keeps the low 16 bits: (u16) cast
+colo.game_menuCB_BattleResult._ZL25_menuCBResultCheckGBAPortv toolentryTaisenGetHomePlace widen  # keeps the low 16 bits: & 0xfffe, & 0xffff
+colo.game_menuCB_BattleResult._ZL26_menuCB_BattleResultTaisenP11_MENUCBWORK fightGetFightResultId widen  # keeps the low 16 bits: & 0xffff
+colo.game_pxdvs_app_fight_fightSeq_fightSeqBasis._ZL20_fightSeqTuikaActSubhhPh fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+colo.game_pxdvs_app_fight_fightTrainer._ZL29_fightTrainerCreateDeckNormaltP4Herot _ZNK13FIGHT_ENCOUNT13getSwapDeckNOEv widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+colo.game_pxdvs_app_fight_fightTrainer._ZL30_fightTrainerCreateDeckPokemonP4HerotttP7Pokemonht _ZNK13FIGHT_ENCOUNT13getSwapDeckNOEv widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+colo.game_pxdvs_app_fight_fightTrainerAiWazaHit._fightTrainerAiWazaHitCheck fightTargetGetTragetPtrToRelativeHostSideFightTargetId widen  # keeps the low 16 bits: & 0xffff
+colo.game_pxdvs_app_fight_fightTrainerAiWazaHit._fightTrainerAiWazaHitCheck wazaDB_GetSeqId widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+colo.game_pxdvs_app_menu_menu._ZL17_menuGetGcKeyInfolPtS_ GSinputGetLeftStickXData widen  # keeps the low 8 bits: << 24, (u8) cast
+colo.game_pxdvs_app_menu_menu._ZL17_menuGetGcKeyInfolPtS_ GSinputGetLeftStickYData widen  # keeps the low 8 bits: << 24, (u8) cast
+colo.game_pxdvs_app_menu_menu._ZL17_menuGetGcKeyInfolPtS_ GSinputGetRightStickXData widen  # keeps the low 8 bits: << 24, (u8) cast
+colo.game_pxdvs_app_menu_menu._ZL17_menuGetGcKeyInfolPtS_ GSinputGetRightStickYData widen  # keeps the low 8 bits: << 24, (u8) cast
+colo.game_pxdvs_app_pokemon_pokemonRelive._ZL17reliveCeremonyAlllP7Pokemonm pokemonBiosGetFriend widen  # keeps the low 16 bits: (u16) cast
+colo.game_pxdvs_app_sodateya_sodateya._ZL21_sodateyaCallBackFuncl15FootStepCounterl darkPokemonBiosGetSteps widen  # keeps the low 16 bits: & 0xff00, (u16) cast
+dbgMenuEsabaDebugCursor esabaGetPokemonMax widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+fightActionFlowKaisiNyuujouPokemon fightFloor_GetEncountDataId widen  # keeps the low 16 bits: (u16) cast
+fightAiCombo_GetAllWazaTableDefValue fightAi_ThreatEnemyValue widen  # keeps the low 16 bits: (u16) cast
+fightSeqSelectDefensePokemonPtr fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fightSeqTypeCheck fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fightSeqWazaDamageCalc fightFloor_GetFightKindDoItemSoubiTokukoutokubouupFlag widen  # keeps the low 8 bits: & 0xff
+fightSeqWazaDamageCalc fightOutPokemon_GetAbicntPhyAtk widen  # keeps the low 8 bits: & 0xff
+fightSeqWazaDamageCalc fightOutPokemon_GetAbicntPhyDef widen  # keeps the low 8 bits: & 0xfe, & 0xff
+fightSeqWazaDamageCalc fightOutPokemon_GetAbicntSpeAtk widen  # keeps the low 8 bits: & 0xff
+fightSeqWazaDamageCalc fightOutPokemon_GetAbicntSpeDef widen  # keeps the low 8 bits: & 0xfe, & 0xff
+fightSeqWazaDamageCalc wazaDB_GetRangeId widen  # keeps the low 8 bits: & 0xff
+fightSeqWazaDamageCalcHikaePokemon fightFloor_GetFightKindDoItemSoubiTokukoutokubouupFlag widen  # keeps the low 8 bits: & 0xff
+fightSeqWazaDamageCalcHikaePokemon fightOutPokemon_GetAbicntPhyAtk widen  # keeps the low 8 bits: & 0xff
+fightSeqWazaDamageCalcHikaePokemon fightOutPokemon_GetAbicntSpeAtk widen  # keeps the low 8 bits: & 0xff
+fightSeqWazaDamageCalcHikaePokemon wazaDB_GetRangeId widen  # keeps the low 8 bits: only tested in them
+fightTrainerAiWazaDamage148 fightTrainerAiGetWazaZokuseiDataId widen  # keeps the low 16 bits: (u16) cast
+fightTrainerAiWazaDamage154 fightTrainerAiGetFightOutPokemonLevel widen  # keeps the low 8 bits: (u8) cast
+fightTrainerAiWazaDamage154 fightTrainerAiGetFightPokemonLevel widen  # keeps the low 8 bits: (u8) cast
+fightTrainerAiWazaDamageFightPokemon101 pokemon_GetHp widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaDamageFightPokemon148 fightTrainerAiGetWazaZokuseiDataId widen  # keeps the low 16 bits: (u16) cast
+fightTrainerAiWazaDamageFightPokemon154 fightTrainerAiGetFightPokemonLevel widen  # keeps the low 8 bits: (u8) cast
+fightTrainerAiWazaHit007 fightFloorGetFightTrainerFightPokemonPtrAry widen  # keeps the low 16 bits: & 0xfffe
+fightTrainerAiWazaHit035 fightSideCheckWriteJoutaiDataId widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit046 fightSideCheckWriteJoutaiDataId widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit065 fightSideCheckWriteJoutaiDataId widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit102 fightFloorGetFightTrainerFightPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+fightTrainerAiWazaHit124 fightSideCheckWriteJoutaiDataId widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit213 tikeiDataBiosGetZokuseiDataId widen  # keeps the low 8 bits: (u8) cast
+fightTrainerSortFightTrainerDataIdToHeroTemotiPokemon _ZNK13FIGHT_ENCOUNT13getSwapDeckNOEv widen  # keeps the low 16 bits: & 0xffff
+gbaPokemonFromGC pokemonBiosGetMaxHpRnd widen  # keeps the low 8 bits: & 0x1f
+gbaPokemonFromGC pokemonBiosGetNimblenessRnd widen  # keeps the low 8 bits: & 0x1f
+gbaPokemonFromGC pokemonBiosGetPhyDefRnd widen  # keeps the low 8 bits: a (u16) shifted left 10 holds only bits 0-5
+gbaPokemonFromGC pokemonBiosGetSpeAtkRnd widen  # keeps the low 8 bits: & 0x1f
+gbaPokemonFromGC pokemonBiosGetSpeDefRnd widen  # keeps the low 8 bits: & 0x1f
+memoDataSet pokemonBiosGetPokemonDataId widen  # keeps the low 16 bits: (u16) cast
+
+# widen (Colosseum): the same reads in Colosseum, left as they are so that Colosseum builds the same code. Where one
+# was clearly wrong (a negative s8 or s16 read back positive) it is fixed in patches/series/140-widened-results.patch.
+# These keep only the bits the definition gives, in the unit's optimized IR:
+CardEDropLostPorts menuGetEnablePort widen  # keeps the low 8 bits: (u8) cast
+CardEScanPorts menuGetEnablePort widen  # keeps the low 8 bits: (u8) cast
+GSpartInit _toolentryAlloc__FUl widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+_cameraPadMoveUpdate__FP9_GScamera fn_800F7BC4 widen  # keeps the low 16 bits: & 0x20, & 0x40, & 0x400, & 0x800
+_fightCheckDarkPokemonAppear GSrand widen  # keeps the low 16 bits: & 0xff, (u16) cast
+_fightSeqTurnEndJoutaiSub fightOutPokemonGetPokemonJoutaiStack widen  # keeps the low 16 bits: << 16
+_fightSeqTurnEndJoutaiSub fn_80202108 widen  # keeps the low 16 bits: << 24, (u8) cast
+_fightSeqTurnEndJoutaiSub fn_80202234 widen  # keeps the low 16 bits: << 24
+_fightSeqTurnEndSubFightOutPokemon fn_80202108 widen  # keeps the low 16 bits: << 24
+_fightSeqTurnEndSubFightOutPokemon fn_80202234 widen  # keeps the low 16 bits: << 24
+_fightTargetGetTargetPtrToFightSidePtr__FPvUs fightTypeDataBiosGetEntryPokemonNum widen  # keeps the low 8 bits: & 0xff
+_fightTargetGetTargetPtrToFightSidePtr__FPvUs fightTypeDataBiosGetFightoutPokemonNum widen  # keeps the low 8 bits: & 0xff
+_fightTargetGetTargetPtrToFightSidePtr__FPvUs fightTypeDataBiosGetTrainerNum widen  # keeps the low 8 bits: & 0xff
+_fightTokuseiCureJoutaiSub fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: (u16) cast
+_fightTrainerAiWazaDamage121SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fightAiScale10Div25 widen  # keeps the low 16 bits: & 0xffff
+_fightTrainerAiWazaDamage123SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fightSeqGetOngaeshiIryoku widen  # keeps the low 16 bits: & 0xffff
+_fightTrainerAiWazaDamage190SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fn_802376EC widen  # keeps the low 16 bits: & 0xffff
+_fightTrainerAiWazaDamage196SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fightSeqGetKetaguriIryoku widen  # keeps the low 16 bits: & 0xffff
+_fightTrainerAiWazaDamage203SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: (u8) cast
+_itemUseRareCandy fn_80144574 widen  # keeps the low 16 bits: & 0x7fff, (u16) cast
+_menuFightIsUse__FP16MENU_WAZA_STATUSUs fightOutPokemonCheckCanOutOkWazaBanme widen  # keeps the low 8 bits: & 0xff
+_menuGetGcKeyInfo__FlPUs GSinputGetLeftStickXData widen  # keeps the low 8 bits: << 24, (u8) cast
+_menuGetGcKeyInfo__FlPUs GSinputGetLeftStickYData widen  # keeps the low 8 bits: << 24, (u8) cast
+_menuGetGcKeyInfo__FlPUs fn_800F7BC4 widen  # keeps the low 16 bits: (u16) cast
+_wsAnnounceEnemyTokuseiSub fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: (u16) cast
+_wsHitCheckSub fn_8011CC54 widen  # keeps the low 8 bits: & 0xff
+_wsHitCheckSub fn_8011CC6C widen  # keeps the low 8 bits: & 0xff
+_wsHitCheckSub fn_8011CC84 widen  # keeps the low 8 bits: & 0xff
+_wsHitCheckSub fn_8011CC9C widen  # keeps the low 8 bits: & 0xff
+_wsHitCheckSub fn_8011CCB4 widen  # keeps the low 8 bits: & 0xff
+_wsHitCheckSub fn_8011CCCC widen  # keeps the low 8 bits: & 0xff
+_wsHitCheckSub fn_8011CCE4 widen  # keeps the low 8 bits: & 0xff
+aiWazaHitCheck fn_80239500 widen  # keeps the low 16 bits: & 0xffff
+bagGiveItemCheck fn_80143FCC widen  # keeps the low 8 bits: & 0xff
+cardeGbaTransfer menuGetEnablePort widen  # keeps the low 8 bits: (u8) cast
+colosseumBattleGetMenuPokemonId pokemonGetAnnonKatati widen  # keeps the low 8 bits: & 0xff
+fightActionCallMain GSrand widen  # keeps the low 16 bits: (u16) cast
+fightActionDataSearch fightActionDataBiosGetKind widen  # keeps the low 16 bits: & 0xffff
+fightActionGetPri fightActionDataBiosGetKind widen  # keeps the low 16 bits: (u16) cast
+fightCheckAccuracy GSrand widen  # keeps the low 16 bits: (u16) cast
+fightCheckOneHitKO fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fightCheckOneHitKO figthOutPokemonGetLevel widen  # keeps the low 8 bits: & 0xff
+fightFloorCmpfightOutPokemonNimbleness fightOutPokemonGetCmpNimblenessWazaDataId widen  # keeps the low 16 bits: (u16) cast
+fightFloorGetEnemyFightSideManyDamageHpRate fightOutPokemonEnemyBiosGetDamage widen  # keeps the low 16 bits: & 0xffff
+fightFloorSetStatus joutaiDataBiosGetStatusKind widen  # keeps the low 16 bits: & 0xffff
+fightFloorSetTimeOutAllFightResult fightSideGetFightPokemonNum widen  # keeps the low 16 bits: & 0xffff
+fightKoukaDoFightKoukaJoukenAndKouka fightKoukaDataBiosGetKoukaDataId widen  # keeps the low 16 bits: (u16) cast
+fightOutPokemonCreate pokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fightSeqCalcDamage fightFloorGetValidFightOutPokemonCount widen  # keeps the low 16 bits: & 0xfffe
+fightSeqCalcDamage figthOutPokemonGetPokemonDataId widen  # keeps the low 16 bits: & 0xfffe, & 0xffff
+fightSeqRunWaza fightOutPokemonGetPokemonJoutai0C widen  # keeps the low 16 bits: & 0xffff
+fightSeqSelectTarget fightFloorCheckFightOutPokemonPtrAryPokemonTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fightSeqSelectTarget fightFloorGetValidFightOutPokemonCount widen  # keeps the low 16 bits: & 0xfffe
+fightTargetGetPtr fightTypeDataBiosGetTrainerNum widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiGetAisyou fightOutPokemonIsPokemonJoutaiDataId widen  # keeps the low 16 bits: & 0xff
+fightTrainerAiGetFightPokemonIrekaeDasuTokuseiAddsubDataId fn_80236FFC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiGetFightPokemonIrekaeDasuTokuseiAddsubDataId fn_8023715C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiGetWazaDamageValue fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiGetWazaHitValue fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+fightTrainerAiScoreWazaToTarget fn_80236C80 widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiScoreWazaToTarget fn_80239244 widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiSelectWaza GSrand widen  # keeps the low 16 bits: (u16) cast
+fightTrainerAiWazaDamage101 fn_802376EC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaHit100 fn_802364BC widen  # keeps the low 16 bits: (u16) cast
+fightTrainerAiWazaHit115 fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit136 fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit137 fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit160 fightOutPokemonGetPokemonJoutaiStack widen  # keeps the low 16 bits: << 16
+fightTrainerAiWazaHit164 fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaHit206 fightTrainerAiGetAbicntPhyDef widen  # keeps the low 8 bits: & 0xfc
+fightTrainerAiWazaHit206 fn_80235974 widen  # keeps the low 8 bits: & 0xfc
+fightTrainerAiWazaHit208 fightTrainerAiGetAbicntPhyAtk widen  # keeps the low 8 bits: & 0xfc
+fightTrainerAiWazaHit208 fightTrainerAiGetAbicntPhyDef widen  # keeps the low 8 bits: & 0xfc
+fightTrainerAiWazaHit211 fn_80235974 widen  # keeps the low 8 bits: & 0xfc
+fightTrainerAiWazaHit211 fn_802359D8 widen  # keeps the low 8 bits: & 0xfc
+fightTrainerAiWazaHit212 fightTrainerAiGetAbicntNimbleness widen  # keeps the low 8 bits: & 0xfc
+fightTrainerAiWazaValueAroma fightFloorGetFightTrainerFightPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueBougyoDaun fn_80236F4C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueBougyoDaun fn_802370AC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueIbaru fn_80236FFC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueIbaru fn_802370AC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueIbaru fn_8023715C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueKaihuku1 fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaValueKauntaa fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueKoraeru fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+fightTrainerAiWazaValueKougekiDaun fn_80236FFC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueKougekiDaun fn_8023715C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueKusuguruDaun fn_80236F4C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueKusuguruDaun fn_80236FFC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueKusuguruDaun fn_802370AC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueKusuguruDaun fn_8023715C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueMarukunaru fightTrainerAiGetAbicntPhyDef widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaValueMiraakooto fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueNemuriKoudou fn_80202108 widen  # keeps the low 16 bits: << 24
+fightTrainerAiWazaValueNemuriKoudou fn_80237F74 widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaValueNoroi fightTrainerAiGetZokusei widen  # keeps the low 8 bits: (u8) cast
+fightTrainerAiWazaValueOdareru fn_80236FFC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueOdareru fn_802370AC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueOdareru fn_8023715C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueSawagu fn_80202108 widen  # keeps the low 16 bits: << 24
+fightTrainerAiWazaValueSooraabiimu fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: & 0xff
+fightTrainerAiWazaValueTedasuke fn_80202108 widen  # keeps the low 16 bits: << 24
+fightTrainerAiWazaValueTokubouDaun fn_80236F4C widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueTokubouDaun fn_802370AC widen  # keeps the low 16 bits: & 0xffff
+fightTrainerAiWazaValueUezaabooru fightTrainerAiGetNowTenkou widen  # keeps the low 8 bits: & 0xff, (u8) cast
+fightTrainerSortTemoti GSrand widen  # keeps the low 16 bits: (u16) cast
+fn_80024438 std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_80024484 std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_800244D0 std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_8002451C std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_80024568 std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_800245B4 std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_80024600 std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_8002464C std081_flagCheckTrue widen  # keeps the low 8 bits: & 0xff
+fn_80036240 fn_800F7BC4 widen  # keeps the low 16 bits: & 0x1300
+fn_80046168 fn_800F7BC4 widen  # keeps the low 16 bits: & 0x100, & 0x200
+fn_80068418 fn_800F7BC4 widen  # keeps the low 16 bits: (u16) cast
+fn_800965C8 pokemonGetSoubiItemDataId widen  # keeps the low 16 bits: & 0xffff
+fn_80191484 _toolentryAlloc__FUl widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+fn_801D2404 GStextureGetXsize widen  # keeps the low 16 bits: (u16) cast
+fn_801D2404 GStextureGetYsize widen  # keeps the low 16 bits: (u16) cast
+fn_801D7464 fn_800F7BC4 widen  # keeps the low 16 bits: & 0x1, & 0x100, & 0x2, & 0x20, & 0x4, & 0x40, & 0x8, & 0x800
+fn_8021C638 fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fn_8022967C fn_80077AF4 widen  # keeps the low 8 bits: & 0xff
+fn_8022DF08 fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: (u16) cast
+fn_80232024 fn_80202108 widen  # keeps the low 16 bits: << 24
+fn_80232024 fn_80202234 widen  # keeps the low 16 bits: << 24
+fn_80234A0C fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff
+fn_80235BE4 fightOutPokemonGetZokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fn_80239058 pokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+fn_8023B498 fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+heroCreate GSrand widen  # keeps the low 16 bits: & 0xffff, << 16
+heroMoveStep fn_800F7BC4 widen  # keeps the low 16 bits: & 0x1c00 (heroMoveMain's, patches/series/270)
+itemFieldUseEvolutionStone fn_80144574 widen  # keeps the low 16 bits: (u16) cast
+kaisuuGetKaisuu GSrand widen  # keeps the low 16 bits: & 0xffff
+menuCBBattleStartInit toolentryTaisenGetTrainerDataID widen  # keeps the low 16 bits: (u16) cast
+menuCBEntryPadInput fn_800F7BC4 widen  # keeps the low 16 bits: & 0x1, & 0x2, & 0x4, & 0x40, & 0x400, & 0x8, & 0x800, & 0xc0f
+menuColosseumBattleMain savedataBattleGetFlagC98B widen  # keeps the low 8 bits: & 0xff
+menuFightOpenWaza fn_800F7BC4 widen  # keeps the low 16 bits: & 0x300
+menuModelRender GStextureGetXsize widen  # keeps the low 16 bits: (u16) cast
+menuModelRender GStextureGetYsize widen  # keeps the low 16 bits: (u16) cast
+menuNameEntryDrawTitle pokemonBiosGetPokemonDataId widen  # keeps the low 16 bits: & 0xffff
+menuSubGetPokemonSexForDisp pokemonBiosGetPokemonDataId widen  # keeps the low 16 bits: (u16) cast
+menuTaisenDrawPokemonStatus pokemonBiosGetHp widen  # keeps the low 16 bits: & 0xffff
+modelInitMaterialList _toolentryAlloc__FUl widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+moveLeader__F15HEROMOVE_MEMBER fn_800F7BC4 widen  # keeps the low 16 bits: & 0x100
+pdaReadPadInput fn_800F7BC4 widen  # keeps the low 16 bits: (u16) cast
+pdaSnagListCreatePokemon pokemonGetSex widen  # keeps the low 8 bits: & 0x3, & 0xff, (u8) cast
+pda_80046168_StickCancel fn_800F7BC4 widen  # keeps the low 16 bits: & 0x4, & 0x8
+pokemonCreateRndFitRand32 GSrand widen  # keeps the low 16 bits: & 0xffff, << 16
+sodateyaGetPokemonLevelUpValue daycareGetValue1 widen  # keeps the low 8 bits: & 0xff
+toolentryTaisenGetPokemonNum pokemonCheckValid widen  # keeps the low 8 bits: & 0xff
+wsCmd23 figthOutPokemonGetLevel widen  # keeps the low 8 bits: & 0xff
+wsCmd24 battleCameraSelect widen  # keeps the low 8 bits: & 0xff
+wsCmd24 fn_80077AF4 widen  # keeps the low 8 bits: & 0xff
+wsCmd75 fn_80144574 widen  # keeps the low 16 bits: & 0x1, << 16
+wsCmd7C fightOutPokemonGetFightOutPokemonEnemyOumuWazaDataIdAry widen  # keeps the low 8 bits: & 0xff
+wsCmd8F GSrand widen  # keeps the low 16 bits: & 0xff, (u16) cast
+wsCmd8F fightTrainerGetIrekaeFightPokemonAry widen  # keeps the low 16 bits: & 0xffff, (u16) cast
+wsCmdA6 GSrand widen  # keeps the low 16 bits: (u16) cast
+wsCmdA9 GSrand widen  # keeps the low 16 bits: (u16) cast
+wsCmdB3 fightOutPokemonGetPokemonJoutaiStack widen  # keeps the low 16 bits: << 16
+wsCmdBE fightOutPokemonGetPokemonJoutai0C widen  # keeps the low 16 bits: (u16) cast
+wsCmdD2 fightOutPokemonGetTokuseiDataId widen  # keeps the low 16 bits: & 0xffff
+# The callee's x86 code extends its result on every return path as its type says (zero for u8/u16, sign for s8/s16),
+# so the word read is the console's (checked in each callee's assembly; a change to the callee could undo it):
+GSmodelIsEnvMapEnabled GSmaterialGetEnabledExtensions widen  # its u16 zero-extended
+_expRecover__FP7PokemonUl pokemonBiosGetLevel widen  # its u8 zero-extended
+_itemUseRareCandy pokemonBiosGetLevel widen  # its u8 zero-extended
+auraEffectCreate GSeffectCreate widen  # its u16 zero-extended
+billboardEffectCreate GSeffectCreate widen  # its u16 zero-extended
+blurEffectCreate GSeffectCreate widen  # its u16 zero-extended
+boltEffectCreate GSeffectCreate widen  # its u16 zero-extended
+colosseumBattleGetMenuPokemonId pokemonBiosGetPokemonDataId widen  # its u16 zero-extended
+darkPokemonSetAllFlag12 fn_801EE440 widen  # its u16 zero-extended
+darkPokemonSetAllFlag14 fn_801EE440 widen  # its u16 zero-extended
+darkPokemonSetAllFlag16 fn_801EE440 widen  # its u16 zero-extended
+distortionEffectCreate GSeffectCreate widen  # its u16 zero-extended
+electronEffectCreate GSeffectCreate widen  # its u16 zero-extended
+envMapEffectCreate GSeffectCreate widen  # its u16 zero-extended
+fieldEntryGet joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+fieldEntryGet joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+fieldStartEncount std103_battleGetResult widen  # its u16 zero-extended
+fieldStatusEntryGet joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+fieldStatusEntryGet joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+fightActionDisp fightActionDataBiosGetKind widen  # its u16 zero-extended
+fightActionFlow fightActionDataBiosGetKind widen  # its u16 zero-extended
+fightActionFlowAllFightTrainerSelectFightAction dbgMenuFightGetAllManual widen  # its u8 zero-extended
+fightActionFlowSyuuryou battleCameraIsSimple widen  # its u8 zero-extended
+fightActionFlowSyuuryou std103_battleGetResult widen  # its u16 zero-extended
+fightActionGetKindDataId fightActionDataBiosGetKind widen  # its u16 zero-extended
+fightActionSetData fightActionBiosGetKind widen  # its u16 zero-extended
+fightFloorInitFightTarget fightFloorSetStatus widen  # its u8 zero-extended
+fightFloorReplaceFightOutPokemonAttackToDefense fightFloorSetStatus widen  # its u8 zero-extended
+fightFloorSetTuusinErrorFightResult fightFloorSetFightResultId widen  # its u8 zero-extended
+fightFloorSortFightOutPokemonPtrAry fightFloorSetStatus widen  # its u8 zero-extended
+fightJoukenGetValue fightTargetDataBiosGetStatusKid widen  # its u8 zero-extended
+fightKoukaDoFightKoukaJoukenAndKouka fightKoukaDataBiosGetFightJoukenDataId widen  # its u16 zero-extended
+fightKoukaDoFightKoukaJoukenAndKouka fightKoukaDataBiosGetFightTargetDataId widen  # its u16 zero-extended
+fightOutPokemonAddFightOutPokemonEnemyDamage fightOutPokemonEnemyBiosGetDamage widen  # its u16 zero-extended
+fightOutPokemonMaxHpWaruValue pokemonGetMaxHpWaruValue widen  # its u16 zero-extended
+fightOutPokemonNowHpWaruValue pokemonGetNowHpWaruValue widen  # its u16 zero-extended
+fightSeqWazaTypeCalc zokuseiGetWazaJoutai widen  # its u16 zero-extended
+fightStartEncount std103_battleGetResult widen  # its u16 zero-extended
+filterEffectCreate GSeffectCreate widen  # its u16 zero-extended
+fn_8002D91C _toolentryAlloc__FUl widen  # its u16 zero-extended
+fn_80047CC0 pokemonBiosGetPokemonDataId widen  # its u16 zero-extended
+fn_8004BFB0 mailGetNbMailInMailbox widen  # its u16 zero-extended
+fn_8004BFB0 mailGetSortMode widen  # its u8 zero-extended
+fn_8004C120 mailGetNbMailInMailbox widen  # its u16 zero-extended
+fn_8004C120 mailGetSortMode widen  # its u8 zero-extended
+fn_8004C2D8 mailGetNbMailInMailbox widen  # its u16 zero-extended
+fn_8004C3E4 mailGetSortMode widen  # its u8 zero-extended
+fn_8004C4A4 mailGetNbMailInMailbox widen  # its u16 zero-extended
+fn_8004CF78 mailGetNbMailInMailbox widen  # its u16 zero-extended
+fn_8004D34C mailGetNbMailInMailbox widen  # its u16 zero-extended
+fn_8004D34C mailGetSortMode widen  # its u8 zero-extended
+fn_80089F78 pokemonBiosGetPokemonWazaDataId widen  # its u16 zero-extended
+fn_800965C8 menuPokemonGetStatusSprite widen  # its u16 zero-extended
+fn_8011AB50 joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+fn_8011AB50 joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+fn_8011AE40 fn_8011A060 widen  # its u8 zero-extended
+fn_8011AE40 joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+fn_8011AE40 joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+fn_8011B130 joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+fn_8011B130 joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+fn_8011B67C joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+fn_8011B67C joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+fn_8011B788 joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+fn_8011B788 joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+fn_801E16F0 THPPlayerGetState widen  # its u8 zero-extended
+leaffxEffectCreate GSeffectCreate widen  # its u16 zero-extended
+lightningEffectCreate GSeffectCreate widen  # its u16 zero-extended
+menuFightDrawSecretPokemon menuPokemonGetStatusSprite widen  # its u16 zero-extended
+menuFightDrawSecretPokemonStatus menuPokemonGetStatusSprite widen  # its u16 zero-extended
+menuPokemonShowItemCount itemDataBiosGetKind widen  # its u8 zero-extended
+menuTaisenPartyCheckSeq pokemonBiosGetItemDataId widen  # its u16 zero-extended
+pcBoxStorageMain _toolentryAlloc__FUl widen  # its u16 zero-extended
+pdaMailGetMailID mailGetNbMailInMailbox widen  # its u16 zero-extended
+pdaMailViewKey mailGetNbMailInMailbox widen  # its u16 zero-extended
+pdaModelOrbitCamera pokemonBiosGetPokemonDataId widen  # its u16 zero-extended
+pokemonBiosGetInitDp darkPokemonSaveGet4A6 widen  # its u16 zero-extended
+pokemonGetCallRate pokemonSeikakuDataBiosGetCallRate widen  # its u8 zero-extended
+pokemonGetHyperModeRate pokemonSeikakuDataBiosGetHyperRate widen  # its u8 zero-extended
+pokemonGetStatus pokemonDataBiosGetStatusFaceMenuSpriteId widen  # its u16 zero-extended
+reliveCeremonyAll pokemonBiosGetDarkpokemonDataId widen  # its u16 zero-extended
+scriptExecTask fn_800F036C widen  # its u8 zero-extended
+seaEffectCreate GSeffectCreate widen  # its u16 zero-extended
+shopCountOwned itemDataBiosGetKind widen  # its u8 zero-extended
+shopMemoryAlloc _toolentryAlloc__FUl widen  # its u16 zero-extended
+statusCheckWriteJoutaiDataId fn_8011A090 widen  # its u16 zero-extended
+statusCheckWriteJoutaiDataId joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusCheckWriteJoutaiDataId joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusGetJoutai05 joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusGetJoutai05 joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusGetJoutai05 joutaiSlotGet05 widen  # its u8 zero-extended
+statusGetJoutai08 joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusGetJoutai08 joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusGetJoutai0C joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusGetJoutai0C joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusGetJoutai0C joutaiSlotGet0C widen  # its u16 zero-extended
+statusGetJoutaiParam fn_8011A078 widen  # its u16 zero-extended
+statusGetJoutaiParam joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusGetJoutaiParam joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusSetJoutai08 joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusSetJoutai08 joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusSetJoutai0C joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusSetJoutai0C joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusSetJoutaiKaisuu joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusSetJoutaiKaisuu joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusSetJoutaiStack joutaiDataBiosGetObjectKind widen  # its u8 zero-extended
+statusSetJoutaiStack joutaiDataBiosGetStatusKind widen  # its u16 zero-extended
+statusSetStatus fightFloorSetStatus widen  # its u8 zero-extended
+statusWriteJoutaiDataId fn_8011A030 widen  # its u8 zero-extended
+statusWriteJoutaiDataId joutaiDataBiosGetMaxStack widen  # its u8 zero-extended
+surfEffectCreate GSeffectCreate widen  # its u16 zero-extended
+toolentryTaisenGetBattlePlayerID fn_8006A7D8 widen  # its u16 zero-extended
+tracefxEffectCreate GSeffectCreate widen  # its u16 zero-extended
+wsCmd9E fn_8000814C widen  # its u16 zero-extended
+wsPlayAnimation _wsPlayAnimationSelectId widen  # its u8 zero-extended
+# Not proven either way: the callee's x86 code doesn't extend on every path (or calls on to code that may not). A gdb
+# probe at each call's return on the regress routes battle-now and story-item compared the word with the console's
+# (the low bits extended): never different. Left unchanged, as candidates; XD fixed its own cases at the source:
+WS_CRITICAL_CHECK GSrand widen  # right in all 1 calls probed
+_WsWkcActSubJoutaiMigawari__FPvUsPv fightOutPokemonGetJoutaiMigawariHp widen  # not reached by the probe
+_expRecover__FP7PokemonUl pokemonGetOboeWazaDataId widen  # not reached by the probe
+_expRecover__FP7PokemonUl pokemonGetSoubiItemSoubiDataId widen  # not reached by the probe
+_fightCheckAccuracySpecial fightCheckTokuseiWazaKyuushuu widen  # not reached by the probe
+_fightCheckLockOnSub fightOutPokemonGetJoutaiParam widen  # not reached by the probe
+_fightSeqTurnEndJoutaiSub fightOutPokemonGetJoutaiParam widen  # not reached by the probe
+_fightSeqTurnEndJoutaiSub fightOutPokemonGetPokemonJoutai0C widen  # not reached by the probe
+_fightSeqTurnEndSubFightOutPokemon fightOutPokemonGetJoutaiMigawariHp widen  # not reached by the probe
+_fightTrainerAiWazaDamage099SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fn_80237664 widen  # not reached by the probe
+_fightTrainerAiWazaDamage121SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fn_8023842C widen  # right in all 2 calls probed
+_fightTrainerAiWazaDamage123SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fn_8023842C widen  # not reached by the probe
+_fightTrainerAiWazaDamage196SubPre__FP13FIGHT_TRAINERUsP15FightOutPokemonP15FightOutPokemon fightTrainerAiGetPokemonDataId widen  # not reached by the probe
+_itemUseHealStatus fn_80144574 widen  # not reached by the probe
+_itemUsePPRestore fn_80144574 widen  # not reached by the probe
+_itemUseRareCandy pokemonEvolutionCheck widen  # not reached by the probe
+_itemUseRareCandy pokemonGetOboeWazaDataId widen  # not reached by the probe
+_wsHitCheckJoutaiSub fightOutPokemonGetJoutaiParam widen  # not reached by the probe
+_wsHitCheckSub GSrand widen  # not reached by the probe
+_wsSoubiItemAfterDamage figthOutPokemonGetSoubiItemBuff widen  # right in all 12 calls probed
+_wsTokuseiAfterDamage fightOutPokemonGetWazaZokuseiDataId widen  # right in all 6 calls probed
+aiGetTokusei pokemonGetTokuseiDataId widen  # not reached by the probe
+cardeBuildTrainerEncounter fieldStartEncount widen  # not reached by the probe
+dbgMenuFightGetMsgSpeedToFrame fn_800F7BC4 widen  # not reached by the probe
+doWazaSequence fn_800F7BC4 widen  # not reached by the probe
+evolutionDemo fn_800F7BC4 widen  # not reached by the probe
+fightActionFlowKaisiNyuujouTrainer fightFloorGetFightPokemonEntryCntInc widen  # right in all 10 calls probed
+fightActionFlowSyuuryouPost pokemonEvolutionCheck widen  # not reached by the probe
+fightApplyDamageVariance figthOutPokemonGetSoubiItemBuff widen  # right in all 3 calls probed
+fightCheckAccuracy fightOutPokemonGetWazaZokuseiDataId widen  # right in all 6 calls probed
+fightCheckAccuracy figthOutPokemonGetSoubiItemBuff widen  # right in all 6 calls probed
+fightCheckOneHitKO figthOutPokemonGetSoubiItemBuff widen  # not reached by the probe
+fightDoIkakuAll fightFloorLoopValidFightOutPokemon widen  # right in all 2 calls probed
+fightDoTraceAll fightFloorLoopValidFightOutPokemon widen  # not reached by the probe
+fightFloorInitFightOutPokemonPtrAryFightWazaJoutai fightFloorLoopValidFightOutPokemon widen  # not reached by the probe
+fightOutPokemonDoSoubiItemCheck figthOutPokemonGetSoubiItemBuff widen  # right in all 30 calls probed
+fightOutPokemonGetSex pokemonGetSex widen  # not reached by the probe
+fightOutPokemonGetSoubiItemDataId pokemonGetSoubiItemDataId widen  # not reached by the probe
+fightOutPokemonGetSoubiItemSoubiDataId pokemonGetSoubiItemSoubiDataId widen  # not reached by the probe
+fightOutPokemonGetSoubiItemSoubiDataIdInline pokemonGetSoubiItemSoubiDataId widen  # not reached by the probe
+fightOutPokemonIsNokoriHpFollowing pokemonIsNokoriHpFollowing widen  # not reached by the probe
+fightOutPokemonIsPokemonJoutaiDataId pokemonIsJoutaiDataId widen  # not reached by the probe
+fightPokemonCheckWriteJoutaiDataId pokemonIsJoutaiDataId widen  # not reached by the probe
+fightPokemonGetEffortFromPokemon pokemonGetSoubiItemSoubiDataId widen  # not reached by the probe
+fightPokemonGetFriendFormPokemonFriendFilterId pokemonGetSoubiItemSoubiDataId widen  # not reached by the probe
+fightPokemonGetSoubiItemDataId pokemonGetSoubiItemDataId widen  # not reached by the probe
+fightPokemonGetSoubiItemSoubiDataId pokemonGetSoubiItemSoubiDataId widen  # not reached by the probe
+fightSeqCalcDamage figthOutPokemonGetSoubiItemBuff widen  # right in all 36 calls probed
+fightSeqInit fightFloorLoopValidFightOutPokemon widen  # right in all 6 calls probed
+fightTrainerAiGetAisyou zokuseiGetAisyouDualType widen  # right in all 8 calls probed
+fightTrainerAiGetPokemonAisyou zokuseiGetAisyouDualType widen  # not reached by the probe
+fightTrainerAiIsPokemonJoutai fightOutPokemonIsPokemonJoutaiDataId widen  # not reached by the probe
+fightTrainerAiScoreWazaToTarget fn_80239500 widen  # right in all 4 calls probed
+fightTrainerAiSelectIrekaeDasuFightPokemon fn_80239500 widen  # not reached by the probe
+fightTrainerAiSelectWaza fightAiGetWazaId widen  # not reached by the probe
+fightTrainerAiSelectWaza fightFloorGetFightTrainerFightOutPokemonPtrAry widen  # right in all 3 calls probed
+fightTrainerAiWazaDamage154 fightTrainerAiGetPokemonDataId widen  # not reached by the probe
+fightTrainerAiWazaDamage154 fightTrainerAiGetPokemonDataId2 widen  # not reached by the probe
+fightTrainerAiWazaHit000 fn_80239500 widen  # right in all 2 calls probed
+fightTrainerAiWazaHit007 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit008 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit027 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit029 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit038 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit040 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit041 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit045 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit067 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit080 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit081 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit082 fn_802364BC widen  # not reached by the probe
+fightTrainerAiWazaHit087 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit088 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit089 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit090 fn_802364BC widen  # not reached by the probe
+fightTrainerAiWazaHit092 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit095 fightAiGetSketchWaza widen  # not reached by the probe
+fightTrainerAiWazaHit104 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit117 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit119 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit121 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit122 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit128 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit130 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit144 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit155 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit159 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit161 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit186 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit189 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit196 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaHit203 fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaValueAnkooru fn_802364BC widen  # not reached by the probe
+fightTrainerAiWazaValueJibaku fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaValueJisin fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaValueKauntaa fn_80236FFC widen  # not reached by the probe
+fightTrainerAiWazaValueKauntaa fn_8023715C widen  # not reached by the probe
+fightTrainerAiWazaValueKonoyubitomare fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaValueKoraeru fn_80239500 widen  # not reached by the probe
+fightTrainerAiWazaValueMiraakooto fn_80236FFC widen  # not reached by the probe
+fightTrainerAiWazaValueMiraakooto fn_8023715C widen  # not reached by the probe
+fightTrainerCreateTemotiFightPokemon fightFloorGetFightPokemonEntryCntInc widen  # right in all 34 calls probed
+fightTrainerSortTemoti fightFloorGetFightPokemonEntryCntInc widen  # right in all 5 calls probed
+fn_8001F1E8 fn_800F7BC4 widen  # not reached by the probe
+fn_80023760 fn_80144574 widen  # not reached by the probe
+fn_80035DD4 fadeCheck widen  # not reached by the probe
+fn_80035F34 fadeCheck widen  # not reached by the probe
+fn_80036210 fadeCheck widen  # not reached by the probe
+fn_800365B0 fadeCheck widen  # not reached by the probe
+fn_800676EC fn_800F7BC4 widen  # not reached by the probe
+fn_8006BB34 fn_80077BD0 widen  # not reached by the probe
+fn_8006C164 fn_80077BD0 widen  # not reached by the probe
+fn_8006F284 fn_80077BD0 widen  # not reached by the probe
+fn_8006F720 fn_80077BD0 widen  # not reached by the probe
+fn_80071208 fn_800F7BC4 widen  # not reached by the probe
+fn_80078D38 fadeCheck widen  # not reached by the probe
+fn_8007A82C fadeCheck widen  # not reached by the probe
+fn_800896E8_Finish fieldStartEncount widen  # not reached by the probe
+fn_801D228C shadowGroupGetEntryId widen  # not reached by the probe
+fn_80224158_faintFriendship figthOutPokemonGetLevel widen  # not reached by the probe
+fn_802274F0_type fightOutPokemonGetZokuseiDataId widen  # not reached by the probe
+fn_80230318 fightOutPokemonGetJoutaiParam widen  # not reached by the probe
+fn_80230318 fightOutPokemonGetPokemonJoutai0C widen  # not reached by the probe
+fn_80232FE4 fightOutPokemonGetJoutaiParam widen  # not reached by the probe
+fn_80234A0C figthPokemonGetPokemonDataId widen  # right in all 6 calls probed
+gsTitleTeachWazaMachine pokemonGetSoubiItemSoubiDataId widen  # not reached by the probe
+itemFieldUseEvolutionStone pokemonEvolutionCheck widen  # not reached by the probe
+itemFieldUseRecover fn_80144574 widen  # not reached by the probe
+itemFieldUseStatBoost fn_80144574 widen  # right in all 1 calls probed
+itemUse2PokemonSimulation fn_80144574 widen  # not reached by the probe
+macHandleActive inpGetModulation widen  # not reached by the probe
+mainRetraceLogic fn_800F7BC4 widen  # not reached by the probe
+menuCBPokemonEntryLoadTex menuFaceRequestPokemonFace widen  # not reached by the probe
+menuFightButtonNormal fn_800F7BC4 widen  # not reached by the probe
+menuFightPokemonSelectSub pokemonGetTokuseiDataId widen  # not reached by the probe
+menuPokemonCheckPokemonChange fn_800F7BC4 widen  # not reached by the probe
+menuSubGetPokemonSexForDisp pokemonGetSex widen  # not reached by the probe
+menuSubKeyWait fn_800F7BC4 widen  # not reached by the probe
+pokemonCreate GSrand widen  # right in all 365 calls probed
+reliveCeremonyAll pokemonEvolutionCheck widen  # not reached by the probe
+stateFunctionExChangeMain fadeCheck widen  # not reached by the probe
+wazaHitGateCheck fn_80239500 widen  # right in all 2 calls probed
+wsCmd0B fightOutPokemonGetJoutaiMigawariHp widen  # right in all 2 calls probed
+wsCmd0C fightOutPokemonGetJoutaiMigawariHp widen  # not reached by the probe
+wsCmd19 fightOutPokemonGetMotoWazaDataId widen  # not reached by the probe
+wsCmd1A fightOutPokemonGetJoutaiMigawariHp widen  # not reached by the probe
+wsCmd23 figthOutPokemonGetPokemonDataId widen  # not reached by the probe
+wsCmd49 fightOutPokemonGetMotoWazaDataId widen  # right in all 6 calls probed
+wsCmd49 fightOutPokemonGetPokemonJoutai0C widen  # not reached by the probe
+wsCmd4B fightOutPokemonGetJoutaiMigawariHp widen  # not reached by the probe
+wsCmd4E fightOutPokemonGetJoutaiMigawariHp widen  # not reached by the probe
+wsCmd76 fightOutPokemonGetPokemonJoutai0C widen  # not reached by the probe
+wsCmd8F figthOutPokemonGetLevel widen  # not reached by the probe
+wsCmdBE fightOutPokemonGetJoutaiParam widen  # not reached by the probe
+wsCmdC4 figthOutPokemonGetPokemonDataId widen  # not reached by the probe
+wsCmdDD figthOutPokemonGetPokemonDataId widen  # not reached by the probe
+wsCmdF0 fightFloorGetFightPokemonEntryCntInc widen  # not reached by the probe
+wsPlayAnimation fightOutPokemonGetPokemonJoutai0C widen  # not reached by the probe
+wsRunEndOfTurnScript fightFloorLoopValidFightOutPokemon widen  # right in all 5 calls probed
+wsRunEndOfTurnScript2 fightFloorLoopValidFightOutPokemon widen  # not reached by the probe
+
+# variadic (XD): halt.cpp defines OSPanic with `...`, but host/sdk.c's OSPanic is linked first (tools/link.py puts the
+# host's objects first), so these calls reach the host's, which takes the Microsoft convention on Windows like them.
+HSD_Panic OSPanic variadic
+psInitDataBankLoad OSPanic variadic

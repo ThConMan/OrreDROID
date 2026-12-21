@@ -1,0 +1,327 @@
+The end of a turn in generation 5 and 6's order, as Colosseum's (series 87): with their moves (M_MOVES), each effect
+for every Pokemon before the next, in Pokemon Showdown's residual order. fightSeqTurnCheck runs a pass of
+fightSeqFloorJoutaiCheck, fightSeqSideJoutaiCheck or fightSeqSideJoutaiCheck2 for each part (host/gen4.c
+colo_turn_end_kind), and each of their blocks runs only in its part's pass (colo_turn_end_part). Under other rules
+every block runs as before.
+
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index 980a8af..8382044 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -7,6 +7,7 @@ void colo_gen4_cherrim_appear(void* pokemon);
+ }
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
++int colo_turn_end_part(int part);   /* port: generation 5's order, effect by effect (host/gen4.c) */
+ unsigned int colo_gen4_game_hold(unsigned int hold);
+ unsigned int colo_gen6_stench(void* attacker, unsigned int hold);   /* port: generation 6's Stench (host/gen4.c) */
+ unsigned int colo_gen6_mental_herb(void* pokemon);                  /* port: generation 6's Mental Herb */
+@@ -1476,6 +1477,11 @@ void fightSeqFightOutPokemonTokuseiCheckTurn(FightOutPokemon* p) {
+     if (p != 0 && fightOutPokemonCheckFightOut(p) != 0) {
+         u16 tokusei = fightOutPokemonGetTokuseiDataId(p);
+         FightWaza* waza;
++        /* port: generation 5's order, effect by effect: Rain Dish and Shed Skin with Leftovers (TP_RESIDUAL), Speed
++         * Boost and Truant late (TP_LATE) (host/gen4.c) */
++        if (!colo_turn_end_part(tokusei == 0x2C || tokusei == 0x3D ? 4 : 24)) {
++            return;
++        }
+         fightFloor_SetAttackPokemonPtr(0, p);
+         waza = fightOutPokemon_GetFightWazaPtr(p);
+         switch (tokusei) {
+@@ -2391,10 +2397,14 @@ static s32 _fightSeqGetExpCheckSub(void* arg, u16 id, void* userData) {
+ 
+ extern "C" {
+ void fightSeqSideJoutaiCheck2(void) {
++    if (colo_turn_end_part(2)) {   /* port: TP_FUTURE, generation 5's order (host/gen4.c) */
+     fightFloorLoopValidFightOutPokemon(0, _SideConditionCheck2SubMiraiyoti, 0, 0);
+     wazaSequenceSysFreeAllWaza();
++    }
++    if (colo_turn_end_part(21)) {   /* port: TP_PERISH */
+     fightFloorLoopValidFightOutPokemon(0, _SideConditionCheck2SubHorobinouta, 0, 1);
+     wazaSequenceSysFreeAllWaza();
++    }
+ }
+ }
+ 
+@@ -2509,10 +2519,12 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+     waza = fightOutPokemon_GetFightWazaPtr(p);
+     tokusei = fightOutPokemonGetTokuseiDataId(p);
+     SIDE_BEGIN
++    if (colo_turn_end_part(6)) {   /* port: TP_INGRAIN, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x25) == 1 && fightOutPokemonIsHpMantan(p) == 0) {
+         fightWaza_SetDamage(waza, -(s32)fightOutPokemonMaxHpWaruValue(p, 0x10));
+         fightSeq_CallWazaSeq(colo_gen4_ingrain(p, WAZA_Newoharu));   /* port: Heal Block, Big Root (host/gen4.c) */
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
+     colo_gen4_turn_end_battler(p, 0);   /* port: Generation 4's, after Ingrain: Aqua Ring (host/gen4.c) */
+@@ -2521,15 +2533,20 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+     fightSeqFightOutPokemonTokuseiCheckTurn(p);
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(4)) {   /* port: TP_RESIDUAL, generation 5's order (host/gen4.c) */
+     fightSeqSoubiItemCheckTurn(p, 0);
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(4)) {   /* port: TP_RESIDUAL, generation 5's order (host/gen4.c) */
+     fightSeqSoubiItemCheckTurn(p, 1);
++    }
+     SIDE_END
+     SIDE_BEGIN
+     colo_gen4_turn_end_battler(p, 4);   /* port: Black Sludge, at Platinum's Leftovers (host/gen4.c) */
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(7)) {   /* port: TP_LEECH_SEED, generation 5's order (host/gen4.c) */
+     {
+     u16 tid;
+     if (fightOutPokemonIsJoutaiDataId(p, 0x1C) == 1 && (tid = (u16)fightOutPokemonGetUserFightTargetIdJoutaiDataId(p, 0x1C)) != 0) {
+@@ -2543,14 +2560,18 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+         }
+     }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(8)) {   /* port: TP_POISON, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 3) == 1) {
+         fightWaza_SetDamage(waza, (s32)fightOutPokemonMaxHpWaruValue(p, 8));
+         { void* h = colo_gen4_turn_hurt(p, WAZA_Dokudoku); if (h != 0) fightSeq_CallWazaSeq(h); }   /* port: Magic Guard, Poison Heal (host/gen4.c) */
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(8)) {   /* port: TP_POISON, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 4) == 1) {
+         s16 count = (s16)fightOutPokemonGetCountAsJoutaiDataId(p, 4);
+         s32 m = fightOutPokemonMaxHpWaruValue(p, 0x10);
+@@ -2560,14 +2581,18 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+         fightSeqCheckSetHensinBuffToMotoPokemon(p, 0x7C);
+         { void* h = colo_gen4_turn_hurt(p, WAZA_Dokudoku); if (h != 0) fightSeq_CallWazaSeq(h); }   /* port: Magic Guard, Poison Heal (host/gen4.c) */
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(9)) {   /* port: TP_BURN, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 6) == 1) {
+         fightWaza_SetDamage(waza, (s32)fightOutPokemonMaxHpWaruValue(p, 8));
+         { void* h = colo_gen4_turn_hurt(p, WAZA_Yakedo); if (h != 0) fightSeq_CallWazaSeq(h); }   /* port: Magic Guard, Heatproof */
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(10)) {   /* port: TP_NIGHTMARE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x17) == 1) {
+         if (fightOutPokemonIsJoutaiDataId(p, 8) == 1) {
+             fightWaza_SetDamage(waza, (s32)fightOutPokemonMaxHpWaruValue(p, 4));
+@@ -2576,14 +2601,18 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             fightOutPokemonInitJoutaiDataId(p, 0x17);
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(11)) {   /* port: TP_CURSE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x18) == 1) {
+         fightWaza_SetDamage(waza, (s32)fightOutPokemonMaxHpWaruValue(p, 4));
+         { void* h = colo_gen4_turn_hurt(p, WAZA_Noroi); if (h != 0) fightSeq_CallWazaSeq(h); }   /* port: Magic Guard */
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(12)) {   /* port: TP_BIND, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0xE) == 1) {
+         u16 wazaId;
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0xE);
+@@ -2602,11 +2631,13 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+         }
+         { void* h = colo_gen4_turn_hurt(p, seq); if (h != 0) fightSeq_CallWazaSeq(h); }   /* port: Magic Guard */
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
+     colo_gen4_turn_end_battler(p, 1);   /* port: Generation 4's, after binding: Bad Dreams (host/gen4.c) */
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(12)) {   /* port: TP_BIND, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x3E) == 1) {
+         s32 damage = fightOutPokemonMaxHpWaruValue(p, 0x10);
+         damage = ((u16)HSD_Rand() % 3) + damage;
+@@ -2617,8 +2648,10 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+         fightWaza_SetDamage(waza, damage);
+         fightSeq_CallWazaSeq(WAZA_Revers);
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(24)) {   /* port: TP_LATE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0xB) == 1) {
+         s8 now;
+         fightFloorLoopValidFightOutPokemon(0, _fightSeqSideJoutaiCheckSubSawagu, 0, 0);
+@@ -2642,8 +2675,10 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+         }
+         fightSeq_CallWazaSeq(WAZA_Sawagu);
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(24)) {   /* port: TP_LATE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0xD) == 1) {
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0xD);
+         s32 cmpv = (s8)fightOutPokemonGetKaisuuJoutaiDataId(p, 0xD);
+@@ -2671,8 +2706,10 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             }
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(15)) {   /* port: TP_DISABLE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x29) == 1) {
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0x29);
+         u16 wazaId = fightOutPokemonGetIdBuffJoutaiDataId(p, 0x29);
+@@ -2684,8 +2721,10 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             fightSeq_CallWazaSeq(WAZA_KanashibariEnd);
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(14)) {   /* port: TP_ENCORE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x2A) == 1) {
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0x2A);
+         u16 wazaId = fightOutPokemonGetIdBuffJoutaiDataId(p, 0x2A);
+@@ -2699,8 +2738,10 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             fightSeq_CallWazaSeq(WAZA_EncoreEnd);
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(15)) {   /* port: TP_DISABLE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x1D) == 1) {
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0x1D);
+         s32 cmpv = (s8)fightOutPokemonGetKaisuuJoutaiDataId(p, 0x1D);
+@@ -2710,8 +2751,10 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             fightOutPokemonSetNowKaisuuJoutaiDataId(p, 0x1D, now + 1);
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(15)) {   /* port: TP_DISABLE, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x24) == 1) {
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0x24);
+         s32 cmpv = (s8)fightOutPokemonGetKaisuuJoutaiDataId(p, 0x24);
+@@ -2721,8 +2764,10 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             fightOutPokemonSetNowKaisuuJoutaiDataId(p, 0x24, now + 1);
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(13)) {   /* port: TP_TAUNT, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x30) == 1) {
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0x30);
+         s32 cmpv = (s8)fightOutPokemonGetKaisuuJoutaiDataId(p, 0x30);
+@@ -2732,11 +2777,13 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             fightOutPokemonSetNowKaisuuJoutaiDataId(p, 0x30, now + 1);
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
+     colo_gen4_turn_end_battler(p, 2);   /* port: Generation 4's, after Taunt: Magnet Rise, Heal Block, Embargo (host/gen4.c) */
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(20)) {   /* port: TP_YAWN, generation 5's order (host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(p, 0x26) == 1) {
+         s8 now = (s8)fightOutPokemonGetNowKaisuuJoutaiDataId(p, 0x26);
+         s32 cmpv = (s8)fightOutPokemonGetKaisuuJoutaiDataId(p, 0x26);
+@@ -2753,12 +2800,15 @@ static s32 _fightSeqSideJoutaiCheckSub(void* arg, u16 id, void* userData) {
+             fightOutPokemonSetNowKaisuuJoutaiDataId(p, 0x26, now + 1);
+         }
+     }
++    }
+     SIDE_END
+     SIDE_BEGIN
+     colo_gen4_turn_end_battler(p, 3);   /* port: Generation 4's, after Yawn: the Orbs, Sticky Barb (host/gen4.c) */
+     SIDE_END
+     SIDE_BEGIN
++    if (colo_turn_end_part(24)) {   /* port: TP_LATE, generation 5's order (host/gen4.c) */
+     fightSeqCheckDarkPokemonJoutaiHyperAct(p, 1);
++    }
+     SIDE_END
+     return 1;
+ }
+@@ -2806,6 +2856,7 @@ void fightSeqFloorJoutaiCheck(void) {
+     weatherPokemon = 0;
+     fightFloorLoopValidFightOutPokemon(0, _fightSeqFloorJoutaiCheckSubGetSeqFightOutPokemonPtr, &weatherPokemon, 0);
+ 
++    if (colo_turn_end_part(22)) {   /* port: TP_SIDES, generation 5's order (host/gen4.c) */
+     for (i = 0; i < 2; i++) {
+         side = fightFloorGetValidFightSidePtr(0, i);
+         if (side) {
+@@ -2894,10 +2945,14 @@ void fightSeqFloorJoutaiCheck(void) {
+         }
+     }
+     colo_gen4_turn_end_sides();   /* port: Tailwind, Lucky Chant (host/gen4.c) */
++    }
+     wazaSequenceSysFreeAllWaza();
++    if (colo_turn_end_part(3)) {   /* port: TP_WISH */
+     fightFloorLoopValidFightOutPokemon(0, _fightSeqFloorJoutaiCheckSubNegaigoto, 0, 1);
++    }
+     wazaSequenceSysFreeAllWaza();
+ 
++    if (colo_turn_end_part(1)) {   /* port: TP_WEATHER */
+     if (tenkou == 2) {
+         fightFloor_SetAttackPokemonPtr(0, weatherPokemon);
+         if (fightFloorIsJoutaiDataId(0, 0x50) == 0) {
+@@ -3008,6 +3063,7 @@ void fightSeqFloorJoutaiCheck(void) {
+     if (fightGetFightResultId() != 0) {
+         return;
+     }
++    }
+     colo_gen4_turn_end_field();   /* port: Gravity, after the weather (host/gen4.c) */
+ }
+ }
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+index 701df90..46e9085 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+@@ -1,6 +1,10 @@
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ void colo_gen4_turn_end_trick_room(void);
++int colo_turn_end_by_effect(void);
++int colo_turn_end_parts(void);
++int colo_turn_end_kind(int part);
++void colo_turn_end_set(int part);
+ }
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+@@ -1634,10 +1638,23 @@ void fightSeqTurnCheck(void) {
+     fightFloorLoopValidFightOutPokemon(0, _fightSeqTurnCheckSubFightOutPokemon, 0, 0);
+     fightFloorInitFightOutPokemonPtrAryFightWazaJoutai(0);
+     fightSeqClearOneTurnCount(1);
++    if (colo_turn_end_by_effect()) {   /* port: generation 5's order, effect by effect, as Colosseum's (host/gen4.c) */
++        for (int part = 1; part < colo_turn_end_parts(); part++) {
++            colo_turn_end_set(part);
++            switch (colo_turn_end_kind(part)) {
++            case 0: fightSeqFloorJoutaiCheck(); break;
++            case 1: fightSeqSideJoutaiCheck(); break;
++            default: fightSeqSideJoutaiCheck2(); break;   /* (Future Sight's or Perish Song's) */
++            }
++        }
++        colo_turn_end_set(0);
++        fightSeqGetExpCheck();
++    } else {
+     fightSeqFloorJoutaiCheck();
+     fightSeqSideJoutaiCheck();
+     fightSeqGetExpCheck();
+     fightSeqSideJoutaiCheck2();
++    }
+     colo_gen4_turn_end_trick_room();   /* port: Trick Room, after each Pokemon's (host/gen4.c) */
+     fightSeqClearOneTurnCount(0);
+     ServerStatusFlag &= ~0x200;

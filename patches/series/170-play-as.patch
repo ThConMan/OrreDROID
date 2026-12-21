@@ -1,0 +1,63 @@
+# Play as (host/player.c): the field hero's model goes through colo_player_hero, which turns Wes into
+# the chosen Game Boy Advance hero. heroMoveInit opens it, and heroMoveGetKenObjID tells floor.c to load it from the
+# people archive (group 0x9A), as both do for Mt. Battle's heroes. Unset, colo_player_hero returns what it's given.
+# A new game from the title asks who to play as before the name screen (colo_player_choose), and lets go of the
+# hero's model it loaded for that once the name is entered (colo_player_named).
+diff --git a/src/game/hero_move.c b/src/game/hero_move.c
+--- a/src/game/hero_move.c
++++ b/src/game/hero_move.c
+@@ -2199,6 +2199,7 @@
+     }
+ }
+ 
++extern u32 colo_player_hero(u32 id);   /* Play as (host/player.c) */
+ s32 heroMoveInit(void* position, void* rotation)
+ {
+     extern void peopleIsInGroup__c872(u32 group, u32 object);
+@@ -2249,6 +2250,7 @@
+             }
+         }
+ 
++        theme = colo_player_hero(theme);   /* Play as (host/player.c): Wes, unless another hero is chosen */
+         peopleOpen(0, 100, theme);
+         peopleOpen(0, 101, 0x00F30400);
+     } else {
+@@ -2290,8 +2292,16 @@
+     return 0;
+ }
+ 
++/* Play as (host/player.c): the hero's model, Wes's turned into the chosen hero's. heroMoveInit's own copy of the
++ * choice above and floor.c's load of a hero who isn't Wes both go through it */
++static u32 heroMoveGetKenObjIDStock(void);
+ u32 heroMoveGetKenObjID(void)
+ {
++    return colo_player_hero(heroMoveGetKenObjIDStock());
++}
++
++static u32 heroMoveGetKenObjIDStock(void)
++{
+     HeroMoveFloorTable floors = *(HeroMoveFloorTable*)lbl_802729C0;
+     HeroMoveThemeTable themes = *(HeroMoveThemeTable*)lbl_80272A10;
+     u8 flagClear = std082_flagGetValue(0x8AE) == 0;
+diff --git a/src/game/gs_title.c b/src/game/gs_title.c
+--- a/src/game/gs_title.c
++++ b/src/game/gs_title.c
+@@ -2692,6 +2692,8 @@
+ extern u32 lbl_8047A35C;
+ extern u32 lbl_8047A358;
+ #if !defined(GS_TITLE_SPLIT) || defined(GS_TITLE_RANGE_800210F0)
++extern void colo_player_choose(void);   /* Play as (host/player.c) */
++extern void colo_player_named(void);
+ s32 titleMenuMain(void)
+ {
+     extern u8 lbl_802EF0A8[];
+@@ -2799,7 +2801,9 @@
+                 std113_mapObjectUnk_8018db68(lbl_8047A35C);
+                 menuModelTerm(lbl_803A1FF8);
+                 std104_soundSetBackgroundMusic__c1207(1, 0x3E8, 0xFF);
++                colo_player_choose();   /* Play as (host/player.c): the hero is chosen before the name */
+                 menuNameEntryOpen__c1120(0, 0);
++                colo_player_named();
+                 menuNameEntryGetLastName__c1151(nameBuf);
+                 savedataCreate__c1177(0, nameBuf);
+                 fn_800056E4__c1236(1);

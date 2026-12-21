@@ -1,0 +1,15 @@
+# Generation 7's confusion (M_CONFUSION): a confused Pokemon hurts itself a third of the time, not half. The game's roll
+# (_wsHitCheckJoutaiSub) asks the port whether the one random number it draws spares it (host/gen7_abilities.inc
+# colo_gen7_confusion_spares: its low bit as the game has it, or 67 in 100 under generation 7's rules).
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -18579,6 +18579,7 @@ u32 _wsHitCheckJoutaiSub(void)
+                     extern void fn_80201FDC__c1303(void*, u32, s8);
+                     fn_80201FDC__c1303(ctx, 9, countValue + 1);
+-                    if ((GSrand__c1278() & 1) != 0) {
++                    extern int colo_gen7_confusion_spares(unsigned int roll);   /* port: generation 7's third (host/gen7_abilities.inc) */
++                    if (colo_gen7_confusion_spares((u16)GSrand__c1278())) {
+                         flagBase[5] = 0;
+                         wsRunScript(lbl_8047B62C, lbl_80379332, 0);
+                     }

@@ -1,0 +1,49 @@
+# The Strategy Memo's page of a Pokemon (PDA, fn_80041BD0) draws its types' icons from a table of the game's 18. A Fairy
+# type (18, host/types.c) read past its end: what follows is pointers, half of one taken as a menu sprite id far past
+# the game's sprites, so windowDrawSprite read through NULL and the game crashed (GitHub issues 649 and 651). The Fairy
+# type's icon is the port's, as in the rest of the game.
+diff --git a/src/game/menu/pda_exact_80041B5C.c b/src/game/menu/pda_exact_80041B5C.c
+--- a/src/game/menu/pda_exact_80041B5C.c
++++ b/src/game/menu/pda_exact_80041B5C.c
+@@ -103,10 +103,23 @@
+     return 0;
+ }
+ 
++/* The menu sprite of a type's icon: the page's table has the game's 18, and the Fairy type (18, host/types.c) is past
++ * it, where the table's neighbour was read as a sprite id the game has no sprite for */
++static u16 pdaTypeSprite(u16 type)
++{
++    extern u16 lbl_802E554C[];
++    extern int colo_types_on(void);
++    extern u32 colo_types_sprite_id(u32 type, int small);
++
++    if (type < 18) {
++        return lbl_802E554C[type];
++    }
++    return type == 18 && colo_types_on() ? (u16)colo_types_sprite_id(type, 0) : 0;
++}
++
+ /* People-screen: draw the currently highlighted Pokemon's type icons. */
+ void fn_80041BD0(PdaSprite* alphaSprite, PdaSprite* sprite)
+ {
+-    extern u16 lbl_802E554C[];
+     s32 pokemon;
+     u16 type0;
+     u16 type1;
+@@ -122,14 +135,14 @@
+         windowDrawSprite(
+             (s16)(((Work802EF0A8*)lbl_802EF0A8)->field_5996 - sprite->field_50),
+             (s16)(((Work802EF0A8*)lbl_802EF0A8)->field_5998 - sprite->field_52),
+-            alphaSprite, lbl_802E554C[type0], 0);
++            alphaSprite, pdaTypeSprite(type0), 0);
+         type1 = pokemonGetStatus(
+             0, (u16)pokemonGetStatus(pokemon, 0, 0x6e, 0), 0x16, 1);
+         if (type0 != type1) {
+             windowDrawSprite(
+                 (s16)(((Work802EF0A8*)lbl_802EF0A8)->field_59B2 - sprite->field_50),
+                 (s16)(((Work802EF0A8*)lbl_802EF0A8)->field_59B4 - sprite->field_52),
+-                alphaSprite, lbl_802E554C[type1], 0);
++                alphaSprite, pdaTypeSprite(type1), 0);
+         }
+     } else {
+         windowDrawSprite((s16)(((Work802EF0A8*)lbl_802EF0A8)->field_5996 - sprite->field_50),

@@ -1,0 +1,44 @@
+# As patches/series-xd/910 for XD: when Contrary flips a stat change inside wsStatBuffChange (or a +/-3 change like
+# Cotton Guard / Tail Glow runs), play the stat animation matching the actual stat and direction in wsPlayAnimation,
+# and pick "won't go higher!" / "won't go lower!" matching the actual direction in wsCmd13 and wsCmd14.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 34cf218..8370d2f 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -7848,6 +7848,10 @@ void wsPlayAnimation(u32 a, u32 code) { void* colo_r3_19 = 0; void* colo_r3_18 =
+             } else {
+                 t26 = _wsPlayAnimationSelectId(val, n);
+             }
++            {
++                extern u32 colo_gen6_stat_anim(u32 target, u32 id);   /* port: Contrary and +/-3 stat animation (series 910) */
++                t26 = colo_gen6_stat_anim(ctx, t26);
++            }
+             t27 = (u16)fn_801F54A4(0, 0, 0x14, 0);
+             status = fn_8012640C(ctx, 0, 0xEE, 0);
+             if (status != 0) {
+diff --git a/src/game/fight_range_exact_80226134.c b/src/game/fight_range_exact_80226134.c
+index 11d1c5a..8ca06f4 100644
+--- a/src/game/fight_range_exact_80226134.c
++++ b/src/game/fight_range_exact_80226134.c
+@@ -29,6 +29,10 @@ void wsCmd14(void) {
+     } else {
+         val = fn_801F54A4(0, 0, 0x50, 0);
+     }
++    {
++        extern u32 colo_gen6_stat_message(u32 msg);   /* port: Contrary stat cap message (series 910) */
++        val = colo_gen6_stat_message(val);
++    }
+     if ((u8)fn_802624CC(val) == 1) {
+         lbl_80478D78[7] = 1;
+     }
+@@ -48,6 +52,10 @@ void wsCmd13(void) {
+     } else {
+         val = fn_801F54A4(0, 0, 0x50, 0);
+     }
++    {
++        extern u32 colo_gen6_stat_message(u32 msg);   /* port: Contrary stat cap message (series 910) */
++        val = colo_gen6_stat_message(val);
++    }
+     if ((u8)fn_802624CC(val) == 1) {
+         lbl_80478D78[7] = 1;
+     }

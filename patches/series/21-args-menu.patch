@@ -1,0 +1,4212 @@
+# Menus: the arguments the decomp leaves in registers, written out.
+# On the console a call can leave an argument out when the value is still in r3..r10. tools/befix.py used to work
+# out what the register held, and got it wrong (the movie crash, the bag). Each value now has a name: colo_r3_N is what
+# the call that set it returned; colo_inN is the caller's own register argument; COLO_NO_VALUE marks an argument with no
+# known value on the console, for review. Local declarations that disagreed with the definition are gone, as
+# port_include/colo_protos.h has the real one, and void functions whose result is used return it. Casts keep each
+# caller's own view of a result, as the retail compiler read it.
+diff --git a/src/game/dbgMenu_r61_middle_8013327C.c b/src/game/dbgMenu_r61_middle_8013327C.c
+index d2428a5..6a99289 100644
+--- a/src/game/dbgMenu_r61_middle_8013327C.c
++++ b/src/game/dbgMenu_r61_middle_8013327C.c
+@@ -12,8 +12,8 @@
+ extern u32 GSmemDumpMap(u32, u32);
+ extern void GSlogWrite(const char* format, ...);
+ extern void fn_800D3074(u32 rate);
+-extern void mailMainSendAllMail(void);
+-extern void mailMainReceiveStart(void);
++
++
+ 
+ u32 dbgMenuGSmemCheck(void)
+ {
+@@ -39,21 +39,21 @@ u32 dbgMenuFrameRate30(void)
+ 
+ u32 dbgMenuSendAllMail(void)
+ {
+-    mailMainSendAllMail();
++    mailMainSendAllMail(COLO_NO_VALUE, 0.0f, 0.0f);
+     return 0;
+ }
+ 
+ u32 dbgMenuSendMail(void)
+-{
+-    extern s32 menuOpen();
++{ u32 colo_r3_1 = 0;
++
+     extern s32 mailChkReceiveMail(s32);
+-    extern void mailAddMailbox(s32);
++
+     s32 slot;
+ 
+     while ((slot = menuOpen(2, 1)) != -1) {
+         if (mailChkReceiveMail(slot) == 0) {
+-            mailAddMailbox(slot);
+-            mailMainReceiveStart();
++            (colo_r3_1 = (u32)mailAddMailbox(slot));
++            mailMainReceiveStart(colo_r3_1, COLO_NO_VALUE, COLO_NO_VALUE);
+         }
+     }
+     return 0;
+diff --git a/src/game/dbgMenu_r61_prefix_80132C6C.cpp b/src/game/dbgMenu_r61_prefix_80132C6C.cpp
+index edd6907..f3c5022 100644
+--- a/src/game/dbgMenu_r61_prefix_80132C6C.cpp
++++ b/src/game/dbgMenu_r61_prefix_80132C6C.cpp
+@@ -106,7 +106,7 @@ void fn_80132C6C(u32 count, u32 maxPerSlot, u32 arg2, u32 arg3)
+     if (lbl_8047AEB8 == 0) {
+         return;
+     }
+-    lbl_8047AEB0 = GSmemLock(lbl_8047AEB8);
++    lbl_8047AEB0 = (u32)GSmemLock(lbl_8047AEB8);
+ 
+     for (i = 0; i < lbl_8047AEB4; i++) {
+         slot = &((DbgMenuSlot*)lbl_8047AEB0)[i];
+@@ -124,7 +124,7 @@ void fn_80132C6C(u32 count, u32 maxPerSlot, u32 arg2, u32 arg3)
+     if (lbl_8047AEC4 == 0) {
+         return;
+     }
+-    lbl_8047AEBC = GSmemLock(lbl_8047AEC4);
++    lbl_8047AEBC = (u32)GSmemLock(lbl_8047AEC4);
+ 
+     for (i = 0; i < total; i++) {
+         DbgMenuItem* const& item = &((DbgMenuItem*)lbl_8047AEBC)[i];
+diff --git a/src/game/gba/gba_conv.c b/src/game/gba/gba_conv.c
+index 9ee7ecc..0b93e53 100644
+--- a/src/game/gba/gba_conv.c
++++ b/src/game/gba/gba_conv.c
+@@ -33,11 +33,11 @@ extern void gbaCommEnd();
+ extern void SIProbe();
+ extern void GSgetFrameStep();
+ extern void fn_800D37CC();
+-extern void GSmemGetHandleByPtr();
++
+ extern void GSmemFree();
+-extern void fn_800E24B0();
+-extern void GSmemLock();
+-extern void GSmemAlloc();
++
++
++
+ extern void GSmodelIsAnimating();
+ extern void GSmodelStartAnimation();
+ extern void GSmodelSetAnimRate();
+@@ -47,14 +47,14 @@ extern void GSmodelSetAnimIndex();
+ extern void _threadSwitch();
+ extern void GSresFindById();
+ extern void GScharToGBA();
+-extern void GSmsgGetGSchar();
+-extern void std092_getCurrentRoomID();
++
++
+ extern void floorBattleEndTerminateScripts();
+ extern void std098_mapWarpToMenuRoom();
+ extern void menuClose();
+ extern void menuCloseCustom();
+ extern void menuIsCheck();
+-extern void menuOpen();
++
+ extern void menuGetEnablePort();
+ extern void menuSetEnablePort();
+ extern void windowGetFreeWork();
+@@ -5169,7 +5169,7 @@ s32 menuSaveLoadReceiveGift(void) {
+     extern void menuCommonFree(void* p);
+     extern void* savedataGetWorkPtr(void);
+     extern s16 std217_playerReceiveGiftPokemon(s32 kind);
+-    extern void d2presentOpen(s32 mode);
++
+     extern s32 savedataBattleGetCouponRun__c653(void);
+     extern void savedataBattleSetCouponRun(s32 value);
+     extern void heroAddPokecoupon(s32 hero, s32 amount);
+diff --git a/src/game/gba/gba_conv_candidate_80088F58.c b/src/game/gba/gba_conv_candidate_80088F58.c
+index 3748503..1056c0f 100644
+--- a/src/game/gba/gba_conv_candidate_80088F58.c
++++ b/src/game/gba/gba_conv_candidate_80088F58.c
+@@ -33,11 +33,11 @@ extern void gbaCommEnd();
+ extern void SIProbe();
+ extern void GSgetFrameStep();
+ extern void fn_800D37CC();
+-extern void GSmemGetHandleByPtr();
++
+ extern void GSmemFree();
+-extern void fn_800E24B0();
+-extern void GSmemLock();
+-extern void GSmemAlloc();
++
++
++
+ extern void GSmodelIsAnimating();
+ extern void GSmodelStartAnimation();
+ extern void GSmodelSetAnimRate();
+@@ -47,14 +47,14 @@ extern void GSmodelSetAnimIndex();
+ extern void _threadSwitch();
+ extern void GSresFindById();
+ extern void GScharToGBA();
+-extern void GSmsgGetGSchar();
+-extern void std092_getCurrentRoomID();
++
++
+ extern void floorBattleEndTerminateScripts();
+ extern void std098_mapWarpToMenuRoom();
+ extern void menuClose();
+ extern void menuCloseCustom();
+ extern void menuIsCheck();
+-extern void menuOpen();
++
+ extern void menuGetEnablePort();
+ extern void menuSetEnablePort();
+ extern void windowGetFreeWork();
+diff --git a/src/game/gba/gba_conv_r49_80088428_prefix.c b/src/game/gba/gba_conv_r49_80088428_prefix.c
+index 301eac3..e55cd7c 100644
+--- a/src/game/gba/gba_conv_r49_80088428_prefix.c
++++ b/src/game/gba/gba_conv_r49_80088428_prefix.c
+@@ -33,11 +33,11 @@ extern void gbaCommEnd();
+ extern void SIProbe();
+ extern void GSgetFrameStep();
+ extern void fn_800D37CC();
+-extern void GSmemGetHandleByPtr();
++
+ extern void GSmemFree();
+-extern void fn_800E24B0();
+-extern void GSmemLock();
+-extern void GSmemAlloc();
++
++
++
+ extern void GSmodelIsAnimating();
+ extern void GSmodelStartAnimation();
+ extern void GSmodelSetAnimRate();
+@@ -47,14 +47,14 @@ extern void GSmodelSetAnimIndex();
+ extern void _threadSwitch();
+ extern void GSresFindById();
+ extern void GScharToGBA();
+-extern void GSmsgGetGSchar();
+-extern void std092_getCurrentRoomID();
++
++
+ extern void floorBattleEndTerminateScripts();
+ extern void std098_mapWarpToMenuRoom();
+ extern void menuClose();
+ extern void menuCloseCustom();
+ extern void menuIsCheck();
+-extern void menuOpen();
++
+ extern void menuGetEnablePort();
+ extern void menuSetEnablePort();
+ extern void windowGetFreeWork();
+@@ -139,7 +139,7 @@ void fn_80088428(void) {
+     /* RULE-EXCEPTION(user-approved): local compiler-control pragma (peephole off) needed for the byte match of the code it covers - see docs/RULE_EXCEPTIONS.md */
+     #pragma peephole off
+     extern u32 fn_80087C64__c65(void* p);
+-    extern void soundStartSE(s32);
++
+     extern void cameraWaitSyncAnime(s32);
+     extern void cameraPlayAnime(s32, s32, s32, s32);
+     extern void floorBattleEndTerminateScripts(void);
+diff --git a/src/game/gba/gba_conv_r59_80088964_middle.c b/src/game/gba/gba_conv_r59_80088964_middle.c
+index 35d92c0..d23a3ed 100644
+--- a/src/game/gba/gba_conv_r59_80088964_middle.c
++++ b/src/game/gba/gba_conv_r59_80088964_middle.c
+@@ -33,11 +33,11 @@ extern void gbaCommEnd();
+ extern void SIProbe();
+ extern void GSgetFrameStep();
+ extern void fn_800D37CC();
+-extern void GSmemGetHandleByPtr();
++
+ extern void GSmemFree();
+-extern void fn_800E24B0();
+-extern void GSmemLock();
+-extern void GSmemAlloc();
++
++
++
+ extern void GSmodelIsAnimating();
+ extern void GSmodelStartAnimation();
+ extern void GSmodelSetAnimRate();
+@@ -47,14 +47,14 @@ extern void GSmodelSetAnimIndex();
+ extern void _threadSwitch();
+ extern void GSresFindById();
+ extern void GScharToGBA();
+-extern void GSmsgGetGSchar();
+-extern void std092_getCurrentRoomID();
++
++
+ extern void floorBattleEndTerminateScripts();
+ extern void std098_mapWarpToMenuRoom();
+ extern void menuClose();
+ extern void menuCloseCustom();
+ extern void menuIsCheck();
+-extern void menuOpen();
++
+ extern void menuGetEnablePort();
+ extern void menuSetEnablePort();
+ extern void windowGetFreeWork();
+diff --git a/src/game/gba/gba_misc.c b/src/game/gba/gba_misc.c
+index e3ccb65..ca20389 100644
+--- a/src/game/gba/gba_misc.c
++++ b/src/game/gba/gba_misc.c
+@@ -171,7 +171,7 @@ typedef struct GbaPokemon {
+ 
+ /* ===== External function declarations ===== */
+ extern void std011_dialogDisplayYesNoMenu();
+-extern void fn_80071700();
++extern u32 fn_80071700();
+ extern void fn_800719A8();
+ extern s32 fn_80071AE4();
+ extern void fn_800722A0();
+@@ -272,10 +272,10 @@ u8 gbaBuildTrainerPokemon(u8* pokemon, u8* entry);
+ u8 GbaMisc_GetMappedContextByte(void);
+ s32 GbaMisc_HasActiveContextState(void);
+ s32 std220_gbaUnk_80083bf8(void);
+-void fn_80089C84(s32 param);
++
+ s32 GbaMisc_PollEntryStatusA(s32 r31);
+ s32 GbaMisc_ResetEntryStatusA(s32 param, const u8* data);
+-void fn_80089D74(s32 param);
++
+ s32 fn_80089D98(s32 r31);
+ s32 fn_80089E20(s32 idx, void* obj, u32 packedStatus, u32 highHalf);
+ u32 fn_80089F58(u32 v);
+@@ -465,14 +465,14 @@ void fn_800896E0(u32 v) {
+ /* 0x800896E8 | size: 0x290 */
+ /* RULE-EXCEPTION(user-approved): single-use inline helpers for fn_800896E8 (Trainer nested in Setup, Finish); the nesting depth orders the locals for retail's registers - see docs/RULE_EXCEPTIONS.md */
+ static inline u8* fn_800896E8_Trainer(u8* ctx) {
+-    extern u8* fightTrainerPokemonDataBiosGetPtr(u16 slot);
++
+     extern void fightTrainerSet10(void* trainer, u8 value);
+     extern void fightTrainerSetU16Arr14(void* trainer, u8 slot, u16 value);
+     extern void fightTrainerSet06(void* trainer, u16 value);
+     extern void fightTrainerSet00(void* trainer, u8 value);
+     extern u16 fn_801FCC3C(void* trainer);
+     extern void fightTrainerDataBiosSetKindDataId(void* trainer, u8 value);
+-    extern void* fightTrainerDataBiosGetPtr(s32 id);
++
+     extern void* fightEncountDataBiosGetPtr(s32 id);
+     /* RULE-EXCEPTION(user-approved): move-table walk through a named pointer - see docs/RULE_EXCEPTIONS.md */
+     u8* p;
+@@ -496,7 +496,7 @@ static inline u8* fn_800896E8_Trainer(u8* ctx) {
+ 
+ /* RULE-EXCEPTION(user-approved): single-use inline helper (depth-1 wrapper so Trainer's locals number after Finish's result) - see docs/RULE_EXCEPTIONS.md */
+ static inline u8* fn_800896E8_Setup(u8* ctx) {
+-    extern u8* fightTrainerPokemonDataBiosGetPtr(u16 slot);
++
+     extern u16 fn_801FCC3C(void* trainer);
+     return fightTrainerPokemonDataBiosGetPtr(fn_801FCC3C(fn_800896E8_Trainer(ctx)));
+ }
+@@ -706,9 +706,9 @@ s32 std220_gbaUnk_80083bf8(void) {
+ }
+ 
+ /* 0x80089C84 | size: 0x24 */
+-void fn_80089C84(s32 param) {
+-    extern void fn_80071700(s32);
+-    fn_80071700(param - 1);
++u32 fn_80089C84(s32 param) {
++    extern u32 fn_80071700(s32);
++    return (u32)fn_80071700(param - 1);
+ }
+ 
+ #if !defined(GBA_MISC_80089B8C_ONLY)
+@@ -750,9 +750,9 @@ s32 GbaMisc_ResetEntryStatusA(s32 param, const u8* data) {
+ }
+ 
+ /* 0x80089D74 | size: 0x24 */
+-void fn_80089D74(s32 param) {
++u32 fn_80089D74(s32 param) {
+     extern void fn_800722A0(s32);
+-    fn_800722A0(param - 1);
++    return (u32)fn_800722A0(param - 1);
+ }
+ 
+ /* 0x80089D98 | size: 0x88 */
+@@ -949,7 +949,7 @@ u32 fn_80089F78(u32 port, u32 trainer, u32 slot, s32 irekae) {
+     extern u8 fightTypeDataBiosGetFightoutPokemonNum(void* type);
+     extern void* fightTargetGetPtr(u32 targetDataId, void* target, u16 fightType);
+     extern void* fightTrainerGetValidFightOutPokemonPtr(void* trainer, u16 index);
+-    extern void* fightTrainerGetValidFightPokemonPtr(void* trainer, u16 index);
++
+     extern u8 fightTrainer_GetControllerId(void* trainer);
+     extern u8 fightTrainerCheckCanIrekaeFightPokemon(void* trainer, void* pokemon);
+     extern void* fightPokemonGetPokemonPtr(void* pokemon);
+diff --git a/src/game/gba/gba_misc_exact_80089D30.c b/src/game/gba/gba_misc_exact_80089D30.c
+index 5072eb3..055a349 100644
+--- a/src/game/gba/gba_misc_exact_80089D30.c
++++ b/src/game/gba/gba_misc_exact_80089D30.c
+@@ -18,8 +18,8 @@ s32 fn_80089D30(s32 index, const u8* data)
+     return result;
+ }
+ 
+-void fn_80089D74(s32 index)
++u32 fn_80089D74(s32 index)
+ {
+-    extern void fn_800722A0(s32);
+-    fn_800722A0(index - 1);
++    extern u32 fn_800722A0(s32);
++    return (u32)fn_800722A0(index - 1);
+ }
+diff --git a/src/game/gba/gba_misc_r58_8008C6FC_suffix.c b/src/game/gba/gba_misc_r58_8008C6FC_suffix.c
+index 46b4436..0f30be9 100644
+--- a/src/game/gba/gba_misc_r58_8008C6FC_suffix.c
++++ b/src/game/gba/gba_misc_r58_8008C6FC_suffix.c
+@@ -254,10 +254,10 @@ void gbaBuildTrainerPokemon(void);
+ u8 GbaMisc_GetMappedContextByte(void);
+ s32 GbaMisc_HasActiveContextState(void);
+ s32 std220_gbaUnk_80083bf8(void);
+-void fn_80089C84(s32 param);
++
+ s32 GbaMisc_PollEntryStatusA(s32 r31);
+ s32 GbaMisc_ResetEntryStatusA(s32 param, const u8* data);
+-void fn_80089D74(s32 param);
++
+ s32 fn_80089D98(s32 r31);
+ s32 fn_80089E20(s32 idx, void* obj, u32 packedStatus, u32 highHalf);
+ u32 fn_80089F58(u32 v);
+diff --git a/src/game/gbaCommunication.c b/src/game/gbaCommunication.c
+--- a/src/game/gbaCommunication.c
++++ b/src/game/gbaCommunication.c
+@@ -48,9 +48,9 @@
+ extern void OSSignalCond(void *p);
+ extern void fn_800A1E54(void *p, u32 v);
+ extern void fn_800716C8(u32 port, void *a, void *b);
+-extern u32 GSmemGetHandleByPtr(void *p);
++
+ extern void __assert(const u8 *file, u32 line, const u8 *msg);
+-extern void fn_800E24B0(u32 status);
++
+ extern void GSmemFree(u32 status);
+ extern u32 OSGetCurrentThread(void);
+ extern void OSYieldThread(void);
+@@ -86,11 +86,11 @@
+ extern void* menuSpriteBiosGetPtr(u16 id);
+ 
+ extern u16* windowGetKeyInfo(void);
+-extern void* pokemonDataBiosGetPtr(u32 id);
++
+ extern u8 pokemonBiosGetCatchBallId(void* pokemon);
+ extern u32 pokemonGetSoubiItemDataId(void* pokemon);
+ extern u32 pokemonDataBiosGetName(void* bios);
+-extern u32 GSmsgGetGSchar(u32 id);
++
+ extern u32 GSmsgGetRect(u32 id);
+ extern void msgctrlSetValue(u32 id, u32 value);
+ extern void windowDrawSprite(s32 x, s32 y, void* win, u32 sprite, u32 data);
+@@ -354,7 +354,7 @@
+ {
+     extern u32 pokemonGetStatus();
+     extern u8 pokemonWazaCheckValid(u32 pokemon, s32 waza);
+-    extern u32 wazaGetStatus();
++
+     extern u16 fn_8010C46C(u16 type);
+     extern u8 pokemonWazaGetMaxPP(u32 pokemon, u16 slot);
+     extern u16 darkPokemonGetTableEntry(u16 id);
+@@ -893,18 +893,18 @@
+ void menuStatusDrawPokemonInfo(u8* context, u8* sprite)
+ {
+     extern u32 pokemonGetStatus();
+-    extern void* pokemonDataBiosGetPtr();
++
+     extern u8 pokemonDataBiosGetZokuseiDataId(void* data, s32 index);
+     extern u16 fn_8010C46C();
+     extern u8 pokemonGetDarkPokemonLevel(u8* pokemon);
+     extern void* pokemonSeikakuDataBiosGetPtr(u8 seikaku);
+     extern u32 pokemonSeikakuDataBiosGetName(void* data);
+     extern u8 gamedataGetStatus(u32 id, s32 field);
+-    extern u32 GSmsgGetGSchar(u32 id);
++
+     extern s32 GScharCmp(u32 a, u32 b);
+     extern u32 pokemonGetLevelToExp(u8* pokemon, u8 level);
+     extern u16 pokemonGetTokuseiDataId(u8* pokemon);
+-    extern void* pokemonTokuseiDataBiosGetPtr();
++
+     extern u32 pokemonTokuseiDataBiosGetDoc(void* data);
+     extern u32 pokemonTokuseiDataBiosGetName(void* data);
+     extern u8 pokemonIsDarkPokemon(u8* pokemon);
+@@ -1254,8 +1254,8 @@
+ #endif
+ s32 gbaCommStartTransferB(s32 channel, void* requestValue, void* requestContext)
+ {
+-    extern u32 GSmemAlloc(u32 size, u32 align);
+-    extern void* GSmemLock(u32 handle);
++
++
+     extern void OSInitMutex(void* work);
+     extern void OSInitCond(void* callback);
+     extern s32 _gbaCommThread(void* arg);
+@@ -1334,8 +1334,8 @@
+ #endif
+ s32 gbaCommStartTransferC(s32 channel, void* requestValue)
+ {
+-    extern u32 GSmemAlloc(u32 size, u32 align);
+-    extern void* GSmemLock(u32 handle);
++
++
+     extern void OSInitMutex(void* work);
+     extern void OSInitCond(void* callback);
+     extern s32 _gbaCommThread(void* arg);
+@@ -1413,8 +1413,8 @@
+ #endif
+ s32 gbaCommStartTransferFile(s32 channel, const char* primary, const char* secondary)
+ {
+-    extern u32 GSmemAlloc(u32 size, u32 align);
+-    extern void* GSmemLock(u32 handle);
++
++
+     extern void OSInitMutex(void* work);
+     extern void OSInitCond(void* callback);
+     extern s32 _gbaCommThread(void* arg);
+@@ -1669,7 +1669,7 @@
+     extern void fn_80089380();
+     extern s32 fn_80089D30();
+     extern s32 fn_80089CA8();
+-    extern s32 fn_80089C84();
++
+     extern u64 OSGetTime(void);
+     extern f32 lbl_8047C1F0;
+ 
+diff --git a/src/game/gbaCommunication_candidate_80091DA4.c b/src/game/gbaCommunication_candidate_80091DA4.c
+index 6632b8d..cb495c6 100644
+--- a/src/game/gbaCommunication_candidate_80091DA4.c
++++ b/src/game/gbaCommunication_candidate_80091DA4.c
+@@ -538,8 +538,8 @@ void demoScene00(u32 ctx) {
+ /* 0x80092C90 | size: 0x1A8 */
+ s32 gbaCommStartSendPokemon(s32 channel, void* arg1, void* arg2)
+ {
+-    extern u32 GSmemAlloc(u32 size, u32 align);
+-    extern void* GSmemLock(u32 handle);
++
++
+     extern void OSInitMutex(void* work);
+     extern void OSInitCond(void* callback);
+     extern s32 _gbaCommThread(void* arg);
+@@ -613,8 +613,8 @@ s32 gbaCommStartSendPokemon(s32 channel, void* arg1, void* arg2)
+ /* 0x80092E38 | size: 0x190 */
+ s32 gbaCommStartTransferA(s32 channel, void* requestValue)
+ {
+-    extern u32 GSmemAlloc(u32 size, u32 align);
+-    extern void* GSmemLock(u32 handle);
++
++
+     extern void OSInitMutex(void* work);
+     extern void OSInitCond(void* callback);
+     extern s32 _gbaCommThread(void* arg);
+diff --git a/src/game/gbaCommunication_candidate_800965C8_gc20.c b/src/game/gbaCommunication_candidate_800965C8_gc20.c
+--- a/src/game/gbaCommunication_candidate_800965C8_gc20.c
++++ b/src/game/gbaCommunication_candidate_800965C8_gc20.c
+@@ -37,11 +37,11 @@
+ extern void winSpriteSetDisp();
+ extern void GSmsgPrintColor();
+ extern void GSmsgPrintRect();
+-extern void* pokemonDataBiosGetPtr(u32 id);
++
+ extern u8 pokemonBiosGetCatchBallId(void* pokemon);
+ extern u32 pokemonGetSoubiItemDataId(void* pokemon);
+ extern u32 pokemonDataBiosGetName(void* bios);
+-extern u32 GSmsgGetGSchar(u32 id);
++
+ extern u32 GSmsgGetRect(u32 id);
+ extern void msgctrlSetValue(u32 id, u32 value);
+ extern void windowDrawSprite(s32 x, s32 y, void* win, u32 sprite, u32 data);
+diff --git a/src/game/gbaCommunication_candidate_80096C48.c b/src/game/gbaCommunication_candidate_80096C48.c
+--- a/src/game/gbaCommunication_candidate_80096C48.c
++++ b/src/game/gbaCommunication_candidate_80096C48.c
+@@ -93,7 +93,7 @@
+ /* Handle confirm/cancel input for the linked-Pokemon status menu. */
+ void fn_80096D54(u8* menu)
+ {
+-    extern void soundStartSE(s32 id);
++
+     extern void pokemonWazaReplace();
+ 
+     u16* keys;
+diff --git a/src/game/gbaCommunication_exact_80090720.c b/src/game/gbaCommunication_exact_80090720.c
+index f5fc149..90a7351 100644
+--- a/src/game/gbaCommunication_exact_80090720.c
++++ b/src/game/gbaCommunication_exact_80090720.c
+@@ -44,9 +44,9 @@ extern void fn_800716E8(u32 port, u32 val);
+ extern void OSSignalCond(void *p);
+ extern void fn_800A1E54(void *p, u32 v);
+ extern void fn_800716C8(u32 port, void *a, void *b);
+-extern u32 GSmemGetHandleByPtr(void *p);
++
+ extern void __assert(const u8 *file, u32 line, const u8 *msg);
+-extern void fn_800E24B0(u32 status);
++
+ extern void GSmemFree(u32 status);
+ extern u32 OSGetCurrentThread(void);
+ extern void OSYieldThread(void);
+@@ -78,11 +78,11 @@ extern void GSmsgPrintRight();
+ extern void GSmsgPrintRect();
+ 
+ extern u16* windowGetKeyInfo(void);
+-extern void* pokemonDataBiosGetPtr(u32 id);
++
+ extern u8 pokemonBiosGetCatchBallId(void* pokemon);
+ extern u16 pokemonGetSoubiItemDataId(void* pokemon);
+ extern u32 pokemonDataBiosGetName(void* bios);
+-extern u32 GSmsgGetGSchar(u32 id);
++
+ extern u32 GSmsgGetRect(u32 id);
+ extern void msgctrlSetValue(u32 id, u32 value);
+ extern void windowDrawSprite(s32 x, s32 y, void* win, u16 sprite, u32 data);
+diff --git a/src/game/gbaCommunication_exact_800973EC.c b/src/game/gbaCommunication_exact_800973EC.c
+--- a/src/game/gbaCommunication_exact_800973EC.c
++++ b/src/game/gbaCommunication_exact_800973EC.c
+@@ -48,7 +48,7 @@
+ } MenuStatusPage;
+ 
+ extern u8 menuIsCheck(s32 menuId);
+-extern void menuOpen();
++
+ extern void menuClose();
+ 
+ /* Open the status submenu for the current page and close the others. */
+@@ -135,7 +135,7 @@
+     extern s32 menuOpenCustom(s32 menu, ...);
+     extern u32 pokemonGetStatus__c70(u32 pokemon, u32 index, u32 status, s32 slot);
+     extern u8 pokemonWazaCheckValid(u32 pokemon, s32 slot);
+-    extern s32 wazaGetStatus();
++
+     extern void winMsgOpen(s32 slot, s32 message, s32 arg2, s32 arg3);
+     extern void winMsgClose(s32 slot);
+     extern s32 menuIsCheck__c188(s32 menu);
+@@ -295,7 +295,7 @@
+ }
+ 
+ /* 0x80097BBC | size: 0x114 */
+-s32 fn_80097BBC(u8 chan) {
++s32 fn_80097BBC(u8 chan) { void* colo_r3_1 = 0;
+     extern void* savedataGetStatus();
+     extern void* heroBiosGetPokemonPtr();
+     extern int pokemonCheckValid();
+@@ -307,8 +307,8 @@
+     if (chan < 6) {
+         mgr = savedataGetStatus(0, 2);
+         if (mgr != 0) {
+-            entity = heroBiosGetPokemonPtr(mgr, chan);
+-            if ((u8)pokemonCheckValid() == 0) {
++            entity = (colo_r3_1 = (void*)heroBiosGetPokemonPtr(mgr, chan));
++            if ((u8)pokemonCheckValid(colo_r3_1) == 0) {
+                 entity = NULL;
+             }
+         }
+diff --git a/src/game/gbaCommunication_prefix.c b/src/game/gbaCommunication_prefix.c
+index c037a7f..7548941 100644
+--- a/src/game/gbaCommunication_prefix.c
++++ b/src/game/gbaCommunication_prefix.c
+@@ -63,9 +63,9 @@ extern void fn_800716E8(u32 port, u32 val);
+ extern void OSSignalCond(void *p);
+ extern void fn_800A1E54(void *p, u32 v);
+ extern void fn_800716C8(u32 port, void *a, void *b);
+-extern u32 GSmemGetHandleByPtr(void *p);
++
+ extern void __assert(const u8 *file, u32 line, const u8 *msg);
+-extern void fn_800E24B0(u32 status);
++
+ extern void GSmemFree(u32 status);
+ extern u32 OSGetCurrentThread(void);
+ extern void OSYieldThread(void);
+@@ -97,11 +97,11 @@ extern void GSmsgPrintRight();
+ extern void GSmsgPrintRect();
+ 
+ extern u16* windowGetKeyInfo(void);
+-extern void* pokemonDataBiosGetPtr(u32 id);
++
+ extern u8 pokemonBiosGetCatchBallId(void* pokemon);
+ extern u16 pokemonGetSoubiItemDataId(void* pokemon);
+ extern u32 pokemonDataBiosGetName(void* bios);
+-extern u32 GSmsgGetGSchar(u32 id);
++
+ extern u32 GSmsgGetRect(u32 id);
+ extern void msgctrlSetValue(u32 id, u32 value);
+ extern void windowDrawSprite(s32 x, s32 y, void* win, u16 sprite, u32 data);
+diff --git a/src/game/gs_pokemon_summary.c b/src/game/gs_pokemon_summary.c
+index a705284..d801b26 100644
+--- a/src/game/gs_pokemon_summary.c
++++ b/src/game/gs_pokemon_summary.c
+@@ -92,7 +92,7 @@ extern void  GSmsgPrintColor(s32 x, s32 y, s32 flags, u32 color);
+ /* Math/rendering helpers */
+ extern f64   sin(f64);
+ extern f64   cos(f64);
+-extern void  fn_800E0CA0(f32 angle);          /* Set camera rotation */
++          /* Set camera rotation */
+ extern void  GSlerpGetLinearInterpolationVector(void* outVec, void* posA, void* posB); /* Vector subtract */
+ extern void  winMsgOpenWithSE(s32 p1, void* data, s32 p3, s32 p4, u8 p5);
+ 
+@@ -232,7 +232,7 @@ extern u32 itemDataBiosGetHidenMachineNo(void* itemData);
+ extern u32 itemDataBiosGetWazaIDByWazaMachineNo(u32);
+ extern u32 itemDataBiosGetDoc(void* itemData);
+ extern u32 fn_80143F9C(void* itemData);
+-extern u32 itemDataBiosGetBattleUseFunc(void);
++extern u32 itemDataBiosGetBattleUseFunc();
+ extern void* wazaDataBiosGetPtr(u16);
+ extern u32 wazaDataBiosGetName(void* wazaData);
+ extern u8* windowGetKeyInfo(void);
+@@ -255,7 +255,7 @@ extern void pcboxDelItem(s32, u16, u16);
+ extern void fn_8012959C(void*, u16, u16, s16);
+ extern void heroItemDecItemDataId(void*, u16, u16, s16);
+ extern void fn_80129514(void*, u16, u16);
+-extern void fn_80129948(void*, u8, u16, u16);
++extern void fn_80129948();
+ extern void* lbl_8047A2F8;
+ 
+ static inline const SummaryPageEntry* SummaryGetPage(s32 pageIndex) {
+@@ -1362,7 +1362,7 @@ s32 fn_80017028(SummaryPageContext* ctx) {
+       }
+       else
+       {
+-        fn_80129948(lbl_8047A2F8, ((kind) & 0xff), (u16) from, (u16) cursorIndex);
++        fn_80129948(lbl_8047A2F8, ((kind) & 0xff), (u16) from, (u16) cursorIndex, COLO_NO_VALUE, COLO_NO_VALUE, COLO_NO_VALUE);
+       }
+       soundId = 0x24;
+     }
+@@ -1475,13 +1475,13 @@ s32 fn_80017028(SummaryPageContext* ctx) {
+ #endif
+ 
+ /* fn_80017764 - 0x80017764 | size: 0x2c */
+-extern void menuButtonNormal(void);
++extern void menuButtonNormal();
+ extern u32 lbl_8047A2E8;
+ extern u32 lbl_8047A2E8;
+ 
+-void fn_80017764(void) {
++void fn_80017764(u32 colo_in0) {
+     if ((s32)lbl_8047A2E8 < 0) {
+-        menuButtonNormal();
++        menuButtonNormal((void*)colo_in0);
+     }
+ }
+ 
+@@ -1708,7 +1708,7 @@ void fn_80017CB8() { colo_asm_missing("fn_80017CB8"); }
+ /* RULE-EXCEPTION(user-approved): local scheduling pragma — see docs/RULE_EXCEPTIONS.md */
+ #pragma scheduling on
+ #endif
+-s32 fn_80017CB8(SummaryMenuItem* out, s32 maxEntries, s32 pageIndex, s32 selectedIndex) {
++s32 fn_80017CB8(SummaryMenuItem* out, s32 maxEntries, s32 pageIndex, s32 selectedIndex) { void* colo_r3_1 = 0;
+     SummaryMenuItem* src;
+     s32 i;
+     s32 outCount;
+@@ -1718,8 +1718,8 @@ s32 fn_80017CB8(SummaryMenuItem* out, s32 maxEntries, s32 pageIndex, s32 selecte
+     u16 itemId;
+ 
+     itemId = SummaryGetItemDataId(pageIndex, selectedIndex);
+-    itemDataBiosGetPtr(itemId);
+-    if (itemDataBiosGetBattleUseFunc() != 0) {
++    (colo_r3_1 = (void*)itemDataBiosGetPtr(itemId));
++    if (itemDataBiosGetBattleUseFunc(colo_r3_1) != 0) {
+         usable = 1;
+     } else {
+         usable = 0;
+diff --git a/src/game/menu/cardesavedata.c b/src/game/menu/cardesavedata.c
+index 81cf401..28d6fb6 100644
+--- a/src/game/menu/cardesavedata.c
++++ b/src/game/menu/cardesavedata.c
+@@ -8,6 +8,7 @@
+  * range name stays honest until internal TU structure is proven.
+  */
+ #include "dolphin/types.h"
++extern void* windowSearchID(u32 id);
+ 
+ extern void* memset(void* dst, int value, u32 len);
+ 
+@@ -45,8 +46,8 @@ extern void windowGetFreeWork();
+ extern void windowGetKeyInfo();
+ extern void winMsgOpen();
+ extern void winMsgClose();
+-extern void menuOpen();
+-extern void windowSearchID();
++
++
+ extern void _threadSwitch();
+ 
+ /* ===== SDA globals (fn_80084A8C only) ===== */
+@@ -98,11 +99,11 @@ extern void soundStartSE();
+ extern s32 GSsndGetStatus();
+ 
+ extern void GScharLenCpy(void*, const void*, u32);
+-extern u16 GSmemAlloc(u32, u32);
+-extern void* GSmemLock(u16);
++
++
+ extern u16 GSmemGetHandleByPtr(void*);
+-extern void fn_800E24B0(u16);
+-extern void GSmemFree(u16);
++
++
+ extern s32 fn_80083BF8(void*);
+ extern void* fn_80083AF4(void*, s32);
+ extern void* windowSearchItemID(void*, s32);
+@@ -3636,7 +3637,7 @@ static const char cardETransferFile[16] = "colbtl.bin";
+ #define CardE_msgOpen(a, id, b, c) ((void (*)(s32, s32, s32, s32))winMsgOpen)(a, id, b, c)
+ 
+ extern void msgctrlSetValue(s32 id, s32 value);
+-extern void soundStartSE(s32 se);
++
+ extern s32 fn_80087AE8();
+ #define CardE_step(work, flags) \
+     ((u8 (*)(CardEStatusWork*, s32))fn_80087AE8)(work, flags)
+diff --git a/src/game/menu/cardesavedata_r51_80083D30.c b/src/game/menu/cardesavedata_r51_80083D30.c
+index 6c83183..2a095b7 100644
+--- a/src/game/menu/cardesavedata_r51_80083D30.c
++++ b/src/game/menu/cardesavedata_r51_80083D30.c
+@@ -19,7 +19,7 @@ extern void* heroBiosGetPokemonPtr(void* hero, u16 index);
+ extern u16 pokemonBiosGetPokemonWazaDataId(void* pokemon, u16 index);
+ extern void* wazaDataBiosGetPtr(u16 id);
+ extern u32 wazaDataBiosGetDoc(void* waza);
+-extern const u16* GSmsgGetGSchar(u32 msg);
++
+ extern u32 gamedataGetStatus(s32, s32);
+ extern u32 GScharToGBA(u8* destination, const u16* text, u32 font);
+ 
+diff --git a/src/game/menu/menuCB_BattleStart.c b/src/game/menu/menuCB_BattleStart.c
+index d100715..9c256bd 100644
+--- a/src/game/menu/menuCB_BattleStart.c
++++ b/src/game/menu/menuCB_BattleStart.c
+@@ -427,7 +427,7 @@ void fn_8005E730(void* arg) {
+ s32 fn_8005E750(MenuCBBattleStartParams* params) {
+     extern void menuCBBattleStartInit(void* params, s32 mode);
+     extern void menuSetEnablePort(s32 enabled);
+-    extern void menuOpen();
++
+     extern void menuCloseCustom(s32 menuId, s32 arg1, s32 arg2);
+ 
+     menuCBBattleStartInit(params, 0);
+@@ -744,8 +744,8 @@ static inline void battleStartCopyRows(const MenuCBBattleStartOrderTable* rows,
+ void _menuCBBattleStartSetIndex__Fv(void)
+ {
+     extern s32 toolentryTaisenGetBattleType(void);
+-    extern u16 toolentryTaisenGetPokemonNum(s32);
+-    extern u16 toolentryTaisenGetEntryPokemonNum(s32);
++
++
+     extern const MenuCBBattleStartOrderTable lbl_80267AF8;
+     extern const MenuCBBattleStartOrderTable lbl_80267B88;
+     s32 battleType = toolentryTaisenGetBattleType();
+@@ -765,12 +765,12 @@ void _menuCBBattleStartSetIndex__Fv(void)
+     switch (lbl_803A9A60.status) {
+     case 0:
+         for (i = 0; i < 4; i++) {
+-            count[i] = toolentryTaisenGetPokemonNum(i);
++            count[i] = toolentryTaisenGetPokemonNum(i, COLO_NO_VALUE, COLO_NO_VALUE);
+         }
+         break;
+     case 1:
+         for (player = 0; player < 4; player++) {
+-            count[player] = toolentryTaisenGetEntryPokemonNum(player);
++            count[player] = toolentryTaisenGetEntryPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE);
+         }
+         break;
+     }
+@@ -862,7 +862,7 @@ void menuCBBattleStartInit(void* menu, s32 mode)
+     extern void* toolentryTaisenGetHeroPtr__c296(s32);
+     extern void* heroBiosGetNamePtr__c385(void*);
+     extern void GScharCpy(void*, const void*);
+-    extern void* GSmsgGetGSchar(s32);
++
+     extern s32 toolentryTaisenGetTrainerDataID__c202(s32);
+     extern void* fightTrainerDataBiosGetPtr(u16);
+     extern u16 fightTrainerDataBiosGetKindDataId(void*);
+@@ -950,7 +950,7 @@ void menuCBBattleStartInit(void* menu, s32 mode)
+ 
+ #if !defined(MENUCB_BATTLESTART_SPLIT_UNIT) || defined(MENUCB_BATTLESTART_80062284_ONLY)
+ s32 fn_80062284(s32 trainer) {
+-    extern u16 toolentryTaisenGetEntryPokemonNum(s32 trainer);
++
+     extern void* toolentryTaisenGetEntryPokemonPtr(s32 trainer, s32 index);
+     extern u8 pokemonCheckValid();
+     extern u8 pokemonGetStatus(void* pokemon, s32 index, s32 status, s32 subindex);
+@@ -958,7 +958,7 @@ s32 fn_80062284(s32 trainer) {
+     u16 count;
+     s32 i;
+ 
+-    i = toolentryTaisenGetEntryPokemonNum(trainer);
++    i = toolentryTaisenGetEntryPokemonNum(trainer, COLO_NO_VALUE, COLO_NO_VALUE);
+     count = i;
+     for (i = 0; i < count; i++) {
+         pokemon = toolentryTaisenGetEntryPokemonPtr(trainer, i);
+@@ -1905,9 +1905,9 @@ void fn_8005E7F0(void* ctx, void* arg1)
+ 
+ extern u8 fn_80061D34(void*, UICmdMsg*, s32, s32, s32);
+ extern u8 fn_80069A08(void*, UICmdMsg*, s32, s32);
+-extern u16 toolentryTaisenGetEntryPokemonNum(s32);
+-extern u16 toolentryTaisenGetPokemonNum(s32);
+-extern s32 battleResultGet00(void);
++
++
++
+ extern s32 battleResultGet10(void);
+ extern s32 toolentryTaisenGetBattleType(void);
+ extern u16 toolentryTaisenGetTrainerDataID(s32);
+@@ -1915,8 +1915,8 @@ extern u16 toolentryTaisenGetHeroPtr(s32);
+ extern u16 toolentryTaisenGetBattlePlayerID(s32);
+ extern u16 std103_battleGetResult(void);
+ extern void* heroBiosGetNamePtr(u16);
+-extern void* GSmsgGetGSchar(s32);
+-extern void msgctrlSetValue();
++
++
+ extern void GSmsgPrintColor();
+ extern void GSmsgPrintRect();
+ // port: conflicting declaration // extern void fn_800FE6D0(s32, s32);
+@@ -2246,7 +2246,7 @@ void fn_80061454(void* context, UICmdMsg* msg, s32 player, s32 kind)
+ #if !defined(MENUCB_BATTLESTART_SPLIT_UNIT) || defined(MENUCB_BATTLESTART_80061454_ONLY)
+ void fn_800615F4(void* context, UICmdMsg* msg, s32 player, s32 kind)
+ {
+-    extern void* fightTrainerDataBiosGetPtr(s32 id);
++
+     extern u16 fightTrainerDataBiosGetKindDataId(void* data);
+     extern void* fightTrainerKindDataBiosGetPtr(u16 id);
+     extern u32 fightTrainerKindDataBiosGetPrefixName(void* data);
+@@ -2438,10 +2438,10 @@ u8 fn_80061D34(
+ 
+     switch (lbl_803A9A60.status) {
+     case 0:
+-        selection = toolentryTaisenGetPokemonNum(player);
++        selection = toolentryTaisenGetPokemonNum(player, (u32)msg, player);
+         break;
+     case 1:
+-        selection = toolentryTaisenGetEntryPokemonNum(player);
++        selection = toolentryTaisenGetEntryPokemonNum(player, (u32)msg, player);
+         break;
+     }
+     if (lbl_803A9A60.status == 0) {
+@@ -2518,8 +2518,8 @@ typedef struct MenuCBBattleStartTrainerTextureState {
+ } MenuCBBattleStartTrainerTextureState;
+ 
+ extern s32 toolentryTaisenGetBattleType(void);
+-extern u32 toolentryGetTrainerBicFaceResID(s32, s32);
+-extern u32 toolentryGetTrainerSamllFaceResID(s32, s32);
++
++
+ extern void* GSresFindById(u32);
+ extern void fn_8017B000(
+     u32, u32, void (*)(s32, MenuCBBattleStartTrainerTexture*),
+@@ -2550,16 +2550,16 @@ void _menuCBBattleStartDispTrainerTexCallBack__FlPvl(
+         } else {
+             if (toolentryTaisenGetBattleType() != 2) {
+                 if (state->current % 2 != 0) {
+-                    resource = toolentryGetTrainerBicFaceResID(1, 0);
++                    resource = toolentryGetTrainerBicFaceResID(1, 0, COLO_NO_VALUE);
+                 } else {
+-                    resource = toolentryGetTrainerBicFaceResID(0, 1);
++                    resource = toolentryGetTrainerBicFaceResID(0, 1, COLO_NO_VALUE);
+                 }
+             } else if (state->current < 2) {
+                 resource =
+-                    toolentryGetTrainerSamllFaceResID(state->current, 1);
++                    toolentryGetTrainerSamllFaceResID(state->current, 1, COLO_NO_VALUE);
+             } else {
+                 resource =
+-                    toolentryGetTrainerSamllFaceResID(state->current, 0);
++                    toolentryGetTrainerSamllFaceResID(state->current, 0, COLO_NO_VALUE);
+             }
+ 
+             if (toolentryTaisenGetBattleType() != 2) {
+diff --git a/src/game/menu/menuCB_exact_80054914.c b/src/game/menu/menuCB_exact_80054914.c
+index 8e0fdcf..926c05b 100644
+--- a/src/game/menu/menuCB_exact_80054914.c
++++ b/src/game/menu/menuCB_exact_80054914.c
+@@ -115,14 +115,14 @@ extern s32 fn_800573C0(void);
+ extern s32 fn_800566E8(void);
+ extern s32 fn_80057E40();
+ extern void GSmsgPrintColor(s32 x, s32 y, s32 color, u32 msgId);
+-extern u32 GSmsgGetGSchar(u32 msgId);
++
+ extern u32 GSmsgGetRect(u32 msgId);
+ extern void* itemDataBiosGetPtr(u16 itemId);
+ extern u32 itemDataBiosGetName(void* itemData);
+ extern s32 menuCloseCustom(s32 menuId, s32 mode, s32 wait);
+ extern s32 menuCloseSync(s32 menuId, s32 wait);
+ extern void menuClose();
+-extern void menuOpen();
++
+ extern s32 menuOpenCustom(s32 menuId, s32 owner, s32 arg2, s32 arg3, s32 arg4, s32 arg5, ...);
+ extern void menuButtonNormal(MenuCBPane* pane);
+ extern u8 menuSubGetPokemonSexForDisp(void* pokemon);
+diff --git a/src/game/menu/menuCB_range_8005344C.c b/src/game/menu/menuCB_range_8005344C.c
+index ed41c1c..918e9cb 100644
+--- a/src/game/menu/menuCB_range_8005344C.c
++++ b/src/game/menu/menuCB_range_8005344C.c
+@@ -126,14 +126,14 @@ extern s32 fn_800573C0(void);
+ extern s32 fn_800566E8(void);
+ extern s32 fn_80057E40();
+ extern void GSmsgPrintColor(s32 x, s32 y, s32 color, u32 msgId);
+-extern u32 GSmsgGetGSchar(u32 msgId);
++
+ extern u32 GSmsgGetRect(u32 msgId);
+ extern void* itemDataBiosGetPtr(u16 itemId);
+ extern u32 itemDataBiosGetName(void* itemData);
+ extern s32 menuCloseCustom(s32 menuId, s32 mode, s32 wait);
+ extern s32 menuCloseSync(s32 menuId, s32 wait);
+ extern void menuClose();
+-extern void menuOpen();
++
+ extern s32 menuOpenCustom(s32 menuId, s32 owner, s32 arg2, s32 arg3, s32 arg4, s32 arg5, ...);
+ extern void menuButtonNormal(MenuCBPane* pane);
+ extern u8 menuSubGetPokemonSexForDisp(void* pokemon);
+diff --git a/src/game/menu/menuCB_range_80062948.c b/src/game/menu/menuCB_range_80062948.c
+index 2de90d6..b8ca571 100644
+--- a/src/game/menu/menuCB_range_80062948.c
++++ b/src/game/menu/menuCB_range_80062948.c
+@@ -20,11 +20,11 @@
+ 
+ /* ===== External function declarations (fn_80065A48 only) ===== */
+ extern void fn_8010B9E8();
+-extern s32  toolentryTaisenGetPokemonNum();
+-extern s32  toolentryTaisenGetHomePlace();
++
++
+ extern s32  toolentryTaisenGetBattleType();
+-extern s32  fn_8006B1D4();
+-extern void menuTaisenDrawEntrySlot();
++
++
+ extern void fn_800688C4();
+ extern void fn_800689FC();
+ extern void fn_80068BB0();
+@@ -101,7 +101,7 @@ extern void* toolentryTaisenGetPokemonPtr(s32 index, u32 slot);
+ extern u32 pokemonGetStatus(u8* obj, u32 id, u32 selector, u32 d);
+ extern u32 pokemonBiosGetHp(u8* ptr);
+ extern u32 pokemonWazaCheckValid(u8* ptr, u32 arg2);
+-extern u32 wazaGetStatus();
++
+ extern s32 GSmsgPrintRect(s32 x, s32 y, s16 width, s16 height, s32 color, u32 key);
+ extern u8 wazaDataBiosGetZokuseiDataId(u8* ptr);
+ extern void* wazaDataBiosGetPtr(u16 idx);
+@@ -718,10 +718,10 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+ 
+ #if defined(MENUCB_RANGE_RESIDUAL_EMPTY_ONLY)
+ void menuTaisenDrawPlayerPanel(void*, UICmdMsg*, s32);
+-extern s32 fn_8006B1D4(void);
+-extern s32 toolentryTaisenGetPokemonNum(s32);
+-extern s32 toolentryTaisengetEtnryPokemonOrderNum(s32);
+-extern s32 battleResultGet10(void);
++
++
++
++
+ extern s32 fn_800D37CC(void);
+ extern s32 GSgetFrameStep(void);
+ extern f32 lbl_8047BFE8;
+@@ -778,10 +778,10 @@ extern s32 menuOpenCustom(s32 menuId, s32 owner, s32 arg2, s32 arg3, s32 arg4, s
+ extern void menuCloseCustom(s32, s32, s32);
+ extern u8 GSinputIsConnected(s32);
+ extern s32 GSinputGetSubType(s32);
+-extern void toolentryCopyHero(void);
++
+ extern s32 battleResultGet00(void);
+ extern u16 std103_battleGetResult(void);
+-extern s32 menuOpen();
++
+ extern void msgctrlSetValue(s32 index, s32 value);
+ extern void winMsgOpen(s32 type, s32 message, s32 a, s32 b);
+ extern void winMsgClose(s32 window);
+@@ -793,11 +793,11 @@ s32 menuTaisenRun(MenuCBBattleEntryContext* context)
+     extern s32 battleResultGet00(void);
+     extern s32 menuTaisenAwardCoupons__c203(void*);
+     extern s32 menuTaisenShowResult__c91(void*);
+-    extern s32 menuOpen();
++
+     extern void menuCloseCustom(s32, s32, s32);
+     extern void winSeqSetMenu(s32, s32);
+     extern u8 winSeqCheckMove(s32);
+-    extern void toolentryCopyHero(void);
++
+     extern void menuCBPokemonEntryTexWorkInit(void);
+     extern void menuCBBattleStartTrainerFaceFree(void);
+     extern void fn_80061028(s32);
+@@ -822,7 +822,7 @@ s32 menuTaisenRun(MenuCBBattleEntryContext* context)
+         }
+         switch (result) {
+         case 0:
+-            toolentryCopyHero();
++            toolentryCopyHero(context, COLO_NO_VALUE, COLO_NO_VALUE);
+             result = 0xD1;
+             break;
+         case -1:
+@@ -987,7 +987,7 @@ s32 menuTaisenShowResult(MenuCBBattleEntryContext* context)
+ 
+     switch (choice) {
+     case 0:
+-        toolentryCopyHero();
++        toolentryCopyHero(context, COLO_NO_VALUE, COLO_NO_VALUE);
+         result = 0xD1;
+         break;
+     case 1:
+@@ -1065,12 +1065,12 @@ s32 menuTaisenShowResult(MenuCBBattleEntryContext* context)
+ }
+ 
+ s32 menuTaisenAwardCoupons(MenuCBBattleEntryContext* context)
+-{
+-    extern void fn_8006A7D0(void);
+-    extern u16 fn_8006AC6C(void);
++{ u16 colo_r3_3 = 0; void* colo_r3_2 = 0; u32 colo_r3_1 = 0;
++
++
+     extern void savedataBattleSetCouponRun(s32);
+     extern u32 savedataBattleGetCouponRun(void);
+-    extern void savedataBattleGetEntryPtr(s32);
++    extern u32 savedataBattleGetEntryPtr(s32);
+     extern s32 menuSaveLoadReceiveGift(void);
+     extern s32 menuSaveLoadSaveGame(s32);
+     extern s32 fn_80088D84(void);
+@@ -1087,7 +1087,7 @@ s32 menuTaisenAwardCoupons(MenuCBBattleEntryContext* context)
+     extern s32 savedataGetStatus(s32, s32);
+     extern s32 heroBiosGetPokecouponAll(s32);
+     extern void heroBiosSetPokecouponAll(s32, s32);
+-    extern s32 heroBiosGetPokecoupon(void);
++    extern s32 heroBiosGetPokecoupon();
+     extern void heroBiosSetPokecoupon(s32, s32);
+     extern void soundStartRaw(s32, s32, s32);
+     extern u32 std082_flagGetValue(s32);
+@@ -1133,8 +1133,8 @@ s32 menuTaisenAwardCoupons(MenuCBBattleEntryContext* context)
+     allowDbCleanup = 1;
+     allowRestore = 1;
+     pendingPostCopy = 0;
+-    saveStatus = savedataGetStatus(0, 2);
+-    coupon = heroBiosGetPokecoupon();
++    saveStatus = (colo_r3_1 = (u32)savedataGetStatus(0, 2));
++    coupon = heroBiosGetPokecoupon((void*)(u32)colo_r3_1);
+     couponAll = heroBiosGetPokecouponAll(saveStatus);
+     onesDigit = (battleCount + 1) % 10;
+ 
+@@ -1273,10 +1273,10 @@ s32 menuTaisenAwardCoupons(MenuCBBattleEntryContext* context)
+             }
+             soundStartRaw(0x3CC, 0, 0);
+             winMsgOpen(2, 0x3C11, 1, 1);
+-            savedataBattleGetEntryPtr(0);
+-            fn_8006A7D0();
++            (colo_r3_2 = (void*)savedataBattleGetEntryPtr(0));
++            (colo_r3_3 = (u16)fn_8006A7D0((u32)(u32)colo_r3_2));
+             {
+-                s32 entries = fn_8006AC6C();
++                s32 entries = fn_8006AC6C((u32)colo_r3_3);
+ 
+                 if (pendingPostCopy) {
+                     state = 8;
+@@ -1574,7 +1574,7 @@ void fn_800676EC(u8* context)
+ {
+     extern u32 fn_800F7BC4(s32);
+     extern s32 toolentryTaisenGetControlerType(s32);
+-    extern s32 toolentryTaisenGetPokemonNum(s32);
++
+     extern void fn_800679C0__c297(u8*, s32);
+     extern u8 menuTaisenEntryCheck(void);
+     extern void menuButtonNormal(u8*);
+@@ -1592,7 +1592,7 @@ void fn_800676EC(u8* context)
+ 
+                     buttons = fn_800F7BC4(1);
+                     selection = -1;
+-                    maxPokemon = toolentryTaisenGetPokemonNum(0);
++                    maxPokemon = toolentryTaisenGetPokemonNum(0, COLO_NO_VALUE, COLO_NO_VALUE);
+                     if (buttons & 1) {
+                         selection = 0;
+                     }
+@@ -1615,7 +1615,7 @@ void fn_800676EC(u8* context)
+                         selection = -1;
+                     }
+                     if (selection >= 0 &&
+-                        selection < (u16)toolentryTaisenGetPokemonNum(0)) {
++                        selection < (u16)toolentryTaisenGetPokemonNum(0, COLO_NO_VALUE, COLO_NO_VALUE)) {
+                         context[0x95] = 0;
+                         context[0x98] = 1;
+                         *(s32*)&lbl_803A9F08[0xC] = selection;
+@@ -1697,19 +1697,19 @@ extern u32 lbl_802EDB64[];
+ extern f32 lbl_8047BFE8;
+ extern f32 lbl_8047BFEC;
+ extern MenuCBAfe4* savedataBattleGetEntryById(s32);
+-extern s32 fn_8006B1D4(void);
++
+ extern u8 fn_8008ABA0(s32);
+ extern u32 GSinputButtonsChanged(void);
+ extern u32 fn_800F7BC4(s32);
+ extern void soundStartRaw(u32, u32, u32);
+ extern s32 battleResultGet10(void);
+-extern s32 toolentryTaisenDeleteEtnryPokemonOrder(s32);
++extern s32 toolentryTaisenDeleteEtnryPokemonOrder();
+ extern u16 toolentryTaisenGetBattlePlayerID(s32);
+ extern s32 toolentryTaisenGetBattleType(void);
+ extern s32 toolentryTaisenGetControlerType(s32);
+ extern s32 toolentryTaisenGetEntryPlayerNum(void);
+ extern s32 toolentryTaisenGetHomePlace(s32);
+-extern s32 toolentryTaisenGetPokemonNum(s32);
++
+ extern s32 toolentryTaisenSetEtnryPokemonOrder(s32, s32);
+ extern s32 toolentryTaisengetEtnryPokemonOrderNum(s32);
+ 
+@@ -1755,12 +1755,12 @@ static inline void menuCBEntryPadInput(int player)
+     toolentryTaisenGetBattlePlayerID(player);
+     if ((buttons & 0x40) != 0) {
+         count = toolentryTaisengetEtnryPokemonOrderNum(player);
+-        if (count != toolentryTaisenDeleteEtnryPokemonOrder(player)) {
++        if (count != toolentryTaisenDeleteEtnryPokemonOrder(player, COLO_NO_VALUE, COLO_NO_VALUE)) {
+             soundStartRaw(0x25, 0, 0);
+         }
+     } else if ((buttons & 0xC0F) != 0) {
+         selection = -1;
+-        maxPokemon = toolentryTaisenGetPokemonNum(player);
++        maxPokemon = toolentryTaisenGetPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE);
+ 
+         if (buttons & 1) {
+             selection = 0;
+@@ -1816,7 +1816,7 @@ static inline void menuCBEntryCpuInput(int player)
+     }
+     if ((buttons & 0xC0F) != 0) {
+         selection = -1;
+-        maxPokemon = toolentryTaisenGetPokemonNum(player);
++        maxPokemon = toolentryTaisenGetPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE);
+         if (buttons & 1) {
+             selection = 0;
+         }
+@@ -1893,7 +1893,7 @@ void fn_800679C0(MenuCBContext676EC* context, s32 startPlayer)
+                 ((u16)toolentryTaisenGetHomePlace(player) == 0)) {
+                 s32 orderCount = toolentryTaisengetEtnryPokemonOrderNum(player);
+                 u16 pokemonCount = fn_8006B1D4();
+-                u16 limit = toolentryTaisenGetPokemonNum(player);
++                u16 limit = toolentryTaisenGetPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE);
+ 
+                 if (orderCount == (u16)((limit < pokemonCount) ? limit : pokemonCount)) {
+                     s32 prev = orderCount - 1;
+@@ -1921,8 +1921,8 @@ void _menuCBPokemonEntryEntCheckGBA__F13GSinputDevicel(
+     extern void fn_8008A9E4(s32, u32*);
+     extern s32 toolentryTaisengetEtnryPokemonOrderNum(s32);
+     extern s32 toolentryTaisenSetEtnryPokemonOrder(s32, s32);
+-    extern s32 toolentryTaisenDeleteEtnryPokemonOrder(s32);
+-    extern u16 toolentryTaisenGetEntryPokemonNum(s32);
++    extern s32 toolentryTaisenDeleteEtnryPokemonOrder();
++
+     extern void gbaCommandEntryPokemon(u32, u8*);
+     extern void toolentryTaisenSetEtnryPokemonOrderGBA(
+         s32, s32, u32*);
+@@ -1953,12 +1953,12 @@ void _menuCBPokemonEntryEntCheckGBA__F13GSinputDevicel(
+         break;
+     case 0xFF000000:
+         oldCount = toolentryTaisengetEtnryPokemonOrderNum(player);
+-        if (oldCount != toolentryTaisenDeleteEtnryPokemonOrder(player)) {
++        if (oldCount != toolentryTaisenDeleteEtnryPokemonOrder(player, COLO_NO_VALUE, COLO_NO_VALUE)) {
+             soundStartRaw(0x25, 0, 0);
+         }
+         break;
+     case 0:
+-        count = toolentryTaisenGetEntryPokemonNum(player);
++        count = toolentryTaisenGetEntryPokemonNum(player, player, COLO_NO_VALUE);
+         gbaCommandEntryPokemon(linkStatus, gbaOrder);
+         for (i = 0; i < count; i++) {
+             order[i] = gbaOrder[i];
+@@ -2111,7 +2111,7 @@ void fn_80068418(PokemonEntryInputRepeat* input, int device)
+ static inline u16 menuCBEntryLimit(s32 player)
+ {
+     u16 maximum = fn_8006B1D4();
+-    u16 count = toolentryTaisenGetPokemonNum(player);
++    u16 count = toolentryTaisenGetPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE);
+     return count < maximum ? count : maximum;
+ }
+ 
+@@ -3248,7 +3248,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i0);
++            m = toolentryTaisenGetPokemonNum(i0, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 0) {
+                 msg->flags4 |= 2;
+@@ -3274,7 +3274,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i0);
++            m = toolentryTaisenGetPokemonNum(i0, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 1) {
+                 msg->flags4 |= 2;
+@@ -3300,7 +3300,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i0);
++            m = toolentryTaisenGetPokemonNum(i0, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 2) {
+                 msg->flags4 |= 2;
+@@ -3326,7 +3326,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i0);
++            m = toolentryTaisenGetPokemonNum(i0, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 3) {
+                 msg->flags4 |= 2;
+@@ -3352,7 +3352,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i0);
++            m = toolentryTaisenGetPokemonNum(i0, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 4) {
+                 msg->flags4 |= 2;
+@@ -3378,7 +3378,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i0);
++            m = toolentryTaisenGetPokemonNum(i0, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 5) {
+                 msg->flags4 |= 2;
+@@ -3446,7 +3446,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i2);
++            m = toolentryTaisenGetPokemonNum(i2, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 0) {
+                 msg->flags4 |= 2;
+@@ -3472,7 +3472,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i2);
++            m = toolentryTaisenGetPokemonNum(i2, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 1) {
+                 msg->flags4 |= 2;
+@@ -3498,7 +3498,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i2);
++            m = toolentryTaisenGetPokemonNum(i2, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 2) {
+                 msg->flags4 |= 2;
+@@ -3524,7 +3524,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i2);
++            m = toolentryTaisenGetPokemonNum(i2, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 3) {
+                 msg->flags4 |= 2;
+@@ -3550,7 +3550,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i2);
++            m = toolentryTaisenGetPokemonNum(i2, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 4) {
+                 msg->flags4 |= 2;
+@@ -3576,7 +3576,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i2);
++            m = toolentryTaisenGetPokemonNum(i2, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 5) {
+                 msg->flags4 |= 2;
+@@ -3644,7 +3644,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i1);
++            m = toolentryTaisenGetPokemonNum(i1, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 0) {
+                 msg->flags4 |= 2;
+@@ -3670,7 +3670,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i1);
++            m = toolentryTaisenGetPokemonNum(i1, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 1) {
+                 msg->flags4 |= 2;
+@@ -3696,7 +3696,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i1);
++            m = toolentryTaisenGetPokemonNum(i1, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 2) {
+                 msg->flags4 |= 2;
+@@ -3722,7 +3722,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i1);
++            m = toolentryTaisenGetPokemonNum(i1, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 3) {
+                 msg->flags4 |= 2;
+@@ -3748,7 +3748,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i1);
++            m = toolentryTaisenGetPokemonNum(i1, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 4) {
+                 msg->flags4 |= 2;
+@@ -3774,7 +3774,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i1);
++            m = toolentryTaisenGetPokemonNum(i1, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 5) {
+                 msg->flags4 |= 2;
+@@ -3842,7 +3842,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i3);
++            m = toolentryTaisenGetPokemonNum(i3, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 0) {
+                 msg->flags4 |= 2;
+@@ -3868,7 +3868,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i3);
++            m = toolentryTaisenGetPokemonNum(i3, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 1) {
+                 msg->flags4 |= 2;
+@@ -3894,7 +3894,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i3);
++            m = toolentryTaisenGetPokemonNum(i3, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 2) {
+                 msg->flags4 |= 2;
+@@ -3920,7 +3920,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i3);
++            m = toolentryTaisenGetPokemonNum(i3, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 3) {
+                 msg->flags4 |= 2;
+@@ -3946,7 +3946,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i3);
++            m = toolentryTaisenGetPokemonNum(i3, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 4) {
+                 msg->flags4 |= 2;
+@@ -3972,7 +3972,7 @@ void menuTaisenDrawPlayerPanel(void* ctx, void* arg1, s32 arg2)
+         }
+         if ((u8) ok != 0) {
+             n = fn_8006B1D4();
+-            m = toolentryTaisenGetPokemonNum(i3);
++            m = toolentryTaisenGetPokemonNum(i3, COLO_NO_VALUE, COLO_NO_VALUE);
+             m = (m < n) ? m : n;
+             if ((s32) m > 5) {
+                 msg->flags4 |= 2;
+diff --git a/src/game/menu/menuCB_range_80063D14.c b/src/game/menu/menuCB_range_80063D14.c
+index 0b476be..1b7a12b 100644
+--- a/src/game/menu/menuCB_range_80063D14.c
++++ b/src/game/menu/menuCB_range_80063D14.c
+@@ -6,8 +6,8 @@
+ 
+ extern s32 toolentryTaisenGetBattleType(void);
+ extern s32 toolentryTaisenGetEntryPlayerNum(void);
+-extern s32 fn_8006B1D4(void);
+-extern u16 toolentryTaisenGetPokemonNum(s32);
++
++
+ extern s32 battleResultGet10(void);
+ 
+ typedef struct MenuCBEntryPort {
+@@ -22,9 +22,9 @@ extern u32 fn_8006A814(MenuCBEntryPort*);
+ extern s32 savedataBattleGetTeamPtr(s32);
+ extern void gbaCommandSendWazaText(s32, s32);
+ extern void fn_8008AB20(s32, u32, u32);
+-extern void toolentryTaisenInitPokemonOrder(s32);
++extern void toolentryTaisenInitPokemonOrder();
+ extern void* savedataBattleFindEntryByPlayer(s32);
+-extern s32 menuOpen();
++
+ extern void menuSetEnablePort(s32);
+ extern void menuCloseCustom(s32, s32, s32);
+ extern s32 toolentryTaisenGetHomePlace(s32);
+@@ -152,7 +152,7 @@ static inline void menuCBEntryPorts(s32 battleType, s32 playerCount)
+                 mode = 1;
+             }
+             maxCount = fn_8006B1D4();
+-            pokemonCount = toolentryTaisenGetPokemonNum(player) & 0xFFFF;
++            pokemonCount = toolentryTaisenGetPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE) & 0xFFFF;
+             fn_8008AB20(command, menuCBMin(pokemonCount, maxCount), mode);
+         }
+     }
+@@ -231,7 +231,7 @@ s32 menuTaisenSetupBattle(void* work)
+     menuCBEntryInit();
+ 
+     for (player = 0; player < 4; player++) {
+-        toolentryTaisenInitPokemonOrder(player);
++        toolentryTaisenInitPokemonOrder(player, COLO_NO_VALUE, COLO_NO_VALUE);
+     }
+ 
+     menuCBEntryOrderAll(entries);
+@@ -269,13 +269,13 @@ s32 menuTaisenSetupBattle(void* work)
+                 menuCloseCustom(0xC5, 0, 1);
+                 menuCBSetEntryState(0);
+             } else {
+-                toolentryTaisenInitPokemonOrder(0);
++                toolentryTaisenInitPokemonOrder(0, COLO_NO_VALUE, COLO_NO_VALUE);
+                 menuCloseCustom(0xC5, 0, 1);
+                 menuCBSetEntryState(0);
+             }
+             break;
+         case 2:
+-            if (menuOpen(0xC7, 1) >= 0) {
++            if ((s32)menuOpen(0xC7, 1) >= 0) {
+                 menuCloseCustom(0xC7, 0, 1);
+                 menuCBSetEntryState(0);
+             } else {
+diff --git a/src/game/menu/menuCB_range_800697F4.c b/src/game/menu/menuCB_range_800697F4.c
+index 65bed4a..848689c 100644
+--- a/src/game/menu/menuCB_range_800697F4.c
++++ b/src/game/menu/menuCB_range_800697F4.c
+@@ -26,7 +26,7 @@ void* _menuCBPokemonEntryLoadCallBack__FPv(void* callbackFlag)
+     extern s32 toolentryTaisenGetBattleType(void);
+     extern s32 menuCBBattleStartGetStatus(void);
+     extern void* toolentryTaisenGetPokemonPtr(s32, s32);
+-    extern u16 toolentryTaisenGetEntryPokemonNum(s32);
++
+     extern void* toolentryTaisenGetEntryPokemonPtr(s32, s32);
+     extern u8 pokemonCheckValid();
+     extern u16 pokemonGetFaceSpriteId(void*);
+@@ -58,7 +58,7 @@ void* _menuCBPokemonEntryLoadCallBack__FPv(void* callbackFlag)
+             slot = work->index % 6;
+             if (menuCBBattleStartGetStatus() == 0) {
+                 pokemon = toolentryTaisenGetPokemonPtr(player, slot);
+-            } else if (toolentryTaisenGetEntryPokemonNum(player) <= slot) {
++            } else if (toolentryTaisenGetEntryPokemonNum(player, COLO_NO_VALUE, COLO_NO_VALUE) <= slot) {
+                 pokemon = 0;
+             } else {
+                 pokemon = toolentryTaisenGetEntryPokemonPtr(player, slot);
+diff --git a/src/game/menu/menuCB_suffix_800552D4.c b/src/game/menu/menuCB_suffix_800552D4.c
+index 7c7c6ab..6fbe5a5 100644
+--- a/src/game/menu/menuCB_suffix_800552D4.c
++++ b/src/game/menu/menuCB_suffix_800552D4.c
+@@ -119,14 +119,14 @@ extern s32 fn_800573C0(void);
+ extern s32 fn_800566E8(void);
+ extern s32 fn_80057E40();
+ extern void GSmsgPrintColor(s32 x, s32 y, s32 color, u32 msgId);
+-extern u32 GSmsgGetGSchar(u32 msgId);
++
+ extern u32 GSmsgGetRect(u32 msgId);
+ extern void* itemDataBiosGetPtr(u16 itemId);
+ extern u32 itemDataBiosGetName(void* itemData);
+ extern s32 menuCloseCustom(s32 menuId, s32 mode, s32 wait);
+ extern s32 menuCloseSync(s32 menuId, s32 wait);
+ extern void menuClose();
+-extern void menuOpen();
++
+ extern s32 menuOpenCustom(s32 menuId, s32 owner, s32 arg2, s32 arg3, s32 arg4, s32 arg5, ...);
+ extern void menuButtonNormal(MenuCBPane* pane);
+ extern u8 menuSubGetPokemonSexForDisp(void* pokemon);
+@@ -670,6 +670,6 @@ void fn_80055DE0(void) {
+     menuCloseSync(0xa3, 1);
+ }
+ 
+-void fn_80055E10(void) {
+-    menuOpen(0xa3, 1);
++u32 fn_80055E10(void) {
++    return (u32)menuOpen(0xa3, 1);
+ }
+diff --git a/src/game/menu/menuColosseumBattle.c b/src/game/menu/menuColosseumBattle.c
+index 8a6ae96..3a20525 100644
+--- a/src/game/menu/menuColosseumBattle.c
++++ b/src/game/menu/menuColosseumBattle.c
+@@ -128,13 +128,13 @@ s32 fn_80057694(void);
+ void fn_800576A4(s32);
+ void fn_80057830(s32, s32, s32);
+ extern u8 menuColosseumBattleGetFlag(void);
+-extern u32 GSmemGetHandleByPtr(void*);
++
+ extern void GSmemFree(u32);
+-extern void fn_800E24B0(u32);
+-extern void* GSmemLock(u32);
++
++
+ extern void GSmsgGetText(void*, s32, void*);
+ extern void fn_8002D91C();
+-extern void menuTaisenRun(void);
++extern u32 menuTaisenRun();
+ extern void menuCBBattleSetupFight();
+ extern void fn_8006A76C();
+ extern void savedataBattleClearFlagC98B();
+@@ -159,7 +159,7 @@ extern void menuColosseumBattleSetFlag();
+ extern void menuWaitFaceSprites();
+ extern void floorRequestChange(s32);
+ extern void fn_80071160();
+-extern void fn_80071344();
++
+ extern void fn_80071398();
+ extern void fn_800714C8();
+ extern void fn_800715BC();
+@@ -181,7 +181,7 @@ extern void menuClose();
+ extern void menuCloseCustom();
+ extern s32 menuCloseSync(s32, s32);
+ extern void menuIsCheck();
+-extern s32 menuOpen();
++
+ extern void menuSetPosition();
+ extern u8*  fn_80104704(u32);
+ MenuCursorItem* windowGetCursorToItem(MenuWindow*);
+@@ -216,7 +216,7 @@ extern void* memcpy(void* dst, const void* src, u32 size);
+ extern void menuButtonNormal(void*);
+ extern void winSpriteSetDisp(void*, u32);
+ extern void fadeCheck(s32);
+-extern void toolentryTaisenFreePokemonData(void);
++extern void toolentryTaisenFreePokemonData();
+ extern void scriptStoreTemochiPokemon(s32);
+ extern u8 scriptCheckTemochiPokemon(s32);
+ extern void* getPokemon__5PCBOXFScSc(void*, s8, s8);
+@@ -242,7 +242,7 @@ extern void fn_800576C4(s32);
+ extern void fn_80057458(void*);
+ extern s32 fn_80054B1C(s32, s32);
+ extern void fn_80055DE0(void);
+-extern s32 fn_80055E10(void);
++
+ extern s8 pcboxGetPokemonBoxNbEmptySlot(s32, s8);
+ extern void pcboxAddPokemon(s32, void*, s8);
+ extern void pokemonInit(void*);
+@@ -508,7 +508,7 @@ static inline s32 menuCBEditRules(s32 cmd)
+ #pragma peephole off
+ #pragma opt_loop_invariants off
+ #pragma opt_common_subs off
+-void menuColosseumBattleMain(void) {
++void menuColosseumBattleMain(void) { u32 colo_r3_2 = 0; void* colo_r3_1 = 0;
+     extern s32 fn_8007162C__c1027(void);
+     extern s32 fn_80071344__c1060(void);
+     extern s32 _menuPop_80071398();
+@@ -1512,9 +1512,9 @@ void menuColosseumBattleMain(void) {
+             floorId = 0x397;
+             break;
+         case 0xB8:
+-            savedataGetStatus(0, 0xE);
+-            menuTaisenRun();
+-            cmd = _menuPop_80071398();
++            (colo_r3_1 = (void*)savedataGetStatus(0, 0xE));
++            (colo_r3_2 = (u32)menuTaisenRun(colo_r3_1));
++            cmd = _menuPop_80071398(colo_r3_2);
+             break;
+         case 0xB9: {
+             s32 r = menuOpen(0xB9, 1);
+@@ -1751,7 +1751,7 @@ void menuColosseumBattleExit(void) {
+     }
+ 
+     menuClose(0xD3);
+-    toolentryTaisenFreePokemonData();
++    toolentryTaisenFreePokemonData(COLO_NO_VALUE, COLO_NO_VALUE, COLO_NO_VALUE);
+     std113_mapObjectUnk_8018db68(((ColosseumMenuHeap*)lbl_8047A5A0)->resourceHandle);
+     handle = GSmemGetHandleByPtr(lbl_8047A5A0);
+     if ((u16)handle == 0) {
+@@ -1772,7 +1772,7 @@ void menuColosseumBattleExit(void) {
+ void menuColosseumBattleInit(void)
+ {
+     extern void std104_soundSetBackgroundMusic(s32, s32, s32);
+-    extern u32 GSmemAlloc(u32 size, u32 alignment);
++
+     extern void* std093_getCurrentGroupID(void);
+     extern void* std112_modelGetResourceID(u32 size);
+     extern void GSresGetResource(void* archive, void* destination);
+diff --git a/src/game/menu/menuColosseumBattle_exact.c b/src/game/menu/menuColosseumBattle_exact.c
+index cf459ed..8845b13 100644
+--- a/src/game/menu/menuColosseumBattle_exact.c
++++ b/src/game/menu/menuColosseumBattle_exact.c
+@@ -59,7 +59,7 @@ void fn_80057830(s32, s32, s32);
+ extern void msgctrlSetValue();
+ extern void GSmsgGetText(void*, s32, void*);
+ extern void menuCloseCustom();
+-extern s32 menuOpen();
++
+ MenuCursorItem* windowGetCursorToItem(MenuWindow*);
+ extern u8* windowGetKeyInfo(void);
+ extern u8 pokemonCheckValid();
+diff --git a/src/game/menu/menuColosseumBattle_exact_8005CEE8.c b/src/game/menu/menuColosseumBattle_exact_8005CEE8.c
+index c60ef87..114d5c4 100644
+--- a/src/game/menu/menuColosseumBattle_exact_8005CEE8.c
++++ b/src/game/menu/menuColosseumBattle_exact_8005CEE8.c
+@@ -24,7 +24,7 @@ extern void* savedataGetStatus();
+ extern void menuSetPosition();
+ extern void winMsgOpen();
+ extern void menuCloseCustom();
+-extern s32 menuOpen();
++
+ extern void menuClose();
+ extern void __assert();
+ 
+diff --git a/src/game/menu/menuColosseumBattle_pre_main.c b/src/game/menu/menuColosseumBattle_pre_main.c
+index 2805ba3..f7fa24e 100644
+--- a/src/game/menu/menuColosseumBattle_pre_main.c
++++ b/src/game/menu/menuColosseumBattle_pre_main.c
+@@ -100,10 +100,10 @@ s32 fn_80057694(void);
+ void fn_800576A4(s32);
+ void fn_80057830(s32, s32, s32);
+ extern u8 menuColosseumBattleGetFlag(void);
+-extern u32 GSmemGetHandleByPtr(void*);
++
+ extern void GSmemFree(u32);
+-extern void fn_800E24B0(u32);
+-extern void* GSmemLock(u32);
++
++
+ extern void GSmsgGetText(void*, s32, void*);
+ extern void fn_8002D91C();
+ extern void menuTaisenRun(void);
+@@ -131,7 +131,7 @@ extern void menuColosseumBattleSetFlag();
+ extern void menuWaitFaceSprites();
+ extern void floorRequestChange(s32);
+ extern void fn_80071160();
+-extern void fn_80071344();
++
+ extern void fn_80071398();
+ extern void fn_800714C8();
+ extern void fn_800715BC();
+@@ -153,7 +153,7 @@ extern void menuClose();
+ extern void menuCloseCustom();
+ extern s32 menuCloseSync(s32, s32);
+ extern void menuIsCheck();
+-extern s32 menuOpen();
++
+ extern s32  fn_8010264C();
+ extern void menuSetPosition();
+ extern u8*  fn_80104704(u32);
+@@ -216,7 +216,7 @@ extern void fn_800576C4(s32);
+ extern void fn_80057458(void*);
+ extern s32 fn_80054B1C(s32, s32);
+ extern void fn_80055DE0(void);
+-extern s32 fn_80055E10(void);
++
+ extern s8 pcboxGetPokemonBoxNbEmptySlot(s32, s8);
+ extern void pcboxAddPokemon(s32, void*, s8);
+ extern void pokemonInit(void*);
+diff --git a/src/game/menu/menuColosseumBattle_prefix.c b/src/game/menu/menuColosseumBattle_prefix.c
+index 500b138..baa16e4 100644
+--- a/src/game/menu/menuColosseumBattle_prefix.c
++++ b/src/game/menu/menuColosseumBattle_prefix.c
+@@ -19,15 +19,15 @@ typedef struct ColosseumUnownMenuIds {
+ 
+ extern void _threadSwitch(void);
+ extern u32 _toolentryAlloc__FUl(u32);
+-extern void* GSmemLock(u32);
+-extern void fn_800E24B0(u32);
++
++
+ extern void GSmemFree(u32);
+ extern void* getPokemon__5PCBOXFScSc(void*, s8, s8);
+ extern u32 GSthreadCreate(u32, u32, u32, u32, u32, void*);
+ extern void* heroGetStatus(void*, s32, u16);
+ extern void menuClose();
+ extern s32 menuCloseSync(s32, s32);
+-extern s32 menuOpen();
++
+ extern s8 pcboxGetNbPokemonBox(void);
+ extern s8 fn_801347D8(void);
+ extern u8 pokemonCheckValid();
+diff --git a/src/game/menu/menuColosseumBattle_tail.c b/src/game/menu/menuColosseumBattle_tail.c
+index 654c5fc..a06ba59 100644
+--- a/src/game/menu/menuColosseumBattle_tail.c
++++ b/src/game/menu/menuColosseumBattle_tail.c
+@@ -99,10 +99,10 @@ s32 fn_80057694(void);
+ void fn_800576A4(s32);
+ void fn_80057830(s32, s32, s32);
+ extern u8 menuColosseumBattleGetFlag(void);
+-extern u32 GSmemGetHandleByPtr(void*);
++
+ extern void GSmemFree(u32);
+-extern void fn_800E24B0(u32);
+-extern void* GSmemLock(u32);
++
++
+ extern void GSmsgGetText(void*, s32, void*);
+ extern void fn_8002D91C();
+ extern void menuTaisenRun(void);
+@@ -130,7 +130,7 @@ extern void menuColosseumBattleSetFlag();
+ extern void menuWaitFaceSprites();
+ extern void floorRequestChange(s32);
+ extern void fn_80071160();
+-extern void fn_80071344();
++
+ extern void fn_80071398();
+ extern void fn_800714C8();
+ extern void fn_800715BC();
+@@ -152,7 +152,7 @@ extern void menuClose();
+ extern void menuCloseCustom();
+ extern s32 menuCloseSync(s32, s32);
+ extern void menuIsCheck();
+-extern s32 menuOpen();
++
+ extern s32  fn_8010264C();
+ extern void menuSetPosition();
+ extern u8*  fn_80104704(u32);
+@@ -215,7 +215,7 @@ extern void fn_800576C4(s32);
+ extern void fn_80057458(void*);
+ extern s32 fn_80054B1C(s32, s32);
+ extern void fn_80055DE0(void);
+-extern s32 fn_80055E10(void);
++
+ extern s8 pcboxGetPokemonBoxNbEmptySlot(s32, s8);
+ extern void pcboxAddPokemon(s32, void*, s8);
+ extern void pokemonInit(void*);
+diff --git a/src/game/menu/menuColosseumBattle_tail_exact_8005D26C.c b/src/game/menu/menuColosseumBattle_tail_exact_8005D26C.c
+index 825635b..8fc60a9 100644
+--- a/src/game/menu/menuColosseumBattle_tail_exact_8005D26C.c
++++ b/src/game/menu/menuColosseumBattle_tail_exact_8005D26C.c
+@@ -4,7 +4,7 @@
+  */
+ #include "dolphin/types.h"
+ 
+-extern s32 menuOpen();
++
+ extern void menuClose();
+ extern s32 menuCloseSync(s32, s32);
+ 
+diff --git a/src/game/menu/menuColosseumBattle_tail_exact_8005D6A8.c b/src/game/menu/menuColosseumBattle_tail_exact_8005D6A8.c
+index 183ba3e..05a2af7 100644
+--- a/src/game/menu/menuColosseumBattle_tail_exact_8005D6A8.c
++++ b/src/game/menu/menuColosseumBattle_tail_exact_8005D6A8.c
+@@ -39,7 +39,7 @@ typedef union ColosseumBitMasks {
+ extern u8* windowGetKeyInfo(void);
+ extern void soundStart(s32, s32, s32, s32);
+ extern void menuButtonNormal(void*);
+-extern s32 menuOpen();
++
+ extern void menuClose();
+ extern s32 menuCloseSync(s32, s32);
+ 
+diff --git a/src/game/menu/menu_bag.c b/src/game/menu/menu_bag.c
+index e32ee81..1cb0aa5 100644
+--- a/src/game/menu/menu_bag.c
++++ b/src/game/menu/menu_bag.c
+@@ -37,7 +37,7 @@
+ /* ===== GS Engine ===== */
+ extern void  _threadSwitch(void);           /* GSthread yield */
+ extern u32   menuCloseCustom(u32 a, u32 b, u32 c); /* scene load */
+-extern s32   menuOpen();        /* scene query */
++        /* scene query */
+ extern s32   menuOpenCustom(u32 sceneId, u32 a, u32 b, u32 c,
+                          u32 d, u32 e, ...);
+ extern u32   menuGetCursorItemID(u32 a);                /* scene message get */
+diff --git a/src/game/menu/menu_carde_matrix.c b/src/game/menu/menu_carde_matrix.c
+index 8860e3c..1be672a 100644
+--- a/src/game/menu/menu_carde_matrix.c
++++ b/src/game/menu/menu_carde_matrix.c
+@@ -461,7 +461,7 @@ static inline void menuCardEMatrixFindCard(MenuCardEMatrixContext* context) {
+ 
+ /* Allocate a zeroed, 32-byte aligned arena block for count entry pointers. */
+ static inline MenuCardEEntry** menuCardEMatrixAlloc(s32 count) {
+-    extern u16 GSmemAlloc(u32 size, u32 align);
++
+     extern void* GSmemLock(u16 handle);
+     MenuCardEEntry** buf;
+     u32 size;
+@@ -523,10 +523,10 @@ void fn_8007C7EC(void) {
+     extern MenuCardEEntry* fn_80083AF4(void* arena, s32 index);
+     extern void qsort(void* base, u32 count, u32 size, s32 (*compare)(const void*, const void*));
+     extern s32 menuCardE_CompareEntryPtrs(const void* a, const void* b);
+-    extern u16 GSmemAlloc(u32 size, u32 align);
++
+     extern void* GSmemLock(u16 handle);
+     extern u16 GSmemGetHandleByPtr(void* ptr);
+-    extern void fn_800E24B0(u16 handle);
++
+     extern void GSmemFree(u16 handle);
+     MenuCardEMatrixContext* context;
+     s32 savedIndex;
+@@ -1083,7 +1083,7 @@ static inline MenuCardEMatrixWork* menuCardEMatrixGetWork(MenuCardEWindow* windo
+ }
+ 
+ static inline void menuCardEBuzz(MenuCardEMatrixWork* work) {
+-    extern void soundStartSE(s32 id);
++
+ 
+     if (work->buzzed == 0) {
+         soundStartSE(0x26);
+@@ -1100,7 +1100,7 @@ static inline MenuCardEEntry* menuCardEWorkEntry(MenuCardEMatrixWork* work, s32
+ 
+ static inline void menuCardEFreeHandle(void* buf) {
+     extern u16 GSmemGetHandleByPtr(void* ptr);
+-    extern void fn_800E24B0(u16 handle);
++
+     extern void GSmemFree(u16 handle);
+     u16 handle;
+ 
+@@ -1124,7 +1124,7 @@ void menuCardEMatrixWindowProc(MenuCardEWindow* window) {
+     extern MenuCardEMatrixWork* fn_8007FDBC(void* window, void* title);
+     extern void fn_801081F8(void* window, s32 itemId, s32 arg);
+     extern void winSpriteSetDisp(MenuCardESprite* sprite, s32 disp);
+-    extern void soundStartSE(s32 id);
++
+     extern u8 cardeSaveLevelHasCard__c1029(MenuCardEEntry* entry, s8 layer);
+     extern u8* cardeSaveGetLevel__c1062(MenuCardEEntry* entry, s8 layer);
+     extern u8* cardeSaveGetCard__c1094(MenuCardEEntry* entry, s8 layer, s8 row, s8 column);
+diff --git a/src/game/menu/menu_debug_range_8005DA48.c b/src/game/menu/menu_debug_range_8005DA48.c
+index 7c5e9a2..67efca2 100644
+--- a/src/game/menu/menu_debug_range_8005DA48.c
++++ b/src/game/menu/menu_debug_range_8005DA48.c
+@@ -215,8 +215,8 @@ s32 dbgMenuFieldCameraChangeDisp(void)
+ #pragma peephole off
+ void menuDbgItemCreate(void)
+ {
+-    extern s32 menuOpen();
+-    extern u8 fn_80142984(u16 itemId);
++
++
+     extern void menuCloseCustom(s32 menuId, s32 mode, s32 wait);
+     extern s32 heroItemAddItemDataId(void* hero, u16 itemId, u16 count,
+                                      s32 slot);
+diff --git a/src/game/menu/menu_exact_80075EE0.c b/src/game/menu/menu_exact_80075EE0.c
+index 9fed7fa..d0cee01 100644
+--- a/src/game/menu/menu_exact_80075EE0.c
++++ b/src/game/menu/menu_exact_80075EE0.c
+@@ -7,7 +7,7 @@ extern f32 lbl_8047C0C8;
+ extern u32 floorGetCurrentContext(void);
+ extern void* GSthreadCreate(s32, u32, u32, s32, s32, void*);
+ extern void fadeSet(s32, f32);
+-extern u32 GSmsgGetGSchar(s32 messageId);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ extern u16 pokemonBiosGetPokemonDataId(u8* pokemon);
+ extern u8 pokemonBiosGetEventGetFlag(u8* pokemon);
+diff --git a/src/game/menu/menu_exact_80076334.c b/src/game/menu/menu_exact_80076334.c
+index 9ac34dd..cf6aa86 100644
+--- a/src/game/menu/menu_exact_80076334.c
++++ b/src/game/menu/menu_exact_80076334.c
+@@ -264,7 +264,7 @@ u8 menuCBRule_CheckPokemonErrorAll(void* pokemon) {
+ }
+ 
+ u8 menuRuleCheckPokemon(void* pokemon, s32 check)
+-{
++{ u16 colo_r3_1 = 0;
+     extern s32 pokemonGetStatus__c96(void*, s32, s32, u16);
+     extern void pokemonBiosCopy(void*, void*);
+     extern void pokemonResetBasisStatus(void*);
+@@ -283,7 +283,7 @@ u8 menuRuleCheckPokemon(void* pokemon, s32 check)
+     extern u8 pokemonIsDarkPokemon(void*);
+     extern u8 pokemonBiosGetTamagoFlag(void*);
+     extern u16 pokemonBiosGetItemDataId(void*);
+-    extern u8 fn_80142984(void);
++
+     extern void* wazaDataBiosGetPtr(u16);
+     extern u8 pokemonCheckValid();
+     extern void __assert(const char*, s32, const char*);
+@@ -343,13 +343,13 @@ u8 menuRuleCheckPokemon(void* pokemon, s32 check)
+         return pokemonBiosGetTamagoFlag(pokemon) == 0;
+ 
+     case 3:
+-        switch (pokemonBiosGetItemDataId(pokemon)) {
++        switch ((colo_r3_1 = (u16)pokemonBiosGetItemDataId(pokemon))) {
+         case 0:
+             return 1;
+         case 0xAF:
+             return 0;
+         default:
+-            return fn_80142984();
++            return fn_80142984(colo_r3_1);
+         }
+ 
+     case 4:
+diff --git a/src/game/menu/menu_exact_80076F2C.c b/src/game/menu/menu_exact_80076F2C.c
+index acce198..846ae05 100644
+--- a/src/game/menu/menu_exact_80076F2C.c
++++ b/src/game/menu/menu_exact_80076F2C.c
+@@ -408,7 +408,7 @@ static inline u8 menuRuleCheckPresentPokemonMode(void* pokemon,
+ {
+     extern u8 pokemonBiosGetLevel(void*);
+     extern u16 pokemonBiosGetItemDataId(void*);
+-    extern u8 fn_80142984(u16);
++
+     extern u8* savedataBattleGetRulePtr(void);
+     MenuRuleItemRestrictions* restrictions;
+     u16 item;
+diff --git a/src/game/menu/menu_exact_80077A5C.c b/src/game/menu/menu_exact_80077A5C.c
+index a5ff403..f5b6b9d 100644
+--- a/src/game/menu/menu_exact_80077A5C.c
++++ b/src/game/menu/menu_exact_80077A5C.c
+@@ -21,7 +21,7 @@
+ 
+ extern s32 pokemonGetStatus(void* pokemon, s32 index, s32 field, s32 subindex);
+ extern s32* savedataGetStatus(s32 side, s32 slotType);
+-extern u8 fn_80142984(u16 item);
++
+ extern void* memcpy(void* dst, const void* src, u32 size);
+ extern s32 memcmp(const void* s1, const void* s2, u32 size);
+ 
+diff --git a/src/game/menu/menu_exact_800798E8.c b/src/game/menu/menu_exact_800798E8.c
+index 884c24c..f33d939 100644
+--- a/src/game/menu/menu_exact_800798E8.c
++++ b/src/game/menu/menu_exact_800798E8.c
+@@ -34,7 +34,7 @@ extern void* heroGetStatus(void*, u32, u32);
+ extern u8 pokemonCheckValid();
+ extern void* floorDataBiosGetCurrentPtr(void);
+ extern u32 floorDataBiosGetFloorID(void*);
+-extern void heroPokemonGetPikachu(void*, u32);
++extern u32 heroPokemonGetPikachu(void*, u32);
+ extern void winMsgOpenField(s32, s32, s32);
+ extern void winMsgOpen(s32, s32, s32, s32);
+ extern void winMsgClose(s32);
+diff --git a/src/game/menu/menu_middle.c b/src/game/menu/menu_middle.c
+index 01ba780..cb06dc5 100644
+--- a/src/game/menu/menu_middle.c
++++ b/src/game/menu/menu_middle.c
+@@ -73,8 +73,8 @@ extern void fn_80076A8C();
+ extern void fn_80076F2C();
+ extern void menuRuleCheckPokemonAllModes();
+ extern void fn_800774D4();
+-extern void fn_80077A5C();
+-extern u8 fn_80077BD0(void);
++
++
+ extern void menuCBRule_CheckValidItem();
+ extern void fn_80077C68();
+ extern void fn_80077D88();
+@@ -95,8 +95,8 @@ extern void gfxSetFlags();
+ extern u16 GSrand();
+ extern void _threadSwitch();
+ extern void GScharMakeFromSJIS();
+-extern u32 GSmsgGetGSchar();
+-extern void GSmsgGetRect();
++
++
+ extern void GSmsgPrintColor();
+ extern void fn_800FE35C();
+ extern void fn_800FE38C();
+@@ -219,8 +219,8 @@ u8* savedataBattleGetEntryPtr(s32 index);
+ u8* savedataBattleGetTeamPtr(s32 index);
+ s32 menuCBBios_ControlerIDtoPortID(s32 id);
+ u32 savedataBattleGetEntryId(s32 i);
+-void fn_8006B1D4(void);
+-u32 savedataBattleGetCourseCleared(s32 index, s32 slot);
++
++
+ void savedataBattleSetCourseCleared(s32 idx, s32 sub);
+ void savedataBattleUnlockCourse(s32 index);
+ u32 savedataBattleIsCourseUnlocked(s32 index);
+@@ -1281,8 +1281,8 @@ u32 savedataBattleGetEntryId(s32 i) {
+ }
+ 
+ /* 0x8006B1D4 | size: 0x20 */
+-void fn_8006B1D4(void) {
+-    savedataBattleGetEntryCount();
++u32 fn_8006B1D4(void) {
++    return (u32)savedataBattleGetEntryCount();
+ }
+ 
+ /* 0x8006B1F4 | size: 0xB0 */
+@@ -1615,7 +1615,7 @@ void fn_8006B9B8(void* menu) {
+     extern u8* savedataGetStatus(s32 index, s32 type);
+     extern s32 fn_80071160__c1996(void);
+     extern u32 fn_80071208__c2001(u32 flags);
+-    extern void soundStartSE(s32 sound);
++
+     s32 player;
+     s32 playerCount;
+     u32 flags;
+@@ -1675,7 +1675,7 @@ void fn_8006B9B8(void* menu) {
+ #if defined(MENU_MIDDLE_ALL) || defined(MENU_MIDDLE_RESIDUAL_8006B9B8_ONLY) || \
+     defined(MENU_MIDDLE_EXACT_8006BB34_ONLY)
+ /* 0x8006BB34 | size: 0x4E4 */
+-extern void soundStartSE(s32 sndId);
++
+ 
+ typedef struct CursorArg_8006BB34 {
+     u8 pad;
+@@ -1988,7 +1988,7 @@ normal:
+ 
+ /* 0x8006C164 | size: 0x474 */
+ void fn_8006C164(void* menu) {
+-    extern void soundStartSE(s32 sound);
++
+     typedef struct Param_8006C164 {
+         s16 min;        /* 0x00 */
+         s16 max;        /* 0x02 */
+@@ -2557,14 +2557,14 @@ typedef struct MenuMiddleBattleInfo_8006CCC0 {
+     s32 wins;           /* 0x18 */
+ } MenuMiddleBattleInfo_8006CCC0;
+ 
+-void menuTaisenDrawPartyList(void* window, MenuMiddleSprite_8006CCC0* sprite) {
++void menuTaisenDrawPartyList(void* window, MenuMiddleSprite_8006CCC0* sprite) { void* colo_r3_1 = 0;
+     extern void* windowSearchItemID__c1732(void* menu, s32 itemId);
+     extern u32 GSmsgGetRect__c1740(u32 msg);
+     extern void msgctrlSetValue(s32 slot, u32 value);
+     extern void GSmsgPrintColor__c1749(s16 x, s16 y, u32 color, u32 msg);
+     extern u16* heroBiosGetNamePtr(void* hero);
+     extern u8* heroBiosGetPokemonPtr(void* hero, u16 index);
+-    extern u8 fn_80077A5C__c1757(void);
++    extern u8 fn_80077A5C__c1757(void*);
+     extern u8 pokemonCheckValid();
+     extern u8 pokemonBiosGetTamagoFlag(u8* pokemon);
+     extern void menuFaceDrawPokemon(void* window, void* sprite, u8* pokemon);
+@@ -2852,8 +2852,8 @@ void menuTaisenDrawPartyList(void* window, MenuMiddleSprite_8006CCC0* sprite) {
+         }
+ 
+         if (kind != 0) {
+-            pokemon = heroBiosGetPokemonPtr(hero, index);
+-            if (fn_80077A5C__c1757()) {
++            pokemon = (colo_r3_1 = (void*)heroBiosGetPokemonPtr(hero, index));
++            if (fn_80077A5C__c1757(colo_r3_1)) {
+                 pokemon = NULL;
+             } else if (!pokemonCheckValid(pokemon)) {
+                 pokemon = NULL;
+@@ -3274,7 +3274,7 @@ static inline void menuMiddleCollectPokemon(void* hero) {
+ void menuTaisenPartyCheckSeq(void* menu) {
+     extern void menuTaisenSetSequence__c302(void* menu, s32 a, s32 b);
+     extern void winSpriteSetDisp(void* widget, u8 flag);
+-    extern void menuFaceRequestPokemonFace(s32 kind, u32 (*compare)(u8*));
++    extern void menuFaceRequestPokemonFace();
+     extern s32 pokemonBiosGetItemDataId(void* pokemon);
+     extern u8 pokemonIsDarkPokemon(void* pokemon);
+     extern u8 pokemonCheckValid();
+@@ -3312,7 +3312,7 @@ void menuTaisenPartyCheckSeq(void* menu) {
+         u16 (*itemIds)[4];
+ 
+         menuMiddleCollectPokemon(hero);
+-        menuFaceRequestPokemonFace(0, fn_8006E128);
++        menuFaceRequestPokemonFace(0, fn_8006E128, COLO_NO_VALUE);
+ 
+         itemIds = (u16 (*)[4])lbl_8026858C;
+         for (i = 0; (u32)i < 12; i++) {
+@@ -3414,16 +3414,16 @@ void menuTaisenPartyCheckSeq(void* menu) {
+ 
+ 
+ /* 0x8006E0CC | size: 0x5C */
+-void menuWaitFaceSprites(void) {
+-    extern void pokemonGetFaceSpriteId(void* ptr);
+-    extern s8 menuFaceIsReady(void);
++void menuWaitFaceSprites(void) { u16 colo_r3_1 = 0;
++
++
+     extern void _threadSwitch(void);
+     void** list = (void**)&lbl_803B6D68;
+     s32 i = 0;
+ 
+     while (list[i] != NULL) {
+-        pokemonGetFaceSpriteId(list[i]);
+-        if (menuFaceIsReady() == 0) {
++        (colo_r3_1 = (u16)pokemonGetFaceSpriteId(list[i]));
++        if (menuFaceIsReady(colo_r3_1) == 0) {
+             _threadSwitch();
+         } else {
+             i++;
+@@ -4175,7 +4175,7 @@ void fn_8006EFF8(void* menu) {
+     extern void* windowSearchItemID__c1674(void* menu, s32 itemId);
+     extern void winSpriteSetDisp(void* node, u32 enable);
+     extern u16 fn_80077D88__c1685(s32 index);
+-    extern u8 fn_80142984(u16 item);
++
+     extern void* itemDataBiosGetPtr(u16 item);
+     extern u32 itemDataBiosGetName(void* item);
+     extern void fn_801081F8__c1696(void* menu, u16 itemId, u16 sequence);
+@@ -4749,7 +4749,7 @@ void fn_8006FE3C(u32 r3) {
+ #pragma peephole off
+ void fn_8006FE64(void* menu) {
+     extern u32 savedataBattleIsCourseUnlocked(s32 index);
+-    extern void soundStartSE(s32 sndId);
++
+     KeyInfo_8006BB34* keyInfo;
+     s32 state;
+     s32 flag;
+diff --git a/src/game/menu/menu_pda_mail.c b/src/game/menu/menu_pda_mail.c
+--- a/src/game/menu/menu_pda_mail.c
++++ b/src/game/menu/menu_pda_mail.c
+@@ -81,7 +81,7 @@
+ 
+ extern void menuOffScreenSetPriority(s32 priority);
+ extern void menuOffScreenSetDisp(s32 visible);
+-extern void menuOpen();
++
+ extern u32 windowGetActiveID(void);
+ extern s32 menuOpenCustom(s32 menuId, ...);
+ extern void menuClose();
+@@ -463,7 +463,7 @@
+ 
+ /* RULE-EXCEPTION(user-approved): reconstructed inline helper (fn_8004E440, fn_8004E180, fn_8004E2E0, fn_8004E510) — see docs/RULE_EXCEPTIONS.md */
+ static inline s32 pdaMailCountAttachItems(s32 index)
+-{
++{ u32 colo_r3_1 = 0;
+     u32 object;
+     s32 total;
+     s32 count;
+@@ -476,8 +476,8 @@
+     total = fn_8017B448(object);
+     count = 0;
+     for (i = 0; i < total; i++) {
+-        fsysFindLoadedArchive(object, i);
+-        if (fsysEntryGetType() == 9) {
++        (colo_r3_1 = (u32)fsysFindLoadedArchive(object, i));
++        if (fsysEntryGetType(colo_r3_1) == 9) {
+             count++;
+         }
+     }
+@@ -1825,7 +1825,7 @@
+ /* The file entry of the selected attachment, or -1. */
+ /* RULE-EXCEPTION(user-approved): single-function inline helper (fn_8004E510) — see docs/RULE_EXCEPTIONS.md */
+ static inline u32 pdaMailGetAttachEntry(s32* state, s32 selected)
+-{
++{ u32 colo_r3_1 = 0;
+     s32 index;
+     u32 entry;
+     s32 count;
+@@ -1841,8 +1841,8 @@
+     fileHandle = mailGetAttachFileGroup(index);
+     found = 0;
+     for (i = 0; i < count; i++) {
+-        entry = fsysFindLoadedArchive(fileHandle, i);
+-        if (fsysEntryGetType() == 9) {
++        entry = (colo_r3_1 = (u32)fsysFindLoadedArchive(fileHandle, i));
++        if (fsysEntryGetType(colo_r3_1) == 9) {
+             if (found >= selected) {
+                 break;
+             }
+@@ -1904,7 +1904,7 @@
+ {
+     extern u16 _toolentryAlloc__FUl(u32);
+     extern void* GSmemLock(u16);
+-    extern void fn_800E24B0(u16);
++
+     extern void GSmemFree(u16);
+     extern s32 fn_8004D34C(s32);
+     extern s32 fn_8004D9C0(s32);
+diff --git a/src/game/menu/menu_pda_mail_exact_8004E180.c b/src/game/menu/menu_pda_mail_exact_8004E180.c
+index 6bec807..c3ce76b 100644
+--- a/src/game/menu/menu_pda_mail_exact_8004E180.c
++++ b/src/game/menu/menu_pda_mail_exact_8004E180.c
+@@ -4,7 +4,7 @@ extern u32 mailGetAttachFileGroup(s32 index);
+ extern s32 fn_8017B2CC(u32 fileHandle);
+ extern s32 fn_8017B448(u32 fileHandle);
+ extern u32 fsysFindLoadedArchive(u32 fileHandle, u32 index);
+-extern u32 fsysEntryGetType(void);
++
+ extern u32 GSmsgGetRect(s32 messageId);
+ extern void GSmsgPrintColor(s32 x, s32 y, u32 color, s32 msgId);
+ extern void winSpriteSetDisp(void* fieldHandle, s32 value);
+@@ -21,7 +21,7 @@ static inline s32 pdaMailIsAttachReady(s32 index)
+ }
+ 
+ static inline s32 pdaMailCountAttachItems(s32* state)
+-{
++{ u32 colo_r3_1 = 0;
+     u32 object;
+     s32 index;
+     s32 total;
+@@ -36,8 +36,8 @@ static inline s32 pdaMailCountAttachItems(s32* state)
+     total = fn_8017B448(object);
+     count = 0;
+     for (i = 0; i < total; i++) {
+-        fsysFindLoadedArchive(object, i);
+-        if (fsysEntryGetType() == 9) {
++        (colo_r3_1 = (u32)fsysFindLoadedArchive(object, i));
++        if (fsysEntryGetType(colo_r3_1) == 9) {
+             count++;
+         }
+     }
+diff --git a/src/game/menu/menu_pda_mail_exact_8004E440.c b/src/game/menu/menu_pda_mail_exact_8004E440.c
+index d1e399f..a3ea798 100644
+--- a/src/game/menu/menu_pda_mail_exact_8004E440.c
++++ b/src/game/menu/menu_pda_mail_exact_8004E440.c
+@@ -9,7 +9,7 @@ extern u32 mailGetAttachFileGroup(s32 index);
+ extern s32 fn_8017B2CC(u32 fileHandle);
+ extern s32 fn_8017B448(u32 fileHandle);
+ extern u32 fsysFindLoadedArchive(u32 fileHandle, u32 index);
+-extern u32 fsysEntryGetType(void);
++
+ extern void winSpriteSetDisp(void* fieldHandle, s32 value);
+ 
+ /* RULE-EXCEPTION(user-approved): reconstructed inline helpers for this callback; see docs/RULE_EXCEPTIONS.md. */
+@@ -22,7 +22,7 @@ static inline s32 pdaMailIsAttachReady(s32 index)
+ }
+ 
+ static inline s32 pdaMailCountAttachItems(s32* state)
+-{
++{ u32 colo_r3_1 = 0;
+     u32 object;
+     s32 index;
+     s32 total;
+@@ -37,8 +37,8 @@ static inline s32 pdaMailCountAttachItems(s32* state)
+     total = fn_8017B448(object);
+     count = 0;
+     for (i = 0; i < total; i++) {
+-        fsysFindLoadedArchive(object, i);
+-        if (fsysEntryGetType() == 9) {
++        (colo_r3_1 = (u32)fsysFindLoadedArchive(object, i));
++        if (fsysEntryGetType(colo_r3_1) == 9) {
+             count++;
+         }
+     }
+diff --git a/src/game/menu/menu_pda_mail_exact_8004E790.c b/src/game/menu/menu_pda_mail_exact_8004E790.c
+index a7926e6..7acde28 100644
+--- a/src/game/menu/menu_pda_mail_exact_8004E790.c
++++ b/src/game/menu/menu_pda_mail_exact_8004E790.c
+@@ -27,7 +27,7 @@ extern u32 mailGetAttachFileGroup(s32 index);
+ extern s32 fn_8017B2CC(u32 fileHandle);
+ extern s32 fn_8017B448(u32 fileHandle);
+ extern u32 fsysFindLoadedArchive(u32 fileHandle, u32 index);
+-extern u32 fsysEntryGetType(void);
++
+ extern void menuButtonNormal(void* p);
+ extern void winSeqSetMenu(s32 ctx, s32 id);
+ extern f32 lbl_8047BE4C;
+@@ -36,7 +36,7 @@ extern f32 lbl_8047BE50;
+ /* RULE-EXCEPTION(user-approved): local compiler-control pragma (peephole off) needed for the byte match of the code it covers - see docs/RULE_EXCEPTIONS.md */
+ #pragma peephole off
+ s32 pdaMailAttachKey(PdaMailAttachWindow* window)
+-{
++{ u32 colo_r3_1 = 0;
+     u8* input;
+     s32 total;
+     s32 count;
+@@ -64,8 +64,8 @@ s32 pdaMailAttachKey(PdaMailAttachWindow* window)
+         count = 0;
+         index = count;
+         while (index < total) {
+-            fsysFindLoadedArchive(object, index);
+-            if (fsysEntryGetType() == 9) {
++            (colo_r3_1 = (u32)fsysFindLoadedArchive(object, index));
++            if (fsysEntryGetType(colo_r3_1) == 9) {
+                 count++;
+             }
+             index++;
+diff --git a/src/game/menu/menu_range_8007109C.c b/src/game/menu/menu_range_8007109C.c
+--- a/src/game/menu/menu_range_8007109C.c
++++ b/src/game/menu/menu_range_8007109C.c
+@@ -400,13 +400,13 @@
+ extern char lbl_8047C090;
+ 
+ /* fn_8007109C (0x8007109C): release the current heap handle, if any. */
+-void menuCommonFree(void) {
+-    extern u16 GSmemGetHandleByPtr(void);
+-    extern void fn_800E24B0(u16 handle);
++void menuCommonFree(u32 colo_in0) {
++
++
+     extern void GSmemFree(u16 handle);
+     u16 handle;
+ 
+-    handle = GSmemGetHandleByPtr();
++    handle = GSmemGetHandleByPtr((void*)colo_in0);
+     if (!(handle != 0)) {
+         __assert((const char*)lbl_80268708, 0xDE, (const char*)&lbl_8047C090);
+     }
+@@ -418,8 +418,8 @@
+ 
+ /* fn_80071104 (0x80071104): allocate a 32-byte-aligned handle and lock it. */
+ s32 menuCommonAlloc(s32 size) {
+-    extern u16 GSmemAlloc(s32 size, s32 align);
+-    extern s32 GSmemLock(u16 handle);
++
++
+     u16 handle;
+ 
+     handle = GSmemAlloc((size + 0x1F) & ~0x1F, 0x20);
+@@ -533,12 +533,12 @@
+ #pragma pop
+ 
+ /* fn_80071344 (0x80071344): reopen the menu on top of the call stack. */
+-void fn_80071344(void) {
++u32 fn_80071344(void) {
+     extern s32 menuOpenCustom(s32 slot, ...);
+     u32 depth;
+ 
+     depth = ((Work803B6D88*)lbl_803B6D88)->field_40;
+-    menuOpenCustom(*(s32*)(lbl_803B6D88 + depth * 8), 0,
++    return (u32)menuOpenCustom(*(s32*)(lbl_803B6D88 + depth * 8), 0,
+                    lbl_803B6D88 + depth * 8 + 4, 0x10, 1, 0, 0);
+ }
+ #endif /* !MENU_RANGE_CARVE || MENU_R56B_8007109C_ONLY */
+@@ -1341,7 +1341,7 @@
+ {
+     extern u8 pokemonBiosGetLevel(void*);
+     extern u16 pokemonBiosGetItemDataId(void*);
+-    extern u8 fn_80142984(u16);
++
+     extern u8* savedataBattleGetRulePtr(void);
+     MenuRuleItemRestrictions* restrictions;
+     u16 item;
+@@ -1890,7 +1890,7 @@
+ 
+ extern s32 fn_800D37CC(void);
+ extern u32 GSgetFrameStep(void);
+-extern s32 menuOpen();
++
+ extern s32 std011_dialogDisplayYesNoMenu(void);
+ 
+ extern u32 lbl_804788F0;
+@@ -2595,7 +2595,7 @@
+ extern void pokemonInit(u8* ptr);
+ /* hero_pokemon.c's body reads only the hero; retail callers also pass the
+  * current floor id in r4. */
+-extern void heroPokemonGetPikachu(u8* hero, u32 floorId);
++extern u32 heroPokemonGetPikachu(u8* hero, u32 floorId);
+ extern void* floorDataBiosGetCurrentPtr(void);
+ extern u32 floorDataBiosGetFloorID(u8* ptr);
+ extern u32 fn_80093574(s32 channel);
+@@ -2611,7 +2611,7 @@
+     typedef struct MenuSaveSnapshot {
+         u8 bytes[0x1DFD0];
+     } MenuSaveSnapshot;
+-    extern void* memcardAllocBuffer(void);
++
+     extern void memcardFreeBuffer(void*);
+     extern void* savedataGetStatus(u32, u32);
+     extern void exShrineIncCounter(void);
+@@ -2621,7 +2621,7 @@
+     extern void pokemonInit__c462(void*);
+     extern void* floorDataBiosGetCurrentPtr(void);
+     extern u32 floorDataBiosGetFloorID__c532(void*);
+-    extern void heroPokemonGetCelebi(void*, u32);
++    extern u32 heroPokemonGetCelebi(void*, u32);
+     extern u32 pokemonCheckValid();
+     extern void __assert(const char*, u32, const char*);
+     extern char lbl_80268AB8[];
+@@ -2881,7 +2881,7 @@
+     extern s32 fn_80075BFC(void);
+     extern void* floorDataBiosGetCurrentPtr(void);
+     extern u32 floorDataBiosGetFloorID__c921(void*);
+-    extern void heroPokemonGetCelebi(void*, u32);
++    extern u32 heroPokemonGetCelebi(void*, u32);
+     extern s32 fn_801D0748(u32, u32, u32);
+     extern void std130_soundUnk_801653cc__c961(u32, u32, u32);
+     extern s32 fn_800D37CC(void);
+@@ -2976,7 +2976,7 @@
+ /* Drive the e-Reader/ex-disc scene state machine to completion. */
+ void fn_80078D5C(void)
+ {
+-    extern void* memcardAllocBuffer();
++
+     extern void memcardFreeBuffer();
+     extern void* std093_getCurrentGroupID();
+     extern void cameraPlayAnime();
+@@ -3344,7 +3344,7 @@
+     extern u8 pokemonCheckValid();
+     extern void* floorDataBiosGetCurrentPtr(void);
+     extern u32 floorDataBiosGetFloorID(void*);
+-    extern void heroPokemonGetPikachu(void*, u32);
++    extern u32 heroPokemonGetPikachu(void*, u32);
+     u32 canBag;
+     void* pcbox;
+     s32 saveResult;
+@@ -3457,7 +3457,7 @@
+ /* File-scope declarations the linked carve needs from the excluded part. */
+ extern s32 menuClose();
+ extern void* memcpy(void* dst, const void* src, u32 size);
+-extern s32 menuOpen();
++
+ extern s32 std011_dialogDisplayYesNoMenu(void);
+ extern int SIProbe();
+ extern u32 lbl_804788F0;
+@@ -3805,7 +3805,7 @@
+  * external double (a union spelling yields fsub+frsp). */
+ void fn_8007A850(void)
+ {
+-    extern void* memcardAllocBuffer(void);
++
+     extern void memcardFreeBuffer(void*);
+     void* backup;
+ 
+@@ -4493,7 +4493,7 @@
+ }
+ 
+ extern u32 std092_getCurrentRoomID(void);
+-extern u16 GSmemAlloc(s32, s32);
++
+ extern void* GSmemLock(u16);
+ extern void* gamedataGetStatus(s32, s32);
+ extern u8 lbl_802EF0A8[];
+@@ -4506,19 +4506,19 @@
+ s32 exShrineModelIsOpen(void) { return menuIsCheck(0xd8); }
+ 
+ /* fn_8007565C (0x8007565C): close and release the active menu resource. */
+-void fn_8007565C(void) {
++void fn_8007565C(void) { u16 colo_r3_1 = 0;
+     extern void menuModelTerm(u32);
+     extern void menuCloseCustom(s32, s32, s32);
+-    extern u16 GSmemGetHandleByPtr(u32);
+-    extern void fn_800E24B0(void);
++
++
+     extern void GSmemFree(u16);
+     u16 handle;
+ 
+     menuModelTerm(*(u32*)&lbl_8047A610 + 0x144);
+     menuCloseCustom(0xD8, 0, 1);
+-    handle = GSmemGetHandleByPtr(*(u32*)&lbl_8047A610);
++    handle = (colo_r3_1 = (u16)GSmemGetHandleByPtr(*(u32*)&lbl_8047A610));
+     if (handle != 0) {
+-        fn_800E24B0();
++        fn_800E24B0(colo_r3_1);
+         GSmemFree(handle);
+     }
+     *(u32*)&lbl_8047A610 = 0;
+diff --git a/src/game/menu/pda_candidate_8003842C.cpp b/src/game/menu/pda_candidate_8003842C.cpp
+index b3ff996..7b6226d 100644
+--- a/src/game/menu/pda_candidate_8003842C.cpp
++++ b/src/game/menu/pda_candidate_8003842C.cpp
+@@ -110,7 +110,7 @@ extern void menuCloseCustom(s32, s32, s32);
+ void std024_dialogDisplayPCBoxMenu(void)
+ {
+     extern u8 lbl_802EF0A8[];
+-    extern s32 menuOpen(s32 menu, s32 mode);
++
+     extern void soundDuck(s32 a, s32 b, s32 c, s32 d);
+     extern void soundUnduck(s32 a, s32 b, s32 c);
+     extern void floorBattleEndTerminateScripts(void);
+@@ -333,11 +333,11 @@ typedef struct PdaSaveImage {
+ #pragma opt_lifetimes on
+ s32 pcMenuSave(void)
+ {
+-    extern s32 menuOpen(s32 menu, s32 mode);
++
+     extern s8 menuSubOpenYesNo(s32 a, s32 b, s32 c, s32 d);
+     extern u32 fn_80005748(void);
+     extern void gamedataSetPlaytime(f32 seconds);
+-    extern void* memcardAllocBuffer(void);
++
+     extern void memcardFreeBuffer(void* buffer);
+     extern s32 fn_801D0748(s32 a, s32 b, s32 c);
+     extern void* savedataGetStatus(void* buffer, s32 kind);
+@@ -388,7 +388,7 @@ s32 pcMenuSave(void)
+             }
+             break;
+         case 2:
+-            backup = (saved = 1, memcardAllocBuffer());
++            backup = (saved = 1, (void*)memcardAllocBuffer());
+             *(PdaSaveImage*)backup = *(PdaSaveImage*)savedataGetStatus(0, 0);
+             if (fn_801D0748(3, 2, 0) == 3 &&
+                 gamedatasaveGetStatus(0, 4) != 0) {
+diff --git a/src/game/menu/pda_candidate_8003A10C.c b/src/game/menu/pda_candidate_8003A10C.c
+index 723adda..8a28cbc 100644
+--- a/src/game/menu/pda_candidate_8003A10C.c
++++ b/src/game/menu/pda_candidate_8003A10C.c
+@@ -136,7 +136,7 @@ static inline s32 pdaBoxItemNumFirst(s32 target)
+ /* PC item management: mode 0 withdraws; mode 1 confirms discarding. */
+ void itemStorageTransfer(s32 mode)
+ {
+-    extern s32 menuOpen();
++
+     extern void menuClose();
+     extern void menuCloseSync(s32 menu, s32 sync);
+     extern u16 pcboxGetNbItemSlot(s32 box);
+diff --git a/src/game/menu/pda_candidate_8003B6D0_gc20.c b/src/game/menu/pda_candidate_8003B6D0_gc20.c
+index 840ab5c..099373a 100644
+--- a/src/game/menu/pda_candidate_8003B6D0_gc20.c
++++ b/src/game/menu/pda_candidate_8003B6D0_gc20.c
+@@ -425,11 +425,11 @@ extern u32 gfxSetVtxDesc();
+ extern u32 gfxLoadTexture();
+ extern u32 gfxClearFlags();
+ extern u32 gfxSetFlags();
+-extern u32 GSmemGetHandleByPtr();
++
+ extern u32 GSmemFree();
+-extern u32 fn_800E24B0();
+-extern u32 GSmemLock();
+-extern u32 GSmemAlloc();
++
++
++
+ extern u32 fn_800FA280();
+ extern void* menuDataBiosGetPtr(s32);
+ extern u32 fn_80102510();
+@@ -459,7 +459,7 @@ extern u8 darkPokemonCheckFlag14();
+ extern u8 darkPokemonCheckFlag0C(u16);
+ extern u16 fn_801EEFAC();
+ extern u32 fn_801FCC7C();
+-extern u32 fightTrainerDataBiosGetPtr();
++
+ extern u32 gamedataGetStatus();
+ extern void menuCloseSync(s32, s32);
+ extern u32 fn_80018F54();
+@@ -522,9 +522,9 @@ static inline u32 pdaLoadRowPokemon(s32 offset)
+ static inline u32 pdaRowNameMsg(s32 offset)
+ {
+     extern u32 pokemonBiosGetPokemonDataId(u32 work);
+-    extern void* pokemonDataBiosGetPtr(u32 id);
++
+     extern void* pokemonDataBiosGetName(void* data);
+-    extern u32 GSmsgGetGSchar(u32 msg);
++
+     u32 work = lbl_8047A4E0;
+ 
+     if (work != 0) {
+@@ -542,7 +542,7 @@ static inline u32 pdaRowNameMsg(s32 offset)
+ static inline void pdaDrawNameRows(u8* context, s32 first, f32 y)
+ {
+     extern void msgctrlSetValue(s32 id, u32 value);
+-    extern u32 GSmsgGetGSchar(u32 msg);
++
+     s32 offset;
+     s32 i;
+     u32 name;
+@@ -575,9 +575,9 @@ static inline void* pdaAlloc(s32 size, s32 align)
+     return NULL;
+ }
+ 
+-extern void* pokemonDataBiosGetPtr(u32 id);
++
+ extern void* pokemonDataBiosGetName(void* data);
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ extern void* fightTrainerPokemonDataBiosGetPtr(u16 slot);
+ extern void* fightTrainerPokemonDataBiosGetNickname(void* entry);
+diff --git a/src/game/menu/pda_candidate_8003B814_r46_800484A4.c b/src/game/menu/pda_candidate_8003B814_r46_800484A4.c
+index 5e77abe..3f90f51 100644
+--- a/src/game/menu/pda_candidate_8003B814_r46_800484A4.c
++++ b/src/game/menu/pda_candidate_8003B814_r46_800484A4.c
+@@ -213,11 +213,11 @@ extern u32 gfxSetVtxDesc();
+ extern u32 gfxLoadTexture();
+ extern u32 gfxClearFlags();
+ extern u32 gfxSetFlags();
+-extern u32 GSmemGetHandleByPtr();
++
+ extern u32 GSmemFree();
+-extern u32 fn_800E24B0();
+-extern u32 GSmemLock();
+-extern u32 GSmemAlloc();
++
++
++
+ extern u32 fn_800FA280();
+ extern void* menuDataBiosGetPtr(s32);
+ extern u32 fn_80102510();
+@@ -247,7 +247,7 @@ extern u8 darkPokemonCheckFlag14();
+ extern u8 darkPokemonCheckFlag0C(u16);
+ extern u16 fn_801EEFAC();
+ extern u32 fn_801FCC7C();
+-extern u32 fightTrainerDataBiosGetPtr();
++
+ extern u32 gamedataGetStatus();
+ extern void menuCloseSync(s32, s32);
+ extern u32 fn_80018F54();
+@@ -258,11 +258,11 @@ extern void pokemonCreate(u32 work, u16 species, s32 level, u32 trainer);
+ extern void pokemonBiosSetRnd(u32 work, u32 rnd);
+ extern void pokemonBiosSetDarkpokemonDataId(u32 work, s32 id);
+ extern void pokemonBiosSetDp(u32 work, s32 dp);
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ extern void* pokemonDataBiosGetPtr(u16 id);
+ extern void* pokemonDataBiosGetName(void* data);
+-extern void* fightTrainerPokemonDataBiosGetPtr(void* data);
++
+ extern void* fightTrainerPokemonDataBiosGetNickname(void* entry);
+ extern u8 fightTrainerPokemonDataBiosGetDarkPokemonFlag(void* entry);
+ extern u32 gamedataGetStatus(s32 a, s32 b);
+@@ -377,7 +377,7 @@ extern void spriteSetEnv(s32 env);
+ extern u32 lbl_8047A4F0;
+ extern u16 lbl_803A67E8[];
+ extern u8 pokemonDataBiosGetTokuseiDataId(void* data, s32 slot);
+-extern void* pokemonTokuseiDataBiosGetPtr(u32 id);
++
+ extern void* pokemonTokuseiDataBiosGetName(void* data);
+ extern u32 pokemonDataBiosGetTypeName(void* data);
+ extern f32 lbl_8047BCD0;
+diff --git a/src/game/menu/pda_exact_8003B2D8.c b/src/game/menu/pda_exact_8003B2D8.c
+--- a/src/game/menu/pda_exact_8003B2D8.c
++++ b/src/game/menu/pda_exact_8003B2D8.c
+@@ -12,7 +12,7 @@
+ extern u32 lbl_8047A4D0;
+ extern PdaListEntry* lbl_8047A4D4;
+ 
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ extern void GSmsgPrintColor(s32 arg0, s32 arg1, s32 arg2, void* data);
+ extern u32 darkPokemonGetFlagListValue(u16 id, u8* variant);
+diff --git a/src/game/menu/pda_exact_8003B478.c b/src/game/menu/pda_exact_8003B478.c
+--- a/src/game/menu/pda_exact_8003B478.c
++++ b/src/game/menu/pda_exact_8003B478.c
+@@ -12,7 +12,7 @@
+ extern u32 lbl_8047A4D0;
+ extern PdaListEntry* lbl_8047A4D4;
+ 
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ extern void GSmsgPrintColor(s32 arg0, s32 arg1, s32 arg2, void* data);
+ extern u32 darkPokemonGetFlagListValue(u16 id, u8* variant);
+diff --git a/src/game/menu/pda_exact_8003C2B8.c b/src/game/menu/pda_exact_8003C2B8.c
+--- a/src/game/menu/pda_exact_8003C2B8.c
++++ b/src/game/menu/pda_exact_8003C2B8.c
+@@ -33,7 +33,7 @@
+ extern void fn_800FE35C(void);
+ extern void fn_800FE38C(s32 x1, s32 y1, s32 x2, s32 y2);
+ extern s32 GSmsgPrintColor(s32 x, s32 y, s32 color, void* data);
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ extern void windowDrawSprite(s16 x, s16 y, PdaSprite* sprite, u16 id, s32 arg4);
+ extern s32 pdaSnagListGetTrainerName(s32 index);
+@@ -50,7 +50,7 @@
+ extern u8 darkPokemonCheckFlag12(u16 id);
+ extern u8 darkPokemonCheckFlag14(u16 id);
+ extern u32 fn_801FCC7C(u8* ptr);
+-extern void* fightTrainerDataBiosGetPtr();
++
+ extern u32 darkPokemonGetFlagListValue(u16 id, u8* variant);
+ extern u16 fn_801FCC3C(u8* ptr);
+ extern void* fightTrainerPokemonDataBiosGetPtr(u16 slot);
+diff --git a/src/game/menu/pda_exact_8003C7C0.c b/src/game/menu/pda_exact_8003C7C0.c
+--- a/src/game/menu/pda_exact_8003C7C0.c
++++ b/src/game/menu/pda_exact_8003C7C0.c
+@@ -41,7 +41,7 @@
+ 
+ extern u16 GSmemGetHandleByPtr(void* ptr);
+ extern void GSmemFree(u16 handle);
+-extern void fn_800E24B0(u16 handle);
++
+ extern u32 soundStartRaw(u32, u32, u32);
+ extern s32 darkPokemonGetFlag1C(u16 id);
+ extern u32 darkPokemonSaveGet8(u16 id);
+@@ -57,7 +57,7 @@
+ extern void fn_8003CF38(void);
+ extern void menuModelInit(void* work, s32 w, s32 h);
+ extern void menuPokemonModelRequest(void* work, u32 pokemon);
+-extern s32 menuOpen();
++
+ extern void menuCloseCustom(s32 slot, s32 arg1, s32 arg2);
+ extern u32 pokemonCreateRndFit(void* work, s32 a, s32 b, s32 c, s32 d);
+ extern void winMsgClose(s32 id);
+@@ -128,7 +128,7 @@
+             menuOpen(0x2d, 0);
+             menuOpen(0x2b, 0);
+             menuOpen(0x2c, 0);
+-            if (menuOpen(0x32, 1) >= 0) {
++            if ((s32)menuOpen(0x32, 1) >= 0) {
+                 if (*(s32*)((u8*)&lbl_803A6748 + 0x10) != 0) {
+                     state = 2;
+                     soundStartRaw(0x24, 0, 0);
+@@ -207,7 +207,7 @@
+             break;
+         case 3:
+             menuOpen(0x33, 0);
+-            if (menuOpen(0x34, 1) < 0) {
++            if ((s32)menuOpen(0x34, 1) < 0) {
+                 state = 4;
+                 soundStartRaw(0x25, 0, 0);
+                 *(f32*)((u8*)&lbl_803A6748 + 0x48) = lbl_8047BAC4;
+diff --git a/src/game/menu/pda_exact_8003CE1C.c b/src/game/menu/pda_exact_8003CE1C.c
+index f097c2d..d2fc530 100644
+--- a/src/game/menu/pda_exact_8003CE1C.c
++++ b/src/game/menu/pda_exact_8003CE1C.c
+@@ -13,8 +13,8 @@ typedef struct PdaListEntry {
+ extern PdaModelWindow lbl_803A6748;
+ extern u32 lbl_8047A4D0;
+ extern PdaListEntry* lbl_8047A4D4;
+-extern s32 GSmsgGetGSchar(s32 message);
+-extern void* fightTrainerDataBiosGetPtr();
++
++
+ extern u16 fightTrainerDataBiosGetKindDataId(void* trainer);
+ extern u32 fightTrainerKindDataBiosGetPrefixName(void* kind);
+ extern void* fightTrainerKindDataBiosGetPtr(u16 kind);
+diff --git a/src/game/menu/pda_exact_8003CF38.c b/src/game/menu/pda_exact_8003CF38.c
+index 5eb2638..16914a4 100644
+--- a/src/game/menu/pda_exact_8003CF38.c
++++ b/src/game/menu/pda_exact_8003CF38.c
+@@ -16,11 +16,11 @@ extern PdaListEntry* lbl_8047A4D4;
+ extern u32 lbl_8047A4D0;
+ extern u32 lbl_8047A4D8;
+ extern s32 lbl_8047A4DC;
+-extern u32 GSmemGetHandleByPtr();
++
+ extern u32 GSmemFree();
+-extern u32 fn_800E24B0();
+-extern u32 GSmemLock();
+-extern u32 GSmemAlloc();
++
++
++
+ extern s32 fn_801EE0BC(u16 id);
+ extern void* memcpy(void* dst, const void* src, u32 size);
+ 
+diff --git a/src/game/menu/pda_exact_8003DC54.c b/src/game/menu/pda_exact_8003DC54.c
+index 8033acc..41cbc45 100644
+--- a/src/game/menu/pda_exact_8003DC54.c
++++ b/src/game/menu/pda_exact_8003DC54.c
+@@ -6,11 +6,11 @@
+  */
+ #include "dolphin/types.h"
+ 
+-extern u32 GSmemGetHandleByPtr(void* p);
++
+ extern void GSmemFree(u32 handle);
+-extern void fn_800E24B0(u32 handle);
+-extern void* GSmemLock(u32 handle);
+-extern u32 GSmemAlloc(s32 size, s32 align);
++
++
++
+ extern u32 lbl_8047A4E0;
+ extern u16* lbl_8047A4E4;
+ extern u16 lbl_8047A4E8;
+diff --git a/src/game/menu/pda_exact_8003E394.c b/src/game/menu/pda_exact_8003E394.c
+index f30de43..fe40f37 100644
+--- a/src/game/menu/pda_exact_8003E394.c
++++ b/src/game/menu/pda_exact_8003E394.c
+@@ -6,11 +6,11 @@
+  */
+ #include "dolphin/types.h"
+ 
+-extern u32 GSmemGetHandleByPtr(void* p);
++
+ extern void GSmemFree(u32 handle);
+-extern void fn_800E24B0(u32 handle);
+-extern void* GSmemLock(u32 handle);
+-extern u32 GSmemAlloc(s32 size, s32 align);
++
++
++
+ extern u32 lbl_8047A4E0;
+ extern u16* lbl_8047A4E4;
+ extern u16 lbl_8047A4E8;
+diff --git a/src/game/menu/pda_exact_8003F040.c b/src/game/menu/pda_exact_8003F040.c
+index 3c4a3ad..5e4c60d 100644
+--- a/src/game/menu/pda_exact_8003F040.c
++++ b/src/game/menu/pda_exact_8003F040.c
+@@ -6,11 +6,11 @@
+  */
+ #include "dolphin/types.h"
+ 
+-extern u32 GSmemGetHandleByPtr(void* p);
++
+ extern void GSmemFree(u32 handle);
+-extern void fn_800E24B0(u32 handle);
+-extern void* GSmemLock(u32 handle);
+-extern u32 GSmemAlloc(s32 size, s32 align);
++
++
++
+ extern u32 lbl_8047A4E0;
+ extern u16* lbl_8047A4E4;
+ extern u16 lbl_8047A4E8;
+diff --git a/src/game/menu/pda_exact_8003F464.c b/src/game/menu/pda_exact_8003F464.c
+--- a/src/game/menu/pda_exact_8003F464.c
++++ b/src/game/menu/pda_exact_8003F464.c
+@@ -56,7 +56,7 @@
+ 
+ extern s32 fn_800FE6D0(s16 x, s16 y);
+ extern void spriteSetEnv(s32 env);
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ 
+ /*
+diff --git a/src/game/menu/pda_exact_800411FC.c b/src/game/menu/pda_exact_800411FC.c
+index f1ee867..e948379 100644
+--- a/src/game/menu/pda_exact_800411FC.c
++++ b/src/game/menu/pda_exact_800411FC.c
+@@ -67,10 +67,10 @@ extern void* pokemonDataBiosGetName(void* data);
+ extern u16 pokemonDataBiosGetWeight(void* data);
+ extern u16 pokemonDataBiosGetHeight(void* data);
+ extern u8 pokemonDataBiosGetTokuseiDataId(void* data, s32 slot);
+-extern void* pokemonTokuseiDataBiosGetPtr(u32 id);
++
+ extern void* pokemonTokuseiDataBiosGetName(void* data);
+ extern u32 pokemonDataBiosGetTypeName(void* data);
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+ extern void GSmsgPrintColor(s32 arg0, s32 arg1, s32 arg2, void* data);
+ 
+diff --git a/src/game/menu/pda_exact_80044378.c b/src/game/menu/pda_exact_80044378.c
+--- a/src/game/menu/pda_exact_80044378.c
++++ b/src/game/menu/pda_exact_80044378.c
+@@ -74,9 +74,9 @@
+ static inline u32 pdaRowNameMsg(s32 offset)
+ {
+     extern u32 pokemonBiosGetPokemonDataId(u32 work);
+-    extern void* pokemonDataBiosGetPtr(u32 id);
++
+     extern void* pokemonDataBiosGetName(void* data);
+-    extern u32 GSmsgGetGSchar(u32 msg);
++
+     u32 work = lbl_8047A4E0;
+ 
+     if (work != 0) {
+@@ -94,7 +94,7 @@
+ static inline void pdaDrawNameRows(u8* context, s32 first, f32 y)
+ {
+     extern void msgctrlSetValue(s32 id, u32 value);
+-    extern u32 GSmsgGetGSchar(u32 msg);
++
+     s32 offset;
+     s32 i;
+     u32 name;
+@@ -119,7 +119,7 @@
+ {
+     extern void msgctrlSetValue(s32 id, u32 value);
+     extern u16 memoDataGetCount(s32 a);
+-    extern u32 GSmsgGetGSchar(u32 msg);
++
+     extern s8 fn_8004BDEC(void);
+     extern s8 fn_8004BDFC(void);
+     u8* entry;
+diff --git a/src/game/menu/pda_exact_80044630.c b/src/game/menu/pda_exact_80044630.c
+--- a/src/game/menu/pda_exact_80044630.c
++++ b/src/game/menu/pda_exact_80044630.c
+@@ -54,10 +54,10 @@
+     }
+ }
+ 
+-void pdaStrategyMemoRun(void) {
++void pdaStrategyMemoRun(void) { u32 colo_r3_2 = 0; u32 colo_r3_1 = 0;
+     extern void  _threadSwitch(void);
+     extern u32   menuCloseCustom(u32 a, u32 b, u32 c);
+-    extern s32   menuOpen();
++
+     extern void  GSvecCopy(void* dst, void* src);
+     extern void  GSscene_SetMode(u32 mode);
+     extern void  GScameraSetPerspective(void* cam, f32 a, f32 b, f32 c, f32 d);
+@@ -87,8 +87,8 @@
+     extern void  cameraPlayAnime(u32 a, u32 id, u32 c, u32 d);
+     extern void  menuModelTerm(void* subobj);
+     extern void  menuOffScreenSetDisp(s32 a);
+-    extern u32   GSmemGetHandleByPtr(u32 flag);
+-    extern void  fn_800E24B0(void);
++
++
+     extern void  GSmemFree(u32 h);
+     extern void  GScameraGetPosition(void* cam, void* outVec3);
+     extern void  GScameraGetRotation(void* cam, void* outVec3);
+@@ -1181,9 +1181,9 @@
+     std113_mapObjectUnk_8018db68(handle);
+ 
+     if (lbl_8047A4E0 != 0) {
+-        mem = GSmemGetHandleByPtr(lbl_8047A4E0);
++        mem = (colo_r3_1 = (u32)GSmemGetHandleByPtr(lbl_8047A4E0));
+         if ((u16)mem != 0) {
+-            fn_800E24B0();
++            fn_800E24B0((u16)colo_r3_1);
+             GSmemFree(mem);
+         }
+         lbl_8047A4E0 = 0;
+@@ -1193,9 +1193,9 @@
+         menuModelTerm((u8*)&lbl_803A6818 + 0x7c);
+         menuModelTerm((u8*)&lbl_803A6818 + 0xc4);
+ 
+-        mem = GSmemGetHandleByPtr((u32)lbl_8047A4E4);
++        mem = (colo_r3_2 = (u32)GSmemGetHandleByPtr((u32)lbl_8047A4E4));
+     if ((u16)mem != 0) {
+-        fn_800E24B0();
++        fn_800E24B0((u16)colo_r3_2);
+         GSmemFree(mem);
+     }
+     lbl_8047A4E4 = 0;
+diff --git a/src/game/menu/pda_exact_80046168.c b/src/game/menu/pda_exact_80046168.c
+index 7d40e19..c49bdb0 100644
+--- a/src/game/menu/pda_exact_80046168.c
++++ b/src/game/menu/pda_exact_80046168.c
+@@ -55,7 +55,7 @@ extern f32 lbl_8047BD18;
+ extern f32 lbl_8047BD1C;
+ 
+ extern u32 menuCloseCustom(u32 a, u32 b, u32 c);
+-extern s32 menuOpen();
++
+ extern u32 soundStartRaw(u32, u32, u32);
+ extern s32 GSsndGetStatus(u32 voice);
+ extern u32 GSinputButtonsChanged(s32 chan);
+@@ -327,7 +327,7 @@ void fn_80046168(void)
+             menuOpen(0x3d, 0);
+             menuOpen(0x9f, 0);
+             menuOpen(0x96, 0);
+-            if (menuOpen(0xa2, 1) >= 0) {
++            if ((s32)menuOpen(0xa2, 1) >= 0) {
+                 if (pdaEntrySeen() != 0) {
+                     menuOpen(0x3e, 0);
+                     voice = pdaCurrentVoice(lbl_803A6818.currentIndex);
+diff --git a/src/game/menu/pda_exact_800484A4.c b/src/game/menu/pda_exact_800484A4.c
+index 0188003..a580fb7 100644
+--- a/src/game/menu/pda_exact_800484A4.c
++++ b/src/game/menu/pda_exact_800484A4.c
+@@ -253,11 +253,11 @@ extern u32 gfxSetVtxDesc();
+ extern u32 gfxLoadTexture();
+ extern u32 gfxClearFlags();
+ extern u32 gfxSetFlags();
+-extern u32 GSmemGetHandleByPtr();
++
+ extern u32 GSmemFree();
+-extern u32 fn_800E24B0();
+-extern u32 GSmemLock();
+-extern u32 GSmemAlloc();
++
++
++
+ extern u32 fn_800FA280();
+ extern void* menuDataBiosGetPtr(s32);
+ extern u32 fn_80102510();
+@@ -287,7 +287,7 @@ extern u8 darkPokemonCheckFlag14();
+ extern u8 darkPokemonCheckFlag0C(u16);
+ extern u16 fn_801EEFAC();
+ extern u32 fn_801FCC7C();
+-extern u32 fightTrainerDataBiosGetPtr();
++
+ extern u32 gamedataGetStatus();
+ extern void menuCloseSync(s32, s32);
+ extern u32 fn_80018F54();
+@@ -298,11 +298,11 @@ extern void pokemonCreate(u32 work, u16 species, s32 level, u32 trainer);
+ extern void pokemonBiosSetRnd(u32 work, u32 rnd);
+ extern void pokemonBiosSetDarkpokemonDataId(u32 work, s32 id);
+ extern void pokemonBiosSetDp(u32 work, s32 dp);
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+-extern void* pokemonDataBiosGetPtr(u32 id);
++
+ extern void* pokemonDataBiosGetName(void* data);
+-extern void* fightTrainerPokemonDataBiosGetPtr(void* data);
++
+ extern void* fightTrainerPokemonDataBiosGetNickname(void* entry);
+ extern u8 fightTrainerPokemonDataBiosGetDarkPokemonFlag(void* entry);
+ extern u32 gamedataGetStatus(s32 a, s32 b);
+@@ -400,7 +400,7 @@ extern void spriteSetEnv(s32 env);
+ extern u32 lbl_8047A4F0;
+ extern u16 lbl_803A67E8[];
+ extern u8 pokemonDataBiosGetTokuseiDataId(void* data, s32 slot);
+-extern void* pokemonTokuseiDataBiosGetPtr(u32 id);
++
+ extern void* pokemonTokuseiDataBiosGetName(void* data);
+ extern u32 pokemonDataBiosGetTypeName(void* data);
+ extern f32 lbl_8047BCD0;
+@@ -445,7 +445,7 @@ extern u16 pokemonDataBiosGetVoice(void* data);
+ extern void* pokemonNakigoeDataBiosGetDataAddress(void* data);
+ extern s32 GSsndGetStatus(u32 voice);
+ extern u32 GSinputButtonsChanged(s32 chan);
+-extern s32 menuOpen();
++
+ extern f32 lbl_8047BDA0;
+ extern f32 lbl_8047BDA4;
+ extern f32 lbl_8047BDA8;
+diff --git a/src/game/menu/pda_exact_8004B598.c b/src/game/menu/pda_exact_8004B598.c
+--- a/src/game/menu/pda_exact_8004B598.c
++++ b/src/game/menu/pda_exact_8004B598.c
+@@ -250,11 +250,11 @@
+ extern u32 gfxLoadTexture();
+ extern u32 gfxClearFlags();
+ extern u32 gfxSetFlags();
+-extern u32 GSmemGetHandleByPtr();
++
+ extern u32 GSmemFree();
+-extern u32 fn_800E24B0();
+-extern u32 GSmemLock();
+-extern u32 GSmemAlloc();
++
++
++
+ extern u32 fn_800FA280();
+ extern void* menuDataBiosGetPtr(s32);
+ extern u32 fn_80102510();
+@@ -284,7 +284,7 @@
+ extern u8 darkPokemonCheckFlag0C(u16);
+ extern u16 fn_801EEFAC();
+ extern u32 fn_801FCC7C();
+-extern u32 fightTrainerDataBiosGetPtr();
++
+ extern u32 gamedataGetStatus();
+ extern void menuCloseSync(s32, s32);
+ extern u32 fn_80018F54();
+@@ -295,11 +295,11 @@
+ extern void pokemonBiosSetRnd(u32 work, u32 rnd);
+ extern void pokemonBiosSetDarkpokemonDataId(u32 work, s32 id);
+ extern void pokemonBiosSetDp(u32 work, s32 dp);
+-extern u32 GSmsgGetGSchar(u32 msg);
++
+ extern void msgctrlSetValue(s32 id, u32 value);
+-extern void* pokemonDataBiosGetPtr(u32 id);
++
+ extern void* pokemonDataBiosGetName(void* data);
+-extern void* fightTrainerPokemonDataBiosGetPtr(void* data);
++
+ extern void* fightTrainerPokemonDataBiosGetNickname(void* entry);
+ extern u8 fightTrainerPokemonDataBiosGetDarkPokemonFlag(void* entry);
+ extern u32 gamedataGetStatus(s32 a, s32 b);
+@@ -397,7 +397,7 @@
+ extern u32 lbl_8047A4F0;
+ extern u16 lbl_803A67E8[];
+ extern u8 pokemonDataBiosGetTokuseiDataId(void* data, s32 slot);
+-extern void* pokemonTokuseiDataBiosGetPtr(u32 id);
++
+ extern void* pokemonTokuseiDataBiosGetName(void* data);
+ extern u32 pokemonDataBiosGetTypeName(void* data);
+ extern f32 lbl_8047BCD0;
+@@ -442,7 +442,7 @@
+ extern void* pokemonNakigoeDataBiosGetDataAddress(void* data);
+ extern s32 GSsndGetStatus(u32 voice);
+ extern u32 GSinputButtonsChanged(s32 chan);
+-extern s32 menuOpen();
++
+ extern f32 lbl_8047BDA0;
+ extern f32 lbl_8047BDA4;
+ extern f32 lbl_8047BDA8;
+diff --git a/src/game/menu/pda_range_80037158.c b/src/game/menu/pda_range_80037158.c
+--- a/src/game/menu/pda_range_80037158.c
++++ b/src/game/menu/pda_range_80037158.c
+@@ -8176,7 +8176,7 @@
+             menuOpen(0x3d, 0);
+             menuOpen(0x9f, 0);
+             menuOpen(0x96, 0);
+-            if (menuOpen(0xa2, 1) >= 0) {
++            if ((s32)menuOpen(0xa2, 1) >= 0) {
+                 if (pdaEntrySeen() != 0) {
+                     menuOpen(0x3e, 0);
+                     voice = pdaCurrentVoice(lbl_803A6818.currentIndex);
+@@ -9358,7 +9358,7 @@
+             menuOpen(0x2d, 0);
+             menuOpen(0x2b, 0);
+             menuOpen(0x2c, 0);
+-            if (menuOpen(0x32, 1) >= 0) {
++            if ((s32)menuOpen(0x32, 1) >= 0) {
+                 if (*(s32*)((u8*)&lbl_803A6748 + 0x10) != 0) {
+                     state = 2;
+                     soundStartRaw(0x24, 0, 0);
+@@ -9408,7 +9408,7 @@
+             break;
+         case 3:
+             menuOpen(0x33, 0);
+-            if (menuOpen(0x34, 1) < 0) {
++            if ((s32)menuOpen(0x34, 1) < 0) {
+                 state = 4;
+                 soundStartRaw(0x25, 0, 0);
+                 *(f32*)((u8*)&lbl_803A6748 + 0x48) = lbl_8047BAC4;
+diff --git a/src/game/menu/pda_range_r46_8003AFDC_o4s.c b/src/game/menu/pda_range_r46_8003AFDC_o4s.c
+index f71c8ae..8ab0109 100644
+--- a/src/game/menu/pda_range_r46_8003AFDC_o4s.c
++++ b/src/game/menu/pda_range_r46_8003AFDC_o4s.c
+@@ -422,11 +422,11 @@ extern u32 gfxSetVtxDesc();
+ extern u32 gfxLoadTexture();
+ extern u32 gfxClearFlags();
+ extern u32 gfxSetFlags();
+-extern u32 GSmemGetHandleByPtr();
++
+ extern u32 GSmemFree();
+-extern u32 fn_800E24B0();
+-extern u32 GSmemLock();
+-extern u32 GSmemAlloc();
++
++
++
+ extern u32 fn_800FA280();
+ extern void* menuDataBiosGetPtr(s32);
+ extern u32 fn_80102510();
+@@ -456,7 +456,7 @@ extern u8 darkPokemonCheckFlag14();
+ extern u8 darkPokemonCheckFlag0C(u16);
+ extern u16 fn_801EEFAC();
+ extern u32 fn_801FCC7C();
+-extern u32 fightTrainerDataBiosGetPtr();
++
+ extern u32 gamedataGetStatus();
+ extern void menuCloseSync(s32, s32);
+ extern u32 fn_80018F54();
+diff --git a/src/game/menu/pda_range_r47_8003A520_o2.c b/src/game/menu/pda_range_r47_8003A520_o2.c
+index 2fa379a..7ed6578 100644
+--- a/src/game/menu/pda_range_r47_8003A520_o2.c
++++ b/src/game/menu/pda_range_r47_8003A520_o2.c
+@@ -7,7 +7,7 @@ extern void itemStorageTransfer(s32 mode);
+ extern void fn_800F915C(s32 id);
+ extern void menuClose();
+ extern void menuCloseSync(s32 id, s32 sync);
+-extern void menuOpen();
++
+ extern void GSresReleaseById(s32 id);
+ extern s32 fn_8017B2CC(s32 id);
+ extern void fn_8017B3E4(s32 id);
+diff --git a/src/game/menu/pda_range_r47_8003A6C0.c b/src/game/menu/pda_range_r47_8003A6C0.c
+index 62e3603..55f03e9 100644
+--- a/src/game/menu/pda_range_r47_8003A6C0.c
++++ b/src/game/menu/pda_range_r47_8003A6C0.c
+@@ -605,7 +605,7 @@ s32 fn_8003AD6C(PdaSelectionWork* work, PdaSprite* sprite)
+ 
+ s32 fn_8003AE84(void)
+ {
+-    extern s32 menuOpen();
++
+     extern void menuClose();
+     extern void menuCloseSync(s32 menu, s32 sync);
+     s32 result;
+diff --git a/src/game/menu.c b/src/game/menu.c
+index 7b8e2d9..f68c34d 100644
+--- a/src/game/menu.c
++++ b/src/game/menu.c
+@@ -237,8 +237,8 @@ s32 menuGetLastError(void) {
+ }
+ 
+ /* 0x80102014 | 0x24 */
+-void menuGetOffScreenFlag(void) {
+-    menuOffScreenCheckEnable(0);
++u32 menuGetOffScreenFlag(void) {
++    return (u32)menuOffScreenCheckEnable(0);
+ }
+ 
+ /* 0x80102038 | 0x34 */
+@@ -467,8 +467,8 @@ s32 menuIsCheck(u32 id) {
+ }
+ 
+ /* 0x8010264C | 0x58 */
+-void menuOpen(u32 menu_id, u8 check_cursor) {
+-    menuOpenCustom(menu_id, windowGetActiveID(), NULL, 0, check_cursor, 0);
++u32 menuOpen(u32 menu_id, u8 check_cursor) {
++    return (u32)menuOpenCustom(menu_id, windowGetActiveID(), NULL, 0, check_cursor, 0);
+ }
+ 
+ /* 0x801026A4 | 0x1C4 */
+diff --git a/src/game/menuNameEntry.c b/src/game/menuNameEntry.c
+--- a/src/game/menuNameEntry.c
++++ b/src/game/menuNameEntry.c
+@@ -896,7 +896,7 @@
+ #pragma push
+ #pragma peephole off
+ #pragma optimization_level 4
+-s32 menuNameEntryDrawTitle(void* r3) {
++s32 menuNameEntryDrawTitle(void* r3) { void* colo_r3_1 = 0;
+     u8* r29;
+     void* r31;
+     void* r30;
+@@ -904,8 +904,8 @@
+     r29 = (u8*)r3;
+     r31 = *(void**)(r29 + 0x60);
+     if (*(s32*)r31 == 2) {
+-        r30 = heroGetStatus(0, 3, (u16)*(u32*)((u8*)r31 + 0x4));
+-        if (pokemonCheckValid() != 0) {
++        r30 = (colo_r3_1 = (void*)heroGetStatus(0, 3, (u16)*(u32*)((u8*)r31 + 0x4)));
++        if (pokemonCheckValid(colo_r3_1) != 0) {
+             r4 = pokemonBiosGetPokemonDataId(r30);
+         } else {
+             r4 = 1;
+@@ -982,7 +982,7 @@
+ #if !defined(MENU_NAME_ENTRY_80027740_ONLY)
+ 
+ /* selectLetter__FP14NAME_ENTRY_ARG - 0x80027AA4 | size: 0x2b4 */
+-extern void soundStartSE(void);
++
+ u16 exchangeDakuon__FUs11DAKUON_MODE(u16 letter, s32 mode);
+ /* RULE-EXCEPTION(user-approved): local peephole-control pragma — see docs/RULE_EXCEPTIONS.md */
+ #pragma push
+diff --git a/src/game/menuNameEntry_exact_80026478.c b/src/game/menuNameEntry_exact_80026478.c
+index 3521cef..d5b7fc1 100644
+--- a/src/game/menuNameEntry_exact_80026478.c
++++ b/src/game/menuNameEntry_exact_80026478.c
+@@ -9,7 +9,7 @@ extern u8 pokemonCheckValid();
+ extern u8 pokemonGetSex(void* pokemon);
+ 
+ s32 fn_80026478(void* owner, u8* draw)
+-{
++{ void* colo_r3_1 = 0;
+     void* context;
+     void* pokemon;
+     u8 visible;
+@@ -20,8 +20,8 @@ s32 fn_80026478(void* owner, u8* draw)
+         draw[0x67] = 0;
+         return 0;
+     }
+-    pokemon = heroGetStatus(0, 3, (u16)*(u32*)((u8*)context + 0x20));
+-    if ((u8)pokemonCheckValid() == 0) {
++    pokemon = (colo_r3_1 = (void*)heroGetStatus(0, 3, (u16)*(u32*)((u8*)context + 0x20)));
++    if ((u8)pokemonCheckValid(colo_r3_1) == 0) {
+         goto done;
+     }
+     if ((u32)(pokemonGetSex(pokemon) & 0xFF) != 1) {
+@@ -34,7 +34,7 @@ done:
+ }
+ 
+ s32 fn_8002651C(void* owner, u8* draw)
+-{
++{ void* colo_r3_1 = 0;
+     void* context;
+     void* pokemon;
+     u8 visible;
+@@ -45,8 +45,8 @@ s32 fn_8002651C(void* owner, u8* draw)
+         draw[0x67] = 0;
+         return 0;
+     }
+-    pokemon = heroGetStatus(0, 3, (u16)*(u32*)((u8*)context + 0x20));
+-    if ((u8)pokemonCheckValid() == 0) {
++    pokemon = (colo_r3_1 = (void*)heroGetStatus(0, 3, (u16)*(u32*)((u8*)context + 0x20)));
++    if ((u8)pokemonCheckValid(colo_r3_1) == 0) {
+         goto done;
+     }
+     if ((u32)(pokemonGetSex(pokemon) & 0xFF) != 0) {
+diff --git a/src/game/menuNameEntry_exact_80028444.c b/src/game/menuNameEntry_exact_80028444.c
+index 2cad481..77c3e43 100644
+--- a/src/game/menuNameEntry_exact_80028444.c
++++ b/src/game/menuNameEntry_exact_80028444.c
+@@ -4,7 +4,7 @@
+  */
+ #include "dolphin/types.h"
+ 
+-extern u32 GSmsgGetGSchar(u32 messageId);
++
+ extern void msgctrlSetValue(s32 slot, u32 value);
+ extern u16* windowGetKeyInfo(void);
+ 
+diff --git a/src/game/menuNameEntry_exact_80028FBC.c b/src/game/menuNameEntry_exact_80028FBC.c
+--- a/src/game/menuNameEntry_exact_80028FBC.c
++++ b/src/game/menuNameEntry_exact_80028FBC.c
+@@ -11,7 +11,7 @@
+     s32 count;
+ } NameEntryChoiceList;
+ 
+-void menuNameEntry(void) {
++void menuNameEntry(void) { u32 colo_r3_3 = 0; u32 colo_r3_2 = 0; u32 colo_r3_1 = 0;
+     /* --- module globals (block-scope typed externs, TU convention) --- */
+     extern u8  lbl_803A2068[];     /* GSmap context block            */
+     extern u8  lbl_80266DC0[];     /* map data blob                  */
+@@ -26,7 +26,7 @@
+     extern f32 lbl_8047B940;       /* 0.0f constant                  */
+ 
+     /* --- callees (minimal real signatures inferred from each bl site) --- */
+-    extern u32  GSmsgGetGSchar(u32 id);                       /* id -> resource ptr        */
++                       /* id -> resource ptr        */
+     extern u32  heroGetStatus(u8* ptr, u32 selector, u32 idx);
+     extern u32  pokemonCheckValid();                         /* returns u8 status         */
+     extern u32  pokemonBiosGetNicknamePtr(u32 a);
+@@ -45,7 +45,7 @@
+     extern void fadeCheck(s32 v);
+     extern u32  windowGetActiveID(void);                         /* returns context handle    */
+     extern s32  menuOpenCustom(s32 id, u32 ctx, s32 a, s32 b, s32 c, s32 d, ...);
+-    extern u32  soundStartSE(s32 size);
++
+     extern void msgctrlSetValue(s32 id, u32 name);
+     extern void winMsgOpen(s32 a, s32 b, s32 c, s32 d);
+     extern s8   menuSubOpenYesNo(s32 a, s32 b, s32 c, s32 d);
+@@ -109,8 +109,8 @@
+         sel = GSmsgGetGSchar(*(u32*)(data + 0xc));
+         break;
+     case 2:
+-        r0 = (s32)heroGetStatus(0, 3, (u16)subIndex);
+-        if ((pokemonCheckValid() & 0xff) == 0) {
++        r0 = (s32)(colo_r3_1 = (u32)heroGetStatus(0, 3, (u16)subIndex));
++        if ((pokemonCheckValid((void*)(u32)colo_r3_1) & 0xff) == 0) {
+             sel = 0;
+         } else {
+             sel = pokemonBiosGetNicknamePtr((u32)r0);
+@@ -158,8 +158,8 @@
+         menuModelSetMotion(lbl_803A2094, motOut);
+         break;
+     case 2:
+-        sel = heroGetStatus(0, 3, (u16)subIndex);
+-        if ((pokemonCheckValid() & 0xff) != 0) {
++        sel = (colo_r3_2 = (u32)heroGetStatus(0, 3, (u16)subIndex));
++        if ((pokemonCheckValid((void*)(u32)colo_r3_2) & 0xff) != 0) {
+             menuPokemonModelRequest(lbl_803A2094, sel);
+         }
+         break;
+@@ -264,8 +264,8 @@
+         heroSetStatus(0, 0x17, lbl_803A2068);
+         break;
+     case 2:
+-        pkm = heroGetStatus(0, 3, (u16)subIndex);
+-        if ((pokemonCheckValid() & 0xff) != 0) {
++        pkm = (colo_r3_3 = (u32)heroGetStatus(0, 3, (u16)subIndex));
++        if ((pokemonCheckValid((void*)(u32)colo_r3_3) & 0xff) != 0) {
+             pokemonBiosSetNicknamePtr(pkm, lbl_803A2068);
+         }
+         break;
+diff --git a/src/game/menuNameEntry_exact_80029558.c b/src/game/menuNameEntry_exact_80029558.c
+index 9dd2f42..a00ddfc 100644
+--- a/src/game/menuNameEntry_exact_80029558.c
++++ b/src/game/menuNameEntry_exact_80029558.c
+@@ -10,7 +10,7 @@ extern void floorSetFadeScript(s32, u32);
+ extern void _threadSwitch(void);
+ extern u8 lbl_803A2068[];
+ 
+-s32 menuNameEntryCall(s32 r3, s32 r4) {
++s32 menuNameEntryCall(s32 r3, s32 r4) { void* colo_r3_1 = 0;
+     s32 r29;
+     s32 r30;
+     s32 r31;
+@@ -26,8 +26,8 @@ s32 menuNameEntryCall(s32 r3, s32 r4) {
+     if (r29 >= 4) goto _558_fail;
+     goto _558_r30;
+     _558_eq2:
+-    heroGetStatus(0, 3, (u16)r30);
+-    if ((u8)pokemonCheckValid() == 0) r31 = 0;
++    (colo_r3_1 = (void*)heroGetStatus(0, 3, (u16)r30));
++    if ((u8)pokemonCheckValid(colo_r3_1) == 0) r31 = 0;
+     goto _558_done;
+     _558_r30:
+     if (r30 < 0) goto _558_r30_fail;
+@@ -53,7 +53,7 @@ void menuNameEntryGetLastName(void* r3) {
+     GScharCpy(r3, lbl_803A2068);
+ }
+ 
+-s32 menuNameEntryOpenNoFade(s32 r3, s32 r4) {
++s32 menuNameEntryOpenNoFade(s32 r3, s32 r4) { void* colo_r3_1 = 0;
+     s32 r29;
+     s32 r30;
+     s32 r31;
+@@ -69,8 +69,8 @@ s32 menuNameEntryOpenNoFade(s32 r3, s32 r4) {
+     if (r29 >= 4) goto _660_fail;
+     goto _660_r30;
+     _660_eq2:
+-    heroGetStatus(0, 3, (u16)r30);
+-    if ((u8)pokemonCheckValid() == 0) r31 = 0;
++    (colo_r3_1 = (void*)heroGetStatus(0, 3, (u16)r30));
++    if ((u8)pokemonCheckValid(colo_r3_1) == 0) r31 = 0;
+     goto _660_done;
+     _660_r30:
+     if (r30 < 0) goto _660_r30_fail;
+@@ -95,7 +95,7 @@ s32 menuNameEntryOpenNoFade(s32 r3, s32 r4) {
+     return *(s32*)(ctx + 0x20);
+ }
+ 
+-s32 menuNameEntryOpen(s32 r3, s32 r4) {
++s32 menuNameEntryOpen(s32 r3, s32 r4) { void* colo_r3_1 = 0;
+     s32 r29;
+     s32 r30;
+     s32 r31;
+@@ -111,8 +111,8 @@ s32 menuNameEntryOpen(s32 r3, s32 r4) {
+     if (r29 >= 4) goto _760_fail;
+     goto _760_r30;
+     _760_eq2:
+-    heroGetStatus(0, 3, (u16)r30);
+-    if ((u8)pokemonCheckValid() == 0) r31 = 0;
++    (colo_r3_1 = (void*)heroGetStatus(0, 3, (u16)r30));
++    if ((u8)pokemonCheckValid(colo_r3_1) == 0) r31 = 0;
+     goto _760_done;
+     _760_r30:
+     if (r30 < 0) goto _760_r30_fail;
+diff --git a/src/game/menuPokemon.c b/src/game/menuPokemon.c
+--- a/src/game/menuPokemon.c
++++ b/src/game/menuPokemon.c
+@@ -184,7 +184,7 @@
+ extern u32 fightFloorGetGcHeroFightTrainerPtr();
+ extern u32 fightTrainerGetStatus();
+ extern u32 heroBiosGetPokemonPtr();
+-extern u32 fightTrainerGetValidFightPokemonPtr();
++
+ extern u32 pokemonGetStatus();
+ extern u32 pokemonCheckValid();
+ extern void msgctrlSetValue();
+@@ -321,7 +321,7 @@
+ #else
+ void menuPokemonRefresh(void);
+ #endif
+-extern s32 menuOpen();
++
+ extern void menuClose();
+ extern void menuCloseCustom();
+ extern void fadeSet();
+@@ -878,7 +878,7 @@
+     u16 itemId;
+     u32 slotIndex;
+     u16* outItem;
+-{
++{ void* colo_r3_1 = 0;
+     extern s32 windowGetActiveID(void);
+     extern s32 menuOpenCustom(s32, s32, s32, s32, s32, s32, void*, ...);
+     extern void menuClose();
+@@ -914,11 +914,11 @@
+         }
+ 
+         *outItem = selected;
+-        itemDataBiosGetPtr(selected);
++        (colo_r3_1 = (void*)itemDataBiosGetPtr(selected));
+         if ((s32)lbl_8047A2E0 == 0) {
+-            useCallback = (s32 (*)())itemDataBiosGetFieldUseFunc();
++            useCallback = (s32 (*)())itemDataBiosGetFieldUseFunc(colo_r3_1);
+         } else {
+-            useCallback = (s32 (*)())itemDataBiosGetBattleUseFunc();
++            useCallback = (s32 (*)())itemDataBiosGetBattleUseFunc(colo_r3_1);
+         }
+         if (useCallback == 0) {
+             winMsgOpen(2, 0x4261, 1, 0);
+@@ -995,7 +995,7 @@
+ #if !defined(MENU_POKEMON_ISLAND_80018594_ONLY)
+ #pragma peephole off
+ #endif
+-s32 bagGiveItemCheck(s32 mode, u32 ptr, u32 r5, u32 r6, u16* out) {
++s32 bagGiveItemCheck(s32 mode, u32 ptr, u32 r5, u32 r6, u16* out) { void* colo_r3_1 = 0;
+     u16 tmp;
+     s32 ret;
+ 
+@@ -1022,10 +1022,10 @@
+     case 2: {
+         s32 r0;
+         {
+-            extern void itemDataBiosGetPtr__c1339();
+-            itemDataBiosGetPtr__c1339(r5);
++            extern u32 itemDataBiosGetPtr__c1339();
++            (colo_r3_1 = (void*)itemDataBiosGetPtr__c1339(r5));
+         }
+-        r0 = fn_80143FCC();
++        r0 = fn_80143FCC(colo_r3_1);
+         if ((u8)r0 != 0) {
+             msgctrlSetValue(0x2d, (u16)r5);
+             winMsgOpen(2, 0x4262, 1, 0);
+@@ -1328,12 +1328,12 @@
+ 
+ 
+ #else
+-void fn_80018F54(u32 a, u32 b, u32 c) {
++u32 fn_80018F54(u32 a, u32 b, u32 c) {
+     lbl_8047A2E0 = a;
+     lbl_8047A2F8 = c;
+     lbl_8047A2E4 = 0;
+     lbl_8047A2BC = b;
+-    bagMenuRun();
++    return (u32)bagMenuRun();
+ }
+ #endif
+ 
+@@ -1925,7 +1925,7 @@
+     s16 r0;
+     u32 r4;
+     u32 r4v;
+-    base = windowGetAllocPtr();
++    base = windowGetAllocPtr(a);
+     r0 = *(s16*)(b + 0x6);
+     r4 = 0x0;
+     switch (r0) {
+@@ -2141,7 +2141,7 @@
+ extern void windowDrawSprite2();
+ extern void* pokemonDataBiosGetPtr(u16 idx);
+ extern void fn_8001DACC();
+-extern u32 GSmsgGetGSchar();
++
+ extern u32 lbl_8047A308;
+ extern u32 lbl_8047B7B8;
+ extern u32 lbl_8047B7B0;
+@@ -2162,7 +2162,7 @@
+ extern void windowDrawSprite2();
+ extern void* pokemonDataBiosGetPtr(u16 idx);
+ extern void fn_8001DACC();
+-extern u32 GSmsgGetGSchar();
++
+ extern u32 lbl_8047A308;
+ extern u32 lbl_8047B7B8;
+ extern u32 lbl_8047B7B0;
+@@ -2483,7 +2483,7 @@
+ #endif
+ 
+ /* menuPokemonButton - 0x8001AA98 | size: 0xd8 */
+-extern void soundStartSE(void);
++
+ extern void menuButtonNormal(void);
+ #if 0
+ void menuPokemonButton() { colo_asm_missing("menuPokemonButton"); }
+@@ -2761,7 +2761,7 @@
+ #if defined(MENU_POKEMON_SUB_ONLY)
+ extern u8 lbl_803A1D40[];
+ extern u8 lbl_803A1C20[];
+-extern s32 menuOpen();
++
+ extern void menuClose();
+ extern void menuCloseCustom();
+ extern void fadeSet();
+@@ -2794,7 +2794,7 @@
+ static inline void* menuPokemonGetSummaryPokemon(s32 mode, u16 index, void* trainer) {
+     extern void* heroBiosGetPokemonPtr(void* hero, u16 index);
+     extern void* fightFloorGetGcHeroFightTrainerPtr(s32);
+-    extern void* fightTrainerGetValidFightPokemonPtr(void* trainer, u16 index);
++
+     extern void* pokemonGetStatus(void*, s32, s32, s32);
+     extern u8 pokemonCheckValid();
+     struct { void* value; } pokemon;
+@@ -3097,11 +3097,11 @@
+ #pragma push
+ #pragma optimization_level 4
+ #pragma peephole off
+-void menuPokemonOpenItemGive(u32 a, u32 b, u32 c, u32 d) {
++u32 menuPokemonOpenItemGive(u32 a, u32 b, u32 c, u32 d) {
+     extern u8 lbl_803A1D40[];
+     extern void menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
+     ((Work803A1D40*)lbl_803A1D40)->field_4 = 0x1;
+-    menuPokemonOpenSub(0x5, a, b, c, d, 0x1);
++    return (u32)menuPokemonOpenSub(0x5, a, b, c, d, 0x1);
+ }
+ #pragma pop
+ #endif
+@@ -3115,11 +3115,11 @@
+ #pragma push
+ #pragma optimization_level 4
+ #pragma peephole off
+-void menuPokemonOpenItemUse(u32 a, u32 b, u32 c, u32 d) {
++u32 menuPokemonOpenItemUse(u32 a, u32 b, u32 c, u32 d) {
+     extern u8 lbl_803A1D40[];
+     extern void menuPokemonOpenSub();
+     ((Work803A1D40*)lbl_803A1D40)->field_4 = 0x1;
+-    menuPokemonOpenSub(a, 0x0, 0x0, c, d, b);
++    return (u32)menuPokemonOpenSub(a, 0x0, 0x0, c, d, b);
+ }
+ #pragma pop
+ #endif
+@@ -3133,7 +3133,7 @@
+ #pragma push
+ #pragma optimization_level 4
+ #pragma peephole off
+-void menuPokemonOpenFight(u8 a, u8 b, u32 c, u32 d) {
++u32 menuPokemonOpenFight(u8 a, u8 b, u32 c, u32 d) {
+     extern u8 lbl_803A1D40[];
+     extern void menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
+     if (a == 0x1) {
+@@ -3142,7 +3142,7 @@
+         ((Work803A1D40*)lbl_803A1D40)->field_4 = 0x1;
+     }
+     ((Work803A1D40*)lbl_803A1D40)->field_18 = d;
+-    menuPokemonOpenSub(0x2, 0x0, 0x0, b, c, 0x1);
++    return (u32)menuPokemonOpenSub(0x2, 0x0, 0x0, b, c, 0x1);
+ }
+ #pragma pop
+ #endif
+@@ -3156,11 +3156,11 @@
+ #pragma push
+ #pragma optimization_level 4
+ #pragma peephole off
+-void menuPokemonOpen(u32 a, u32 b, u32 c) {
++u32 menuPokemonOpen(u32 a, u32 b, u32 c) {
+     extern u8 lbl_803A1D40[];
+     extern void menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
+     ((Work803A1D40*)lbl_803A1D40)->field_4 = 0x1;
+-    menuPokemonOpenSub(a, 0x0, 0x0, b, c, 0x1);
++    return (u32)menuPokemonOpenSub(a, 0x0, 0x0, b, c, 0x1);
+ }
+ #pragma pop
+ #endif
+diff --git a/src/game/menuPokemonChange.c b/src/game/menuPokemonChange.c
+index f3c9cd8..d831350 100644
+--- a/src/game/menuPokemonChange.c
++++ b/src/game/menuPokemonChange.c
+@@ -244,7 +244,7 @@ void stateFunctionEvolution(void) {
+     extern void* GSresGetResource(u32 group, u32 id);
+     extern void GSscene_SetMode(s32 mode);
+     extern void GSmodelSetVisibility(void* obj, s32 flag);
+-    extern s32 menuOpen();
++
+     MenuWork* work;
+     u8 evolve;
+     void* pokemonB;
+@@ -379,7 +379,7 @@ void stateFunctionExChangeMain(void) {
+     extern void cameraWaitSyncAnime(s32 flag);
+     extern void menuModelInit(void* model, s32 w, s32 h);
+     extern void menuPokemonModelRequest(void* model, void* pokemon);
+-    extern s32 menuOpen();
++
+     void* pokemonA;
+     void* pokemonB;
+ 
+@@ -620,7 +620,7 @@ void fn_8002E460(void* dst) {
+     extern void menuModelInit(void* model, s32 w, s32 h);
+     extern void menuPokemonModelRequest(void* model, void* pokemon);
+     extern void menuModelTerm(void* model);
+-    extern s32 menuOpen();
++
+     extern void* windowSearchID(s32 id);
+     extern void* windowSearchItemID(void* window, s32 itemId);
+     extern void winSpriteSetDisp(void* sprite, u8 disp);
+@@ -629,7 +629,7 @@ void fn_8002E460(void* dst) {
+     extern void fadeCheck(s32 flag);
+     extern u8* windowGetKeyInfo(void);
+     extern s32 fn_80073A44(s32 mode, u16* flags);
+-    extern s32 fn_8017B1AC(void);
++
+     extern void soundStartRaw(s32 se, s32 a, s32 b);
+     extern void winMsgOpen(s32 slot, s32 msgId, s32 p3, s32 p4);
+     extern void _threadSwitch(void);
+diff --git a/src/game/menuPokemonOpen_exact.c b/src/game/menuPokemonOpen_exact.c
+--- a/src/game/menuPokemonOpen_exact.c
++++ b/src/game/menuPokemonOpen_exact.c
+@@ -5,28 +5,28 @@
+ #include "game/records/lbl_803A1D40.h"
+ #include "dolphin/types.h"
+ 
+-void menuPokemonOpenItemGive(u32 arg0, u32 arg1, u32 arg2, u32 arg3)
++u32 menuPokemonOpenItemGive(u32 arg0, u32 arg1, u32 arg2, u32 arg3)
+ {
+     extern u8 lbl_803A1D40[];
+-    extern void menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
++    extern u32 menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
+ 
+     lbl_803A1D40[4] = 1;
+-    menuPokemonOpenSub(5, arg0, arg1, arg2, arg3, 1);
++    return (u32)menuPokemonOpenSub(5, arg0, arg1, arg2, arg3, 1);
+ }
+ 
+-void menuPokemonOpenItemUse(u32 arg0, u32 arg1, u32 arg2, u32 arg3)
++u32 menuPokemonOpenItemUse(u32 arg0, u32 arg1, u32 arg2, u32 arg3)
+ {
+     extern u8 lbl_803A1D40[];
+-    extern void menuPokemonOpenSub();
++    extern u32 menuPokemonOpenSub();
+ 
+     lbl_803A1D40[4] = 1;
+-    menuPokemonOpenSub(arg0, 0, 0, arg2, arg3, arg1);
++    return (u32)menuPokemonOpenSub(arg0, 0, 0, arg2, arg3, arg1);
+ }
+ 
+-void menuPokemonOpenFight(u8 arg0, u8 arg1, u32 arg2, u32 arg3)
++u32 menuPokemonOpenFight(u8 arg0, u8 arg1, u32 arg2, u32 arg3)
+ {
+     extern u8 lbl_803A1D40[];
+-    extern void menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
++    extern u32 menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
+ 
+     if (arg0 == 1) {
+         lbl_803A1D40[4] = 0;
+@@ -34,14 +34,14 @@
+         lbl_803A1D40[4] = 1;
+     }
+     ((Work803A1D40*)lbl_803A1D40)->field_18 = arg3;
+-    menuPokemonOpenSub(2, 0, 0, arg1, arg2, 1);
++    return (u32)menuPokemonOpenSub(2, 0, 0, arg1, arg2, 1);
+ }
+ 
+-void menuPokemonOpen(u32 arg0, u32 arg1, u32 arg2)
++u32 menuPokemonOpen(u32 arg0, u32 arg1, u32 arg2)
+ {
+     extern u8 lbl_803A1D40[];
+-    extern void menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
++    extern u32 menuPokemonOpenSub(u32, u32, u32, u32, u32, u32);
+ 
+     lbl_803A1D40[4] = 1;
+-    menuPokemonOpenSub(arg0, 0, 0, arg1, arg2, 1);
++    return (u32)menuPokemonOpenSub(arg0, 0, 0, arg1, arg2, 1);
+ }
+diff --git a/src/game/menuShop.c b/src/game/menuShop.c
+--- a/src/game/menuShop.c
++++ b/src/game/menuShop.c
+@@ -1118,8 +1118,8 @@
+ }
+ 
+ /* fn_8002AEF8 - 0x8002AEF8 | size: 0x144 */
+-extern void itemDataBiosGetPtr(u32);
+-extern u32 itemDataBiosGetKind(void);
++extern u32 itemDataBiosGetPtr(u32);
++extern u32 itemDataBiosGetKind();
+ extern u32 heroItemGetItemKindToItemAryPtr(s32, u32, u16*, s32, s32, s32);
+ extern u32 itemGetStatus(u32, s32, s32, s32);
+ extern void msgctrlSetValue(u32 id, u32 value);
+@@ -1127,7 +1127,7 @@
+ 
+ /* Total quantity of `item` across the hero's inventory pocket for its kind. */
+ /* RULE-EXCEPTION(user-approved): single-function inline helper (fn_8002AEF8) — see docs/RULE_EXCEPTIONS.md */
+-static inline s32 shopCountOwned(u32 item) {
++static inline s32 shopCountOwned(u32 item) { void* colo_r3_1 = 0;
+     u32 entry;
+     s32 i;
+     s32 owned;
+@@ -1138,8 +1138,8 @@
+     if ((u16)item == 0) {
+         return owned;
+     }
+-    itemDataBiosGetPtr(item);
+-    entry = heroItemGetItemKindToItemAryPtr(0, itemDataBiosGetKind(), &entryCount, 0, 0, 0);
++    (colo_r3_1 = (void*)itemDataBiosGetPtr(item));
++    entry = heroItemGetItemKindToItemAryPtr(0, itemDataBiosGetKind(colo_r3_1), &entryCount, 0, 0, 0);
+     for (i = 0; i < entryCount; i++, entry += 4) {
+         id = itemGetStatus(entry, 0, 0x1b, 0);
+         if (id == (u16)item) {
+@@ -1266,9 +1266,9 @@
+ #if !defined(MENUSHOP_ISLAND_ONLY) || defined(MENUSHOP_CANDIDATE_8002B1A0_ONLY)
+ /* menuShopDrawListText - 0x8002B1A0 | size: 0x26c */
+ extern void fn_800FE38C(void);
+-extern u32 itemDataBiosGetName(void);
+-extern u32 itemDataBiosGetPrice(void);
+-extern u32 itemDataBiosGetCoupon(void);
++extern u32 itemDataBiosGetName();
++extern u32 itemDataBiosGetPrice();
++extern u32 itemDataBiosGetCoupon();
+ extern void fn_800FE35C(void);
+ extern const f32 lbl_8047B980;
+ #if 0
+@@ -1289,17 +1289,17 @@
+  * x position; x_mid is the price column. */
+ /* RULE-EXCEPTION(user-approved): single-use inline helper for menuShopDrawListText's row (its x_mid parameter is retail's hoisted preheader copy) - see docs/RULE_EXCEPTIONS.md */
+ static inline void shopDrawListRow(u8* ctx, u8* draw, u32 slot_id, s32 x_pos, int x_mid)
+-{
++{ void* colo_r3_3 = 0; void* colo_r3_2 = 0; void* colo_r3_1 = 0;
+     extern void msgctrlSetValue(s32, void*);
+     extern u32 GSmsgGetRect(u32);
+     extern void GSmsgPrintColor(s32, s32, s32, u32);
+-    extern void itemDataBiosGetPtr(u32);
++    extern u32 itemDataBiosGetPtr(u32);
+     u32 icon;
+     u32 value;
+     u8 mode;
+ 
+-    itemDataBiosGetPtr(slot_id);
+-    icon = itemDataBiosGetName();
++    (colo_r3_1 = (void*)itemDataBiosGetPtr(slot_id));
++    icon = itemDataBiosGetName(colo_r3_1);
+     if (icon != 0) {
+         GSmsgPrintColor(0, x_pos, -1, icon);
+     }
+@@ -1307,14 +1307,14 @@
+     mode = ctx[0x1c];
+     if (mode == 0 || mode == 1) {
+         GSmsgPrintColor(x_mid, x_pos, -1, 0x14f);
+-        itemDataBiosGetPtr(slot_id);
+-        value = itemDataBiosGetPrice();
++        (colo_r3_2 = (void*)itemDataBiosGetPtr(slot_id));
++        value = itemDataBiosGetPrice(colo_r3_2);
+         msgctrlSetValue(0x50, (void*)(u16)value);
+         GSmsgPrintColor(*(s16*)(draw + 0x54) - (GSmsgGetRect(0xdb) >> 16),
+                     x_pos, -1, 0xdb);
+     } else {
+-        itemDataBiosGetPtr(slot_id);
+-        value = itemDataBiosGetCoupon();
++        (colo_r3_3 = (void*)itemDataBiosGetPtr(slot_id));
++        value = itemDataBiosGetCoupon(colo_r3_3);
+         msgctrlSetValue(0x50, (void*)(u16)value);
+         GSmsgPrintColor(*(s16*)(draw + 0x54) - (GSmsgGetRect(0x153) >> 16),
+                     x_pos, -1, 0x153);
+@@ -1345,7 +1345,7 @@
+     extern void msgctrlSetValue(s32, void*);
+     extern u32 GSmsgGetRect(u32);
+     extern void GSmsgPrintColor(s32, s32, s32, u32);
+-    extern void itemDataBiosGetPtr(u32);
++    extern u32 itemDataBiosGetPtr(u32);
+ 
+     extern u8 lbl_802EF0A8[];
+ 
+@@ -1947,7 +1947,7 @@
+ #endif
+ 
+ /* fn_8002BE08 - 0x8002BE08 | size: 0x20c */
+-extern u32 itemDataBiosGetDoc(void);
++extern u32 itemDataBiosGetDoc();
+ /* RULE-EXCEPTION(user-approved): caller-side prototype with a u32 item id (the definition takes u16); retail passes the untruncated id, and the u16 parameter changes fn_8002BE08's register allocation - see docs/RULE_EXCEPTIONS.md */
+ extern u8* itemDataBiosGetPtr(u32 index);
+ extern f32 lbl_8047B9B8;
+@@ -1962,7 +1962,7 @@
+ #pragma push
+ #pragma peephole off
+ #pragma scheduling on
+-u32 fn_8002BE08(u8* arg0) {
++u32 fn_8002BE08(u8* arg0) { void* colo_r3_1 = 0;
+     u8* ctx;
+     u16* state;
+     s32 sum;
+@@ -2005,8 +2005,8 @@
+     }
+     r3val = shopListItem(ctx, (s32)(s8)arg0[0x94] + (s32)(s8)arg0[0x95]);
+     if ((u16)r3val != 0) {
+-        itemDataBiosGetPtr(r3val);
+-        r3val = itemDataBiosGetDoc();
++        (colo_r3_1 = (void*)itemDataBiosGetPtr(r3val));
++        r3val = itemDataBiosGetDoc(colo_r3_1);
+     } else {
+         u8 b = ctx[0x1c];
+         if (b == 0 || b == 1) {
+@@ -2605,14 +2605,14 @@
+ #pragma peephole off
+ #endif
+ void fn_8002C408(s32 mapIdx, u8 mode)
+-{
++{ void* colo_r3_3 = 0; void* colo_r3_2 = 0; void* colo_r3_1 = 0;
+     extern void  fn_80142A88(void* buf, s32 v);
+     extern s32   fn_80029CC0(u8* buf);
+     extern u32   savedataGetStatus__c965(u8* obj, u16 sel);
+     extern u32   heroGetStatus(u8* ptr, u32 selector, u32 idx);
+     extern void  heroSetStatus(u8* ptr, u32 selector, u32 value);
+-    extern void  itemDataBiosGetPtr(u32 id);
+-    extern u32   itemDataBiosGetCoupon(void);
++    extern u32  itemDataBiosGetPtr(u32 id);
++    extern u32   itemDataBiosGetCoupon();
+     extern u16   itemBiosGetItemDataId(void* slot);
+     extern u16   itemBiosGetNum(void* slot);
+     extern u32   pcboxGetItemCapacity__c998(s32 a, u32 item);
+@@ -2720,8 +2720,8 @@
+             count++;
+         }
+         for (; *list != 0; list++) {
+-            itemDataBiosGetPtr(*list);
+-            cost = (u16)itemDataBiosGetCoupon();
++            (colo_r3_1 = (void*)itemDataBiosGetPtr(*list));
++            cost = (u16)itemDataBiosGetCoupon(colo_r3_1);
+             if ((s32)cost < cheapest) {
+                 cheapest = cost;
+             }
+@@ -2744,8 +2744,8 @@
+         if ((u16)item == 0) {
+             break;
+         }
+-        itemDataBiosGetPtr(item);
+-        n = (u16)itemDataBiosGetCoupon();
++        (colo_r3_2 = (void*)itemDataBiosGetPtr(item));
++        n = (u16)itemDataBiosGetCoupon(colo_r3_2);
+         if (n > 0) {
+             n = (s32)shopGetMoney(type, &params.work) / n;
+             if (n > 0x63) {
+@@ -2758,8 +2758,8 @@
+             fn_8002A1C4((u8*)mapIdx, 8, -1);
+             continue;
+         }
+-        itemDataBiosGetPtr(item);
+-        price = itemDataBiosGetCoupon();
++        (colo_r3_3 = (void*)itemDataBiosGetPtr(item));
++        price = itemDataBiosGetCoupon(colo_r3_3);
+         id = item & 0xFFFF;
+         lbl_8047A3E4 = fn_80029FAC(&se, mapIdx, 0xc, 0x2d, id, -1);
+         if (n < 1) {
+@@ -2851,7 +2851,7 @@
+ #if !defined(NO_LOCAL_PRAGMAS_MENUSHOP_ISLAND_8002CE6C)
+ #endif
+ void fn_8002CE6C(u8* loc, u8 mode)
+-{
++{ void* colo_r3_2 = 0; void* colo_r3_1 = 0;
+     extern u32  menuCloseCustom(u32 a, u32 b, u32 c);
+     extern void fn_8002A2CC(u8* obj, s32 msgId, s32 arg2, ...);
+     extern void _threadSwitch(void);
+@@ -2859,8 +2859,8 @@
+     extern u32  heroGetStatus(u8* ptr, u32 sel, u32 idx);
+     extern u32  windowGetActiveID(void);
+     extern s32  menuOpenCustom(u32 sceneId, u32 a, u32 b, u32 c, u32 d, u32 e, ...);
+-    extern void itemDataBiosGetPtr(u32 itemId);
+-    extern u32  itemDataBiosGetPrice(void);
++    extern u32 itemDataBiosGetPtr(u32 itemId);
++    extern u32  itemDataBiosGetPrice();
+     extern s32  heroItemCheckAddItemDataId(u8* ptr, u32 itemId);
+     extern void soundStartRaw(u32 soundId, u32 a, u32 b);
+     extern void heroDecPokedoru__c1294(u8* ptr, u32 amount);
+@@ -2902,10 +2902,10 @@
+     if ((u16)item == 0) {
+         fn_8002A2CC(loc, 2, -1);
+     } else {
+-        itemDataBiosGetPtr(item);
+-        cost = itemDataBiosGetPrice();
+-        itemDataBiosGetPtr(item);
+-        price = itemDataBiosGetPrice();
++        (colo_r3_1 = (void*)itemDataBiosGetPtr(item));
++        cost = itemDataBiosGetPrice(colo_r3_1);
++        (colo_r3_2 = (void*)itemDataBiosGetPtr(item));
++        price = itemDataBiosGetPrice(colo_r3_2);
+         if ((s32)price > 0) {
+             afford = (s32)heroGetStatus(NULL, 0xc, 0) / (s32)price;
+             if (afford > 0x63) {
+@@ -2953,12 +2953,12 @@
+ /* Unit price of `item` (selects the item record, then reads its price). */
+ /* RULE-EXCEPTION(user-approved): single-function inline helper (fn_8002D154) — see docs/RULE_EXCEPTIONS.md */
+ static inline u16 shopGetItemPrice(u32 item)
+-{
++{ u32 colo_r3_1 = 0;
+     extern u32  itemDataBiosGetPtr__c1317(u32 itemId);
+-    extern u32  itemDataBiosGetPrice(void);
++    extern u32  itemDataBiosGetPrice();
+ 
+-    itemDataBiosGetPtr__c1317(item);
+-    return itemDataBiosGetPrice();
++    (colo_r3_1 = (u32)itemDataBiosGetPtr__c1317(item));
++    return itemDataBiosGetPrice((void*)(u32)colo_r3_1);
+ }
+ 
+ /* RULE-EXCEPTION(user-approved): local peephole-control pragma — see docs/RULE_EXCEPTIONS.md */
+@@ -2967,7 +2967,7 @@
+ #if !defined(NO_LOCAL_PRAGMAS_MENUSHOP_ISLAND_8002CE6C)
+ #endif
+ void fn_8002D154(s32 mapIndex, u8 colorIndex)
+-{
++{ u32 colo_r3_1 = 0;
+     extern u32  lbl_804788A8;
+     extern u32  lbl_80478E54;
+     extern u32  lbl_80478E44;
+@@ -2989,7 +2989,7 @@
+     extern void winMsgClose(s32 a);
+     extern void menuCloseCustom__c1362(s32 a, s32 b, s32 c);
+     extern u32  itemDataBiosGetPtr__c1382(u32 itemId);
+-    extern u8   itemDataBiosGetKind(void);
++    extern u8   itemDataBiosGetKind();
+     extern u32  itemDataBiosGetPrice(void);
+     extern u8   heroItemCheckHaveItemDataId__c1403(s32 a, s32 b);
+     extern u32  heroGetStatus(u8* ptr, u32 selector, u32 idx);
+@@ -3034,10 +3034,10 @@
+         if ((u16)item == 0) {
+             break;
+         }
+-        if (itemDataBiosGetPtr__c1382(item) == 0) {
++        if ((colo_r3_1 = (u32)itemDataBiosGetPtr__c1382(item)) == 0) {
+             continue;
+         }
+-        if (itemDataBiosGetKind() == 6 && heroItemCheckHaveItemDataId__c1403(0, 0x21e) == 0) {
++        if (itemDataBiosGetKind((void*)(u32)colo_r3_1) == 6 && heroItemCheckHaveItemDataId__c1403(0, 0x21e) == 0) {
+             fn_8002A2CC((u8*)mapIndex, 8, -1);
+             continue;
+         }
+diff --git a/src/game/menuShop_candidate_8002D91C.c b/src/game/menuShop_candidate_8002D91C.c
+index bac38d5..89a06db 100644
+--- a/src/game/menuShop_candidate_8002D91C.c
++++ b/src/game/menuShop_candidate_8002D91C.c
+@@ -16,7 +16,7 @@ typedef struct ShopTravelState {
+ extern ShopTravelState lbl_8047A3FC;
+ extern ShopLocationEntry* lbl_80478E54;
+ extern void* lbl_8047A3DC;
+-extern s32 menuOpen();
++
+ extern void menuClose();
+ extern void menuCloseSync(s32 menu, s32 flag);
+ extern u32 heroGetStatus(u8* ptr, u32 selector, u32 index);
+@@ -33,8 +33,8 @@ extern void winMsgOpenWithSE(s32 kind, u32 message, s32 arg2, s32 arg3,
+                              u8 format);
+ extern void winMsgClose(s32 mode);
+ extern u32 _toolentryAlloc__FUl(u32 size);
+-extern void* GSmemLock(u32 handle);
+-extern void fn_800E24B0(u32 handle);
++
++
+ extern void GSmemFree(u32 handle);
+ extern void floorBattleEndTerminateScripts(void);
+ extern void floorSetFadeScript(s32 mode, u32 value);
+diff --git a/src/game/menuShop_exact_8002D5D4.c b/src/game/menuShop_exact_8002D5D4.c
+index ccedeb7..638e314 100644
+--- a/src/game/menuShop_exact_8002D5D4.c
++++ b/src/game/menuShop_exact_8002D5D4.c
+@@ -15,7 +15,7 @@ typedef u8 ShopLocationArgument;
+ extern u32 lbl_8047A3FC;
+ extern u32 lbl_80478E54;
+ extern u32 lbl_8047A3DC;
+-extern s32 menuOpen();
++
+ extern void menuClose();
+ extern void menuCloseSync(s32 menu, s32 flag);
+ extern u32 heroGetStatus(u8* ptr, u32 selector, u32 index);
+@@ -33,8 +33,8 @@ extern void winMsgOpenWithSE(s32 kind, u32 message, s32 arg2, s32 arg3,
+                              u8 format);
+ extern void winMsgClose(s32 mode);
+ extern u32 _toolentryAlloc__FUl(u32 size);
+-extern void* GSmemLock(u32 handle);
+-extern void fn_800E24B0(u32 handle);
++
++
+ extern void GSmemFree(u32 handle);
+ extern void floorBattleEndTerminateScripts(void);
+ extern void floorSetFadeScript(s32 mode, u32 value);
+diff --git a/src/game/menuSub.c b/src/game/menuSub.c
+index 8fa10e4..09d10fa 100644
+--- a/src/game/menuSub.c
++++ b/src/game/menuSub.c
+@@ -121,7 +121,7 @@ u32 menuSubOpenSelect(u8 selection, u32 text, u32 value, s32 x, s32 y, u32 flags
+ extern u16 pokemonBiosGetPokemonDataId(void*);
+ extern void* pokemonDataBiosGetPtr(u16);
+ extern void* pokemonDataBiosGetName(void*);
+-extern void* GSmsgGetGSchar(void*);
++
+ extern s32 GScharCmp(void*, void*);
+ extern u8 pokemonGetSex(void*);
+ extern u8 pokemonCheckValid();
+@@ -160,7 +160,7 @@ s32 menuSubGetPokemonSexForDisp(void* a) {
+     extern u32 pokemonBiosGetPokemonDataId__c116();
+     extern u32 pokemonGetSex__c221();
+     u32 r3;
+-    r3 = pokemonCheckValid();
++    r3 = pokemonCheckValid(a);
+     if ((r3 & 0xFF) == 0) return (s32)0xFF;
+     r3 = pokemonBiosGetPokemonDataId__c116(a);
+     if ((r3 & 0xFFFF) == 0x1d || (r3 & 0xFFFF) == 0x20) return 0x2;
+diff --git a/src/game/menu_exact_80103484.c b/src/game/menu_exact_80103484.c
+index c5e2044..13bac65 100644
+--- a/src/game/menu_exact_80103484.c
++++ b/src/game/menu_exact_80103484.c
+@@ -18,7 +18,7 @@ typedef struct MenuData {
+ extern const MenuData* menuDataBiosGetPtr(u32 id);
+ extern void* menuSeBiosGetPtr(s32 group);
+ extern u16 menuSeTableLookup(void*, s32);
+-extern int soundStartSE(u16);
++
+ extern u8 fn_8008ABA0(s32);
+ extern s32 fn_8008AB8C(s32);
+ 
+diff --git a/src/game/menu_model.c b/src/game/menu_model.c
+index b58fc5a..056ea52 100644
+--- a/src/game/menu_model.c
++++ b/src/game/menu_model.c
+@@ -21,7 +21,7 @@ extern void  GSlogWrite(const char* fmt, ...);         /* OSReport / GSlog */
+ /* GSmem */
+ extern u16   _toolentryAlloc__FUl(u32 size);                     /* GSmemAllocRaw */
+ extern void* GSmemLock(u16 handle);                   /* GSmemGetPtr */
+-extern void* fn_800E24B0(u16 handle);                   /* GSmemLock */
++                   /* GSmemLock */
+ extern void  GSmemFree(u16 handle);                   /* GSmemFree */
+ 
+ /* GSgfx state */
+@@ -59,7 +59,7 @@ extern void* menuItemBiosGetPtr(s16 idx); /* node by index */
+ extern void* menuSeBiosGetPtr(s32);
+ extern u16   menuSeTableLookup(void*, s32);
+ extern void* menuSpriteBiosGetPtr(s32);
+-extern int   soundStartSE(u16);
++
+ extern s32   GSthreadGetCurrentThread(void);    /* poll/yield -- 0 if pending */
+ extern void  _threadSwitch(void);    /* yield */
+ extern u32   fn_800BE31C(void);    /* rand or tick */
+@@ -144,7 +144,7 @@ extern void fn_800D4604(u32 layer);
+ extern void fn_800D377C(u32 state);
+ extern void fn_800D9B24(u16* left, u16* top, u16* right, u16* bottom);
+ extern void fn_800D9AF0(u16* left, u16* top, u16* right, u16* bottom);
+-extern void fn_800D258C(u32 camera);
++
+ extern u32 GStextureGetXsize(u32 texture);
+ extern u32 GStextureGetYsize(u32 texture);
+ extern void gfxSetScissor(u16 left, u16 top, u16 right, u16 bottom);
+@@ -195,7 +195,7 @@ extern void fn_80101B90(void);
+ extern void fn_80101D5C(void);
+ extern void fn_80101D8C(void);
+ extern void fn_80101FB8(u8 param);
+-extern void menuGetOffScreenFlag(void);
++
+ extern void menuReleaseOffScreen(f32 f1);
+ extern void menuCreateOffScreen(f32 param);
+ extern s32 menuGetSelectItemNum(void);
+@@ -211,7 +211,7 @@ extern void fn_801024E8();
+ extern void menuClose();
+ extern s32 menuCloseCustom(void* p, u32 mode, u8 wait);
+ extern s32 menuIsCheck(s32 param);
+-extern void menuOpen();
++
+ extern void menuOpenCustom(void* p, u32 r4, s32 r5, s32 r6, void* r7, s32 r8, ...);
+ extern void menuSetPosition(void* p, s16 a, s16 b);
+ extern void menuButtonNormal(void* p);
+diff --git a/src/game/menu_offscreen.c b/src/game/menu_offscreen.c
+index b46564b..130635f 100644
+--- a/src/game/menu_offscreen.c
++++ b/src/game/menu_offscreen.c
+@@ -26,7 +26,7 @@ extern void  GSlogWrite(const char* fmt, ...);         /* OSReport / GSlog */
+ /* GSmem */
+ extern u16   _toolentryAlloc__FUl(u32 size);                     /* GSmemAllocRaw */
+ extern void* GSmemLock(u16 handle);                   /* GSmemGetPtr */
+-extern void* fn_800E24B0(u16 handle);                   /* GSmemLock */
++                   /* GSmemLock */
+ extern void  GSmemFree(u16 handle);                   /* GSmemFree */
+ 
+ /* GSgfx state */
+@@ -64,7 +64,7 @@ extern void* menuItemBiosGetPtr(s16 idx); /* node by index */
+ extern void* menuSeBiosGetPtr(s32);
+ extern u16   menuSeTableLookup(void*, s32);
+ extern void* menuSpriteBiosGetPtr(s32);
+-extern int   soundStartSE(u16);
++
+ extern s32   GSthreadGetCurrentThread(void);    /* poll/yield -- 0 if pending */
+ extern void  _threadSwitch(void);    /* yield */
+ extern u32   fn_800BE31C(void);    /* rand or tick */
+@@ -177,7 +177,7 @@ extern void fn_80101B90(void);
+ extern void fn_80101D5C(void);
+ extern void fn_80101D8C(void);
+ extern void fn_80101FB8(u8 param);
+-extern void menuGetOffScreenFlag(void);
++
+ extern void menuReleaseOffScreen(f32 f1);
+ extern void menuCreateOffScreen(f32 param);
+ extern s32 menuGetSelectItemNum(void);
+@@ -193,7 +193,7 @@ extern void fn_801024E8();
+ extern void menuClose();
+ extern s32 menuCloseCustom(void* p, u32 mode, u8 wait);
+ extern s32 menuIsCheck(s32 param);
+-extern void menuOpen();
++
+ extern void menuOpenCustom(void* p, u32 r4, s32 r5, s32 r6, void* r7, s32 r8, ...);
+ extern void menuSetPosition(void* p, s16 a, s16 b);
+ extern void menuButtonNormal(void* p);
+diff --git a/src/game/menu_r50_80102014_prefix.c b/src/game/menu_r50_80102014_prefix.c
+index 59cb4a2..d214d30 100644
+--- a/src/game/menu_r50_80102014_prefix.c
++++ b/src/game/menu_r50_80102014_prefix.c
+@@ -128,7 +128,7 @@ extern void fn_800FE35C(void);
+ extern void spriteSetEnv(void);
+ extern u16 menuSeTableLookup(void*, s32);
+ extern void cmsRunSync(void*, u32, ...);
+-extern int soundStartSE(u16);
++
+ 
+ extern const MenuData* menuDataBiosGetPtr(u32 id);
+ extern const MenuItem* menuItemBiosGetPtr(u32 itemId);
+@@ -163,8 +163,8 @@ extern void winSeqMoveMenu(MenuWindow* window);
+ extern void menuCursorNormal(MenuWindow* window);
+ 
+ /* 0x80102014 | 0x24 */
+-void menuGetOffScreenFlag(void) {
+-    menuOffScreenCheckEnable(0);
++u32 menuGetOffScreenFlag(void) {
++    return (u32)menuOffScreenCheckEnable(0);
+ }
+ 
+ /* 0x80102038 | 0x34 */
+@@ -396,8 +396,8 @@ s32 menuOpenCustom(u32 menu_id, u32 parent_id, s32* cursor_out,
+                    u32 close_flags, u8 check_cursor, s32 open_param, ...);
+ 
+ /* 0x8010264C | 0x58 */
+-void menuOpen(u32 menu_id, u8 check_cursor) {
+-    menuOpenCustom(menu_id, windowGetActiveID(), NULL, 0, check_cursor, 0);
++u32 menuOpen(u32 menu_id, u8 check_cursor) {
++    return (u32)menuOpenCustom(menu_id, windowGetActiveID(), NULL, 0, check_cursor, 0);
+ }
+ 
+ /* 0x801026A4 | 0x1C4 */
+diff --git a/src/game/window.c b/src/game/window.c
+index 759ddfc..b53990b 100644
+--- a/src/game/window.c
++++ b/src/game/window.c
+@@ -15,7 +15,7 @@ typedef struct WindowWork {
+ 
+ extern u16 _toolentryAlloc__FUl(u32 size);
+ extern void* GSmemLock(u16 handle);
+-extern void* fn_800E24B0(u16 handle);
++
+ extern void GSmemFree(u16 handle);
+ 
+ /* 0x80103FFC | 0xA4: free the window's memory block, then allocate size
+diff --git a/src/game/window_exact_8010474C.c b/src/game/window_exact_8010474C.c
+index 6b45228..15909c2 100644
+--- a/src/game/window_exact_8010474C.c
++++ b/src/game/window_exact_8010474C.c
+@@ -17,7 +17,7 @@ extern u8 lbl_80404ACC[];
+ 
+ extern u8* menuDataBiosGetPtr(void* key);
+ extern void winSpriteRelease(void* head);
+-extern void* fn_800E24B0(u16 handle); /* GSmemLock */
++ /* GSmemLock */
+ extern void GSmemFree(u16 handle);  /* GSmemFree */
+ 
+ typedef void (*WindowCallback)(u8* window);
+diff --git a/src/game/window_residual_body.c b/src/game/window_residual_body.c
+index f76b825..1fd55de 100644
+--- a/src/game/window_residual_body.c
++++ b/src/game/window_residual_body.c
+@@ -20,7 +20,7 @@ extern u32   GSmsgGetRect(void* message);
+ /* GSmem */
+ extern u16   _toolentryAlloc__FUl(u32 size);                     /* GSmemAllocRaw */
+ extern void* GSmemLock(u16 handle);                   /* GSmemGetPtr */
+-extern void* fn_800E24B0(u16 handle);                   /* GSmemLock */
++                   /* GSmemLock */
+ extern void  GSmemFree(u16 handle);                   /* GSmemFree */
+ 
+ /* GSgfx state */
+@@ -58,7 +58,7 @@ extern void* menuItemBiosGetPtr(s16 idx); /* node by index */
+ extern void* menuSeBiosGetPtr(s32);
+ extern u16   menuSeTableLookup(void*, s32);
+ extern void* menuSpriteBiosGetPtr(s32);
+-extern int   soundStartSE(u16);
++
+ extern u32   GSthreadGetCurrentThread(void);    /* poll/yield -- 0 if pending */
+ extern void  _threadSwitch(void);    /* yield */
+ extern u32   fn_800BE31C(void);    /* rand or tick */
+@@ -203,7 +203,7 @@ extern void fn_80101B90(void);
+ extern void fn_80101D5C(void);
+ extern void fn_80101D8C(void);
+ extern void fn_80101FB8(u8 param);
+-extern void menuGetOffScreenFlag(void);
++
+ extern void menuReleaseOffScreen(f32 f1);
+ extern void menuCreateOffScreen(f32 param);
+ extern s32 menuGetSelectItemNum(void);
+@@ -219,7 +219,7 @@ extern void fn_801024E8();
+ extern void menuClose();
+ extern s32 menuCloseCustom(void* p, u32 mode, u8 wait);
+ extern s32 menuIsCheck(s32 param);
+-extern void menuOpen();
++
+ extern void menuOpenCustom(void* p, u32 r4, s32 r5, s32 r6, void* r7, s32 r8, ...);
+ extern void menuSetPosition(void* p, s16 a, s16 b);
+ extern void menuButtonNormal(void* p);

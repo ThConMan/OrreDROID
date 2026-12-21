@@ -1,0 +1,28 @@
+# XD crashed as Mt. Battle's zone leaders' battles began (Vander, the tenth trainer): the blur ball wipe. Its hook set
+# its spin angle only on a frame the effect steps, and passed it to _fadeEffectSnapshotTex on every frame. On the console
+# the other branch was rare (no time passed) and drew with whatever the register held; at 60 fps colo_fade_step skips
+# every other frame, and clang takes the uninitialized angle passed on as undefined behaviour: it left out the rest of
+# the function after GSgfxEndBackFBCapture, so the hook ran on into the next function in the binary,
+# fadeEffectHookFunction_dist_zoom_in_Init, which set the distortion zoom hook and returned through the blur ball's own
+# locals (SIGSEGV at fadeSetFunctionOnly's ret, under fadeDaemon). The angle comes from the hook's time alone, so it is
+# set on every frame; only the frame count and the capture still follow the step.
+diff --git a/src/game/pxdvs/app/fade/fade_effect.cpp b/src/game/pxdvs/app/fade/fade_effect.cpp
+--- a/src/game/pxdvs/app/fade/fade_effect.cpp
++++ b/src/game/pxdvs/app/fade/fade_effect.cpp
+@@ -2756,12 +2756,12 @@ static bool fadeEffectHookFunction_blur_ball(GSgfxLayerID id, bool pending, f32
+     f32 progress = elapsed / duration;
+     f32 ang;
+     f32 hprogress = hookElapsed / hookDuration;
++    ang = 4.0f * hprogress;
++    if (_fadeEffectWork.unk0C == 0) {
++        ang *= -1.0f;
++    }
+     if (colo_fade_step()) {
+-        ang = 4.0f * hprogress;
+         _fadeEffectWork.frame++;
+-        if (_fadeEffectWork.unk0C == 0) {
+-            ang *= -1.0f;
+-        }
+         GSgfxBeginBackFBCapture((GStexture*)tex, _myBackFB, 0);
+     } else {
+         GSgfxEndBackFBCapture((GStexture*)tex);

@@ -1,0 +1,122 @@
+# Hidden Power shows its own type on XD's menus (host/hiddenpower.c): the move's row in the move table is Normal, so
+# every screen that draws a Pokemon's moves showed Hidden Power as NORMAL, though the battle uses the type the
+# Pokemon's IVs give it (pokemonGetMezamerupower). Where a screen asks the move table for the type of a move of a
+# Pokemon it has (the battle's move window and versus panels through pokemonToMenuWazaStatus, the summary's moves and
+# the matchups of the move under its cursor, the versus battle's Pokemon screens and Battle Mode's), it asks
+# colo_hidden_power_shown_type, which gives Hidden Power's type from the Pokemon and any other move's as it was. Only
+# what is drawn changes.
+diff --git a/src/game/menuCB_Sub1.cpp b/src/game/menuCB_Sub1.cpp
+index 1c70ea7..b2ad8c5 100644
+--- a/src/game/menuCB_Sub1.cpp
++++ b/src/game/menuCB_Sub1.cpp
+@@ -2054,6 +2054,7 @@ void menuCBPokemonWazaNAME(CBWin* win, u32 type, u32 index, u32 slot) {
+     }
+ }
+ 
++extern "C" unsigned int colo_hidden_power_shown_type(void* pokemon, unsigned int move, unsigned int type);   /* port: Hidden Power's own type (host/hiddenpower.c) */
+ void menuCBPokemonWazaTYPE(CBWin* win, u32 type, u32 index, u32 slot) {
+     s32 sprite;
+     Pokemon* p = menuCBPokemonPtrGet(type, index);
+@@ -2068,7 +2069,7 @@ void menuCBPokemonWazaTYPE(CBWin* win, u32 type, u32 index, u32 slot) {
+             sprite = 0x193;
+             break;
+         default:
+-            sprite = zokuseiBiosGetSmallSpriteID(wazaGetStatus(0, waza, 3, 0));
++            sprite = zokuseiBiosGetSmallSpriteID(colo_hidden_power_shown_type(p, waza, wazaGetStatus(0, waza, 3, 0)));
+             break;
+         }
+         if ((u32)sprite != 0) {
+diff --git a/src/game/menuFight.cpp b/src/game/menuFight.cpp
+index bcb3707..e7d8f94 100644
+--- a/src/game/menuFight.cpp
++++ b/src/game/menuFight.cpp
+@@ -2879,6 +2879,7 @@ void menuFightDrawSecretPokemon(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
+     }
+ }
+ 
++extern "C" unsigned int colo_hidden_power_shown_type(void* pokemon, unsigned int move, unsigned int type);   /* port: Hidden Power's own type (host/hiddenpower.c) */
+ void menuFightDrawSecretPokemonStatus(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
+ {
+     u32 color;
+@@ -2988,7 +2989,7 @@ void menuFightDrawSecretPokemonStatus(tagWINDOW_WORK* window, tagSPRITE_WORK* sp
+                 }
+                 u16 waza = pokemonGetStatus(pk, 0, 0x7f, slot);
+                 if (waza != 0) {
+-                    u16 spr = (u16)zokuseiBiosGetSpriteID(wazaGetStatus(0, waza, 3, 0));
++                    u16 spr = (u16)zokuseiBiosGetSpriteID(colo_hidden_power_shown_type(pk, waza, wazaGetStatus(0, waza, 3, 0)));
+                     windowDrawSprite(0, 0, window, spr, 0, winSpriteGetLayerID(window, sprite));
+                 }
+                 break;
+@@ -3462,7 +3463,7 @@ void menuFightDrawIPokemonStatus(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
+     case 0x161: {
+         u16 waza = pokemonGetStatus(pk, 0, 0x7f, idx);
+         if (waza != 0) {
+-            u16 spr = (u16)zokuseiBiosGetSpriteID(wazaGetStatus(0, waza, 3, 0));
++            u16 spr = (u16)zokuseiBiosGetSpriteID(colo_hidden_power_shown_type(pk, waza, wazaGetStatus(0, waza, 3, 0)));
+             windowDrawSprite(0, 0, window, spr, 0, winSpriteGetLayerID(window, sprite));
+         }
+         break;
+@@ -3513,7 +3514,7 @@ void menuFightDrawIPokemonStatus(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite)
+     case 0x196: {
+         u16 waza = pokemonGetStatus(pk, 0, 0x7f, idx);
+         if (waza != 0) {
+-            u16 spr = (u16)zokuseiBiosGetSpriteID(wazaGetStatus(0, waza, 3, 0));
++            u16 spr = (u16)zokuseiBiosGetSpriteID(colo_hidden_power_shown_type(pk, waza, wazaGetStatus(0, waza, 3, 0)));
+             windowDrawSprite(0, 0, window, spr, 0, winSpriteGetLayerID(window, sprite));
+         }
+         break;
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index 24517d9..c9965f2 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -875,6 +875,7 @@ void menuPokemonStatusButton(tagWINDOW_WORK* win) {
+ }
+ }
+ 
++extern "C" unsigned int colo_hidden_power_shown_type(void* pokemon, unsigned int move, unsigned int type);   /* port: Hidden Power's own type (host/hiddenpower.c) */
+ static s32 _menuPokemonStatusGetZokuseiSpriteID(u16 id) {
+     return (s32)zokuseiBiosGetSpriteID(id);
+ }
+@@ -1639,7 +1640,7 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+             waza = 0x7B;
+             break;
+         default:
+-            waza = _menuPokemonStatusGetZokuseiSpriteID((u16)wazaGetStatus(0, waza, 3, 0));
++            waza = _menuPokemonStatusGetZokuseiSpriteID((u16)colo_hidden_power_shown_type(pk, waza, wazaGetStatus(0, waza, 3, 0)));
+             if (_menuStatus.dark[idx] != 0) {
+                 if (idx != 0) {
+                     windowDrawSprite(7, 0x14, win, 0xF8, 0, winSpriteGetLayerID(win, sprite));
+@@ -1877,7 +1878,7 @@ void menuPokemonStatusDrawWaza(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+         switch (wazaDB_GetCompatible(wid)) {
+         case 1: {
+             u16 id;
+-            switch (zokuseiBiosGetWazaJoutai((u16)wazaGetStatus(0, wid, 3, 0), (u16)n)) {
++            switch (zokuseiBiosGetWazaJoutai((u16)colo_hidden_power_shown_type(pk, wid, wazaGetStatus(0, wid, 3, 0)), (u16)n)) {
+             case 0x3F:
+                 id = 0x35D;
+                 break;
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index b0edd0d..5ff6670 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -3586,6 +3586,7 @@ u8 pokemonCheckSetMonohiroi(Pokemon* pokemon)
+     return 0;
+ }
+ 
++extern "C" unsigned int colo_hidden_power_shown_type(void* pokemon, unsigned int move, unsigned int type);   /* port: Hidden Power's own type (host/hiddenpower.c) */
+ void pokemonToMenuWazaStatus(Pokemon* pokemon, MenuWazaStatus* status)
+ {
+     u16 waza;
+@@ -3605,10 +3606,10 @@ void pokemonToMenuWazaStatus(Pokemon* pokemon, MenuWazaStatus* status)
+             entry->pp = 0;
+         } else {
+             waza = pokemon_GetPokemonWazaDataId(pokemon, i);
+-            zokusei = (u32)wazaDB_GetZokuseiDataId(waza);
++            zokusei = (u8)colo_hidden_power_shown_type(pokemon, waza, (u32)wazaDB_GetZokuseiDataId(waza));
+             entry->name = GSmsgGetGSchar(wazaDB_GetName(waza));
+             entry->zokuseiName = GSmsgGetGSchar(zokuseiBiosGetName(zokusei));
+-            entry->zokusei = (u8)pokemonWazaGetZokusei(pokemon, i);
++            entry->zokusei = (u8)colo_hidden_power_shown_type(pokemon, waza, pokemonWazaGetZokusei(pokemon, i));
+             entry->maxPp = pokemonWazaGetMaxPP(pokemon, i);
+             entry->pp = pokemon_GetPokemonWazaPp(pokemon, i);
+         }

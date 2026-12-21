@@ -1,0 +1,46 @@
+# Text speed (host/textspeed.c's COLO_TEXT_SPEED): msgTaskDraw's step goes on past a character for as many more as the
+# setting gives (all of them up to the next stop for instant), and instant text has no typing sound. A control code still
+# ends the step (a page that waits for A, a timed pause, the end), so only the printing changes. With the setting unset a
+# step prints one character, as before.
+diff --git a/src/game/gs_msg.c b/src/game/gs_msg.c
+index 1f97ed3..5f7e6ff 100644
+--- a/src/game/gs_msg.c
++++ b/src/game/gs_msg.c
+@@ -1666,6 +1666,7 @@ s32 GSmsgInit(u16 taskCount, u16 fontCount) {
+  * arg1 and arg3 unnarrowed in their registers and truncates them at each
+  * test (clrlwi inside the loops), so they are word-sized here and cast at
+  * use; the K&R u8 form narrows once and hoists that out of the loop. */
++extern s32 colo_text_chars(void);   /* Port: text speed (host/textspeed.c) */
+ s32 msgTaskDraw(u8* arg0, u32 arg1, u32 arg2, u32 arg3)
+ { u32 colo_r3_1 = 0;
+     extern void gfxLoadTexture__c677(s32, u32);
+@@ -1743,7 +1744,10 @@ s32 msgTaskDraw(u8* arg0, u32 arg1, u32 arg2, u32 arg3)
+         if (!colo_whole_frame() && *(u32*)(arg0 + 0x30) == *(u32*)(arg0 + 0x2C)) {
+             msgSteps = 1;
+         }
++        /* Port: text speed (host/textspeed.c): this many characters each step, 0 for all of them, 1 as the game does */
++        s32 textChars = colo_text_chars();
+         for (loopCount = 0; (u32)loopCount < msgSteps; loopCount++) {
++            s32 textPrinted = 0;
+             for (;;) {
+                 code = GSmsgReadCode(arg0);
+                 if (code == 0) {
+@@ -1760,6 +1764,8 @@ s32 msgTaskDraw(u8* arg0, u32 arg1, u32 arg2, u32 arg3)
+                     continueFlag = 1;
+                     if ((u8)arg1 != 0) {
+                         continueFlag = 0;
++                    } else if (textChars != 1 && (textChars == 0 || ++textPrinted < textChars)) {
++                        continueFlag = 0;   /* Port: text speed, the next character this step too */
+                     }
+                     normalFlag = 1;
+                 }
+@@ -1835,6 +1841,9 @@ s32 msgTaskDraw(u8* arg0, u32 arg1, u32 arg2, u32 arg3)
+     if ((u8)arg1 != 0) {
+         normalFlag = 0;
+     }
++    if ((u8)arg3 == 0 && colo_text_chars() == 0) {
++        normalFlag = 0;   /* Port: instant text has no typing sound, as the game's own messages that show at once */
++    }
+     if (normalFlag != arg0[0x47] && colo_whole_frame()) {
+         soundId = (colo_r3_1 = (u32)msgGetSE(arg0[3]));
+         if (soundId != 0) {

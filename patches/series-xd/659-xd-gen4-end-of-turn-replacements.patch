@@ -1,0 +1,212 @@
+# Generation 4's replacements come out at the end of the turn in XD too (GitHub issue 295), as patches/series/190 does
+# for Colosseum. XD's engine (Ruby and Sapphire's, as Colosseum's) sends a fainted or snagged Pokemon's replacement out
+# as soon as the move that made it leave is over: the faint script (WS_ZENMETSU_CHECK, Colosseum's wsCmd24) runs after
+# each move and asks for the next Pokemon there. From Generation 4 on the replacement waits for the turn to end. Under
+# Generation 4's rules (host/gen4.c) the hooks here let it:
+# - WS_ZENMETSU_CHECK keeps its win and loss check, but its choosing and sending out pass over a slot whose trainer has
+# another Pokemon to send (colo_gen4_switch_waits, colo_gen4_slot_waits: in _fightSeqZenmetuCheckSubFightTrainer and
+# _fightSeqZenmetuCheckSubFightOutPokemon);
+# - _fightSeqGetExpCheckSub runs a faint's EXP script once, though the faint now waits through later moves' ends
+# (colo_gen4_faint_once);
+# - fightSeqTurnCheck sends them out once the turn's end is over, Trick Room's too (colo_gen4_turn_end_replacements);
+# - Wish (_fightSeqFloorJoutaiCheckSubNegaigoto) and Future Sight (_SideConditionCheck2SubMiraiyoti) count down at a
+# slot left empty till then, and one that falls due there is lost, as Platinum has it (colo_gen4_empty_slot_turn);
+# - fightSeqWazaExec, where the game's own stops a move with no one left to aim at without a word, asks host/gen4.c
+# whom Platinum aims it at then, or to say "But there was no target..." (colo_gen4_no_target); and a move another calls
+# (WS_YUBIWOHURU, WS_OUMU_CHECK, WS_SHIZENNOCHIKARA, WS_WAZASEQADRS) gets a target still there, or no target, the same
+# way (colo_gen4_called_script).
+# Without Generation 4's rules, and in a room for both games (crossplay), each hook answers as the game's own code does.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index 8382044..c3bd5d8 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -1,3 +1,8 @@
++/* port: Generation 4's replacements at the turn's end (host/gen4.c) */
++extern "C" {
++int colo_gen4_faint_once(void* out);
++void colo_gen4_empty_slot_turn(void* slot, unsigned int joutai, unsigned int kind);
++}
+ /* port: the turn's end by speed alone, under Generation 4's rules and with a Colosseum game (host/xd/online.c) */
+ extern "C" int colo_online_colosseum_turn_end(void);
+ /* port: Cherrim's forms (host/gen4.c) */
+@@ -2387,7 +2392,8 @@ static s32 _fightSeqGetExpCheckSubSoubiItemCheckTurn(void* arg, u16 id, void* us
+ 
+ static s32 _fightSeqGetExpCheckSub(void* arg, u16 id, void* userData) {
+     FightOutPokemon* p = (FightOutPokemon*)arg;
+-    if (fightOutPokemon_GetKizetuFlag(p) == 1) {
++    /* port: a faint waiting for the turn's end gets its EXP once, though this runs after every move (host/gen4.c) */
++    if (fightOutPokemon_GetKizetuFlag(p) == 1 && colo_gen4_faint_once(p)) {
+         fightFloor_SetKizetuPokemonPtr(0, p);
+         fightFloor_SetDefensePokemonPtr(0, p);
+         fightSeq_CallWazaSeq(WAZA_GetEXP);
+@@ -2450,6 +2456,7 @@ static s32 _SideConditionCheck2SubMiraiyoti(void* arg, u16 id, void* userData) {
+     u16 wazaId;
+     u32 targetId;
+     if (fightOutPokemonCheckFightOut(p) == 0) {
++        colo_gen4_empty_slot_turn(p, 0x34, 0);   /* port: Future Sight at an empty slot (host/gen4.c) */
+         return 1;
+     }
+     ServerStatusFlag = ServerStatusFlag | 0x01000000 | 0x20;
+@@ -3083,6 +3090,7 @@ static s32 _fightSeqFloorJoutaiCheckSubNegaigoto(void* arg, u16 id, void* userDa
+     s8 count;
+     s8 now;
+     if (fightOutPokemonCheckFightOut(p) == 0) {
++        colo_gen4_empty_slot_turn(p, 0x35, 1);   /* port: Wish at an empty slot (host/gen4.c) */
+         return 1;
+     }
+     if (fightOutPokemonIsJoutaiDataId(p, 0x35) == 1) {
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index c39c724..8665226 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -1,3 +1,8 @@
++/* port: Generation 4's replacements at the turn's end (host/gen4.c) */
++extern "C" {
++int colo_gen4_switch_waits(void);
++int colo_gen4_slot_waits(void* out);
++}
+ extern "C" int colo_gen6_infiltrated(void* side);   /* port: generation 6's Infiltrator gets past Safeguard and Mist (host/gen4.c) */
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" int colo_gen6_recoil(int dealt, unsigned int part);   /* port: generation 5 and 6's recoil (host/gen6_moves.inc) */
+@@ -1830,7 +1835,8 @@ void WS_ZENMETSU_CHECK(void) {
+             }
+         }
+     } else if (flag == 1) {
+-        if (fightFloorIsIrekaeFightOutPokemon(0) != 0) {
++        /* port: under Generation 4's rules a slot whose trainer has another to send waits for the turn's end */
++        if (fightFloorIsIrekaeFightOutPokemon(0) != 0 && !colo_gen4_switch_waits()) {
+             fightMainDebugMenu();
+             if (fightGetFightResultId() != 0) {
+                 fightSeq_NextWazaSeq(5);
+@@ -1866,6 +1872,7 @@ static s32 _fightSeqZenmetuCheckSubFightOutPokemon(void* p, u16 idx, void* data)
+     void* buff;
+     u8 kizetu;
+     u8 hokaku;
++    if (colo_gen4_slot_waits(pokemon)) return 1;   /* port: its next one comes out at the turn's end (host/gen4.c) */
+     fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0, pokemon);
+     fightFloorGetFightOutPokemonPtrToHeroPtr(0, pokemon);
+     motoFight = fightOutPokemon_GetMotoFightPokemonPtr(pokemon);
+@@ -1918,6 +1925,7 @@ static s32 _fightSeqZenmetuCheckSubFightTrainer(void* p, u16 idx, void* data) {
+     for (i = 0; i < num; i++) {
+         fop = (FightOutPokemon*)fightTrainer_GetFightoutPokemonPtr(trainer, i);
+         if (fop != 0 && fightOutPokemonCheckFightOut(fop) != 1 && fightOutPokemon_GetIrekaetaFlag(fop) != 1) {
++            if (colo_gen4_slot_waits(fop)) continue;   /* port: its next one comes out at the turn's end (host/gen4.c) */
+             u16 found = 0;
+             s16 entry;
+             if (fightTrainerSearchIrekaeFightPokemon(trainer, &found) == 0) {
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+index 8d7fd0e..3131b3e 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqSpAction.cpp
+@@ -1,3 +1,7 @@
++/* port: Generation 4's replacements at the turn's end (host/gen4.c) */
++extern "C" {
++void* colo_gen4_called_script(unsigned int effect);
++}
+ /* port: Illusion: the Pokemon one in disguise looks like (host/gen6_abilities.inc) */
+ extern "C" unsigned int colo_gen6_illusion_disguise(void* trainer, void* fightPokemon);
+ /* port: Generation 4 (host/gen4.c) */
+@@ -581,7 +585,7 @@ void WS_WAZASEQADRS(void) {
+         fightWaza_SetMotoWazaDataId(waza, wazaId);
+         fightWazaSetUseWazaStatus(waza, wazaId);
+     }
+-    fightSeq_JumpWazaSeq(colo_effect_script(seqId));   /* port: host/gen4.c */
++    fightSeq_JumpWazaSeq(colo_gen4_called_script(seqId));   /* port: a move another calls, at a target still there (host/gen4.c) */
+ }
+ 
+ void WS_BALL_GAUGE_OFF(void) {
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+index 46e9085..6278e01 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+@@ -1,3 +1,8 @@
++/* port: Generation 4's replacements at the turn's end (host/gen4.c) */
++extern "C" {
++void colo_gen4_turn_end_replacements(void);
++unsigned int colo_gen4_no_target(void* attacker, void* target, unsigned int move, void* context);
++}
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ void colo_gen4_turn_end_trick_room(void);
+@@ -1375,6 +1380,7 @@ void fightSeqWazaExec(void* floor, u16 wazaId) {
+         }
+     }
+     if (!fightOutPokemonCheckFightOut(defense)) {
++        FightOutPokemon* chosen = defense;   /* port: the target chosen (host/gen4.c's colo_gen4_no_target) */
+         if (attackSide == defenseSide) {
+             defense = fightTargetGetPtrAsNowFightType(0xF, attack);
+             if (fightOutPokemonCheckFightOut(defense)) {
+@@ -1386,9 +1392,16 @@ void fightSeqWazaExec(void* floor, u16 wazaId) {
+             if (fightOutPokemonCheckFightOut(defense)) {
+                 goto found;
+             }
+-            return;
+         }
+-        return;
++        {
++            /* port: no one left to aim at. Under Generation 4's rules the move goes on at whom Platinum aims it then (its
++             * BattleSystem_Defender: a side's or the field's moves, a two-turn move's charging turn), or it is "But there
++             * was no target..." (1); the game's own stops here (0) (host/gen4.c) */
++            unsigned int aim = colo_gen4_no_target(attack, chosen, wazaId, floor);
++            if (aim == 1) goto no_target_close;
++            if (aim == 0) return;
++            defense = (FightOutPokemon*)aim;
++        }
+     found:
+         fightFloor_SetDefPokemonAndAtkFightWazaTargetId(0, defense);
+         fightTargetGetPtrAsNowFightType(2, defense);
+@@ -1398,6 +1411,7 @@ void fightSeqWazaExec(void* floor, u16 wazaId) {
+     fightMsgctrlSetValue(0x28, GSmsgGetGSchar(wazaDB_GetName(wazaId)));
+     colo_gen4_move_starts(0, wazaId);   /* port: Generation 4's state for the move, once it goes ahead (host/gen4.c) */
+     fightSeq_CallWazaSeqCustom(floor, colo_effect_script(seq), 1);   /* port: the game's effects, then a later generation's */
++no_target_close:
+     wazaSequenceSysFreeAllWaza();
+     fightMenuAllFightTrainerCloseStatusMenu(0);
+     fightMenuAllFightOutPokemonCloseStatusMenu(0);
+@@ -1656,6 +1670,7 @@ void fightSeqTurnCheck(void) {
+     fightSeqSideJoutaiCheck2();
+     }
+     colo_gen4_turn_end_trick_room();   /* port: Trick Room, after each Pokemon's (host/gen4.c) */
++    colo_gen4_turn_end_replacements();   /* port: Generation 4's replacements come out now (host/gen4.c) */
+     fightSeqClearOneTurnCount(0);
+     ServerStatusFlag &= ~0x200;
+     ServerStatusFlag &= ~0x80000;
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+index f1484a8..9acfb08 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+@@ -1,3 +1,7 @@
++/* port: Generation 4's replacements at the turn's end (host/gen4.c) */
++extern "C" {
++void* colo_gen4_called_script(unsigned int effect);
++}
+ extern "C" int colo_gen6_infiltrated(void* side);   /* port: generation 6's Infiltrator gets past Mist (host/gen4.c) */
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+@@ -1291,7 +1295,7 @@ void WS_SHIZENNOCHIKARA(void) {
+     fightFloor_SetDefPokemonAndAtkFightWazaTargetId(0, d);
+     ServerStatusFlag &= ~0x400;
+     fightSeq_CallWazaSeq(WAZA_ShizennochikaraHitMsg);
+-    fightSeq_JumpWazaSeq(colo_effect_script(seq));   /* port: host/gen4.c */
++    fightSeq_JumpWazaSeq(colo_gen4_called_script(seq));   /* port: a move another calls, at a target still there (host/gen4.c) */
+ }
+ }
+ 
+@@ -2708,7 +2712,7 @@ void WS_YUBIWOHURU(void) {
+     fightWazaSetUseWazaStatus(fw, waza);
+     FightOutPokemon* target = fightSeqSelectDefensePokemonPtr(atk, waza, type, 0, 1, 1, -1);
+     fightFloor_SetDefPokemonAndAtkFightWazaTargetId(0, target);
+-    fightSeq_JumpWazaSeq(colo_effect_script(wazaDB_GetSeqId(waza)));   /* port: host/gen4.c */
++    fightSeq_JumpWazaSeq(colo_gen4_called_script(wazaDB_GetSeqId(waza)));   /* port: a move another calls, at a target still there (host/gen4.c) */
+ }
+ }
+ 
+@@ -3954,7 +3958,7 @@ use:
+         FightOutPokemon* d = fightSeqSelectDefensePokemonPtr(atk, waza, type, 0, 1, 1, -1);
+         fightFloor_SetDefPokemonAndAtkFightWazaTargetId(0, d);
+     }
+-    fightSeq_JumpWazaSeq(colo_effect_script(wazaDB_GetSeqId(waza)));   /* port: host/gen4.c (Mirror Move) */
++    fightSeq_JumpWazaSeq(colo_gen4_called_script(wazaDB_GetSeqId(waza)));   /* port: a move another calls, at a target still there (host/gen4.c) */
+     return;
+ pick:
+     n = fightOutPokemonGetFightOutPokemonEnemyOumuWazaDataIdAry(atk, ary);

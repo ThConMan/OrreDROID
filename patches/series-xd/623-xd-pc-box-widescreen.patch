@@ -1,0 +1,113 @@
+# XD's Pokemon Storage on a wide frame. Turning a box page slides the boxes across the box window to and from the 4:3
+# frame's right edge, which a 4:3 screen hides and a wide frame goes on past. The Pokemon icons were kept to the box by a
+# scissor ending at that edge (drawBoxArea: x 218 to 640), so a box's wallpaper slid in past it with no Pokemon, which
+# then appeared one column at a time as they crossed into the 4:3 frame; on a wide frame the scissor now runs to the
+# frame's own right edge. And the renderer carries the window's black panel and the bar above it out to the frame's edge
+# only while they stay put, so as a box slid, the backdrop's continuation (its last column drawn out in streaks) showed
+# in the gap beside it; while the boxes slide, the window is also drawn at rest, clipped to the part of the frame past
+# the 4:3 edge, so that only its continuation shows there, black as at rest. On a 4:3 frame nothing changes.
+diff --git a/src/game/menuPcBoxPokemon.cpp b/src/game/menuPcBoxPokemon.cpp
+index 1d98006..b762cd9 100644
+--- a/src/game/menuPcBoxPokemon.cpp
++++ b/src/game/menuPcBoxPokemon.cpp
+@@ -463,6 +463,9 @@ void thisNew();
+ 
+ void menuPtWindowWorkDraw(s32);
+ void menuPtWindowWorkDraw(tagWINDOW_WORK*);
++#ifdef COLO_XD
++void menuPtWindowWorkDrawPrime(tagWINDOW_WORK*);   /* (port) a window's sprites, where it is now */
++#endif
+ tagSPRITE_WORK* menuPtSpriteWorkGetByItemID(tagWINDOW_WORK*, u32, s32);
+ tagSPRITE_WORK* menuPtSpriteWorkGetByItemID(s32, u32, s32);
+ MENU_ITEM_dd_* menuPtItemGetBySpriteWork(tagWINDOW_WORK*, tagSPRITE_WORK*);
+@@ -1631,11 +1634,54 @@ void CMenuPokemonLeave::animationStateUpdate()
+     }
+ }
+ 
++#ifdef COLO_XD
++/* (port) A page turn on a wide frame. The boxes slide across the box window (0x82) to and from the 4:3 frame's right
++ * edge, which a 4:3 screen hides; a wide frame goes on past it. There, at rest, the renderer carries the window's
++ * black panel and the bar above it out to the frame's edge (gx_render.cpp extendToSides), but not while they move,
++ * so as a box slid in or out, the backdrop's own continuation (its last column drawn out in streaks) showed in the gap
++ * past it. While the boxes slide, the window is drawn at rest too, clipped to the frame past the 4:3 edge: only its
++ * continuation shows there, black as at rest, under the boxes. On a 4:3 frame nothing changes. */
++extern "C" {
++s32 colo_xd_wide_right(void);   /* host/widescreen.c: the wide frame's right edge, as a 2D column (640 on a 4:3 frame) */
++void spriteSetScissorWidth(s32 layer, s32 w);
++s32 floorGetMenuLayerID(void);
++}
++
++static void drawBoxWindowEdgeAtRest()
++{
++    const s32 right = colo_xd_wide_right();
++    if (right <= 640) {
++        return;
++    }
++    tagWINDOW_WORK* w = (tagWINDOW_WORK*)windowSearchID(0x82);
++    if (w == 0) {
++        return;
++    }
++    const s32 layers[2] = { w->layer, floorGetMenuLayerID() };
++    w->x = 0;
++    for (int i = 0; i < 2; i++) {
++        spriteSetOffset(layers[i], 0, 0);
++        spriteSetScissor(layers[i], 0x280, 0, 0, 0x1E0);
++        spriteSetScissorWidth(layers[i], right - 0x280);
++        spriteSetEnv(layers[i]);
++    }
++    menuPtWindowWorkDrawPrime(w);
++    for (int i = 0; i < 2; i++) {
++        spriteSetOffset(layers[i], 0, 0);
++        spriteClearScissor(layers[i]);
++        spriteSetEnv(layers[i]);
++    }
++}
++#endif
++
+ void CMenuPokemonLeave::drawAll()
+ {
+     animationStateUpdate();
+     menuPtWindowWorkDraw(0x8AL);
+     if (animState.current == 5) {
++#ifdef COLO_XD
++        drawBoxWindowEdgeAtRest();
++#endif
+         int target = boxTarget;
+         if ((target + 1) % 8 == boxIndex) {
+             drawBoxArea(target, -scroll);
+@@ -1784,6 +1830,13 @@ void CMenuPokemonLeave::drawBoxArea(int box, float offset)
+     boxNameDraw(box, 0x82, 0x40E);
+     GSprimSetup2DRender(0);
+     spriteSetScissor(w->layer, 0xDA, 0, 0x1A6, 0x196);
++#ifdef COLO_XD
++    /* (port) the icons are kept to the box's columns up to the 4:3 frame's right edge, and on a wide frame up to its
++     * own, so they slide in and out with their box (drawAll) instead of showing only once inside the 4:3 frame */
++    if (colo_xd_wide_right() > 0x280) {
++        spriteSetScissorWidth(w->layer, colo_xd_wide_right() - 0xDA);
++    }
++#endif
+     CAnt* ant = boxAnt[box];
+     for (int i = 0; i < 30; ant++, i++) {
+         if (ant->a0 != 0) {
+diff --git a/src/game/pxdvs/GSAPI/GSmsg/sprite.cpp b/src/game/pxdvs/GSAPI/GSmsg/sprite.cpp
+index 88e77f8..e5e1458 100644
+--- a/src/game/pxdvs/GSAPI/GSmsg/sprite.cpp
++++ b/src/game/pxdvs/GSAPI/GSmsg/sprite.cpp
+@@ -121,6 +121,17 @@ void spriteSetScissor(s32 layer, s32 x, s32 y, s32 w, s32 h) {
+ }
+ #pragma pop
+ 
++#ifdef COLO_XD
++/* (port) After spriteSetScissor: its width as given, which spriteSetScissor clamps to 640, so that a scissor can run on
++ * past the 4:3 frame's right edge into a wide frame's (the PC box's page turn: menuPcBoxPokemon.cpp) */
++void spriteSetScissorWidth(s32 layer, s32 w) {
++    GSgfxLayer* l = GSgfxLayerFindByID(layer);
++    if (l != 0 && w > 0) {
++        (*(u16*)&l->hw.scissor[2]) = w;
++    }
++}
++#endif
++
+ void spriteClearEnv(s32 layer) {
+     GSgfxLayer* l = GSgfxLayerFindByID(layer);
+     _TargetLayer = l;

@@ -1,0 +1,48 @@
+# Linux build of the port (tools/ci/linux-build.sh): the executable as a download,
+# build/colosseum-linux-x86_64.tar.gz (run it with your own disc image: ./run.sh path/to/GC6E01.iso).
+# Ubuntu 24.04, so the executable runs on its glibc (2.39) and newer.
+stages: [build]
+
+# Only on master, once a merge request has merged: branches and merge requests get no pipeline.
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+build-linux:
+  stage: build
+  image: ubuntu:24.04
+  tags: [docker]
+  timeout: 1h
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+    GIT_DEPTH: "1"
+    COLO_CI_DEPS: $CI_PROJECT_DIR/.ci-deps
+    PIP_CACHE_DIR: $CI_PROJECT_DIR/.ci-deps/pip
+  cache:
+    key: ci-deps-linux
+    paths: [.ci-deps/]
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends build-essential cmake git python3 python3-venv rsync
+      ca-certificates libsdl2-dev libegl-dev file > /dev/null
+  script:
+    - tools/ci/linux-build.sh
+  artifacts:
+    name: colosseum-linux-x86_64-$CI_COMMIT_SHORT_SHA
+    paths:
+      - build/colosseum-linux-x86_64.tar.gz
+    expire_in: 30 days
+
+# Pokémon XD's Linux build, the same way (COLO_GAME=xd): build/xd-linux-x86_64.tar.gz (./run.sh needs a GXXE01 disc).
+build-linux-xd:
+  extends: build-linux
+  variables:
+    COLO_GAME: xd
+  cache:
+    key: ci-deps-linux-xd
+    paths: [.ci-deps/]
+  artifacts:
+    name: xd-linux-x86_64-$CI_COMMIT_SHORT_SHA
+    paths:
+      - build/xd-linux-x86_64.tar.gz
+    expire_in: 30 days

@@ -1,0 +1,145 @@
+# Setting a camera channel immediately (cameraSetPosition, cameraSetRotation/XYZ, cameraSetTargetPos/XYZ,
+# cameraSetTargetOfs/XYZ, cameraSetFov, or a zero-duration cameraMove*) stops any active CameraAnimation on that
+# channel, clearing CameraWork.moving once none remain.
+# Some cutscene scripts start a camera move without waiting on cameraMoveEndCheck(1), load one or more WZX effects from
+# the disc (wzx_ball_out_map during Zook's Zangoose cutscene in Gateon Port, four WZX loads in Kaminko's basement), and
+# then cut straight to cameraSetPosition/cameraSetRotationXYZ. On the console, optical disc read latency gave the
+# earlier move plenty of time to finish; on the port, disc reads finish immediately (host/dvd.c) and at 60/120 fps
+# GSfsys's frame-polled wait takes a half or a quarter as long, so the script's cut ran while the earlier move still
+# had frames left, and the next cameraUpdate overwrote the cut back to the previous shot's end (leaving Gateon Port
+# staring at the empty dock while Mr. Verich's group spawned in view, then spinning 360 degrees to reach them).
+# When an earlier move has already finished, stopping it is a no-op, so retail's behaviour is unchanged.
+diff --git a/src/game/pxdvs/app/camera/camera.cpp b/src/game/pxdvs/app/camera/camera.cpp
+index 38e0144..987cf5a 100644
+--- a/src/game/pxdvs/app/camera/camera.cpp
++++ b/src/game/pxdvs/app/camera/camera.cpp
+@@ -367,6 +367,20 @@ static inline bool _cameraIsMoving() {
+     return true;
+ }
+ 
++/* port: stopping the matching move when a script or caller snaps a camera channel avoids a leftover move from
++ * overwriting the new cut on the next frame. On the console optical disc reads (e.g. wzx_ball_out_map in Gateon Port
++ * or the four WZX loads in Kaminko's basement) held the script long enough for an earlier move started without
++ * cameraMoveEndCheck(1) to finish; on the port disc reads finish at once (host/dvd.c), and at 60/120 fps GSfsys's
++ * frame polls take half or a quarter as long, so cameraSetPosition/RotationXYZ ran with the old move still active and
++ * cameraUpdate snapped the camera back to the previous shot's end */
++template <typename T>
++static inline void _cameraStopAnim(CameraAnimation<T>& anim) {
++    anim.stop();
++    if (!_cameraIsMoving()) {
++        pCamWork->moving = 0;
++    }
++}
++
+ static const char* _cameraGetModuleName();
+ static u32 _cameraGetUID();
+ static u32 _cameraGetStateSize(FloorStateMode mode);
+@@ -434,6 +448,7 @@ f32 cameraGetHeight(void) {
+ }
+ 
+ void cameraSetFov(f32 fov) {
++    _cameraStopAnim(pCamWork->fovAnim);
+     if (fov < 3.0f) {
+         fov = 3.0f;
+     }
+@@ -472,6 +487,7 @@ void cameraSetHeight(f32 height) {
+ }
+ 
+ void cameraSetRotationXYZ(f32 x, f32 y, f32 z) {
++    _cameraStopAnim(pCamWork->rotationAnim);
+     GSvec rot(x, y, z);
+     _GScamera* cam = (_GScamera*)GSresGetResource(0, 0);
+     pCamWork->rotation = rot;
+@@ -479,10 +495,12 @@ void cameraSetRotationXYZ(f32 x, f32 y, f32 z) {
+ }
+ 
+ void cameraSetTargetPosXYZ(f32 x, f32 y, f32 z) {
++    _cameraStopAnim(pCamWork->targetPosAnim);
+     pCamWork->targetPos.set(x, y, z);
+ }
+ 
+ void cameraSetTargetOfsXYZ(f32 x, f32 y, f32 z) {
++    _cameraStopAnim(pCamWork->targetOfsAnim);
+     pCamWork->targetOfs.set(x, y, z);
+ }
+ 
+@@ -637,6 +655,7 @@ static inline void _cameraMoveTarget(u32 group, u32 id, f32 time) {
+         GSmodelGetPosition(model, &pos);
+     }
+     if (time < CAMERA_EPS && time > -CAMERA_EPS) {
++        _cameraStopAnim(pCamWork->targetPosAnim);
+         pCamWork->targetPos = pos;
+     } else {
+         pCamWork->moving = 1;
+@@ -646,6 +665,7 @@ static inline void _cameraMoveTarget(u32 group, u32 id, f32 time) {
+ 
+ static inline void _cameraMoveRotation(GSvec* rot, f32 time) {
+     if (time < CAMERA_EPS && time > -CAMERA_EPS) {
++        _cameraStopAnim(pCamWork->rotationAnim);
+         _GScamera* cam = (_GScamera*)GSresGetResource(0, 0);
+         pCamWork->rotation = *rot;
+         GScameraSetRotation(cam, rot);
+@@ -729,6 +749,7 @@ void cameraMoveFov(f32 fov, f32 time) {
+ void cameraMovePositionXYZ(f32 x, f32 y, f32 z, f32 time) {
+     GSvec pos(x, y, z);
+     if (time < CAMERA_EPS && time > -CAMERA_EPS) {
++        _cameraStopAnim(pCamWork->positionAnim);
+         pCamWork->position = pos;
+     } else {
+         pCamWork->moving = 1;
+@@ -738,6 +759,7 @@ void cameraMovePositionXYZ(f32 x, f32 y, f32 z, f32 time) {
+ 
+ void cameraMovePosition(void* unused, GSvec* pos, f32 time) {
+     if (time < CAMERA_EPS && time > -CAMERA_EPS) {
++        _cameraStopAnim(pCamWork->positionAnim);
+         pCamWork->position = *pos;
+     } else {
+         pCamWork->moving = 1;
+@@ -748,6 +770,7 @@ void cameraMovePosition(void* unused, GSvec* pos, f32 time) {
+ void cameraMoveTargetXYZ(f32 x, f32 y, f32 z, f32 time) {
+     GSvec pos(x, y, z);
+     if (time < CAMERA_EPS && time > -CAMERA_EPS) {
++        _cameraStopAnim(pCamWork->targetPosAnim);
+         pCamWork->targetPos = pos;
+     } else {
+         pCamWork->moving = 1;
+@@ -762,6 +785,7 @@ void cameraMoveTargetOfs(void* unused, GSvec* ofs, f32 time) {
+ 
+ void cameraMoveTargetPos(void* unused, GSvec* pos, f32 time) {
+     if (time < CAMERA_EPS && time > -CAMERA_EPS) {
++        _cameraStopAnim(pCamWork->targetPosAnim);
+         pCamWork->targetPos = *pos;
+     } else {
+         pCamWork->moving = 1;
+@@ -778,6 +802,7 @@ void cameraGetRotation(GSvec* rot) {
+ }
+ 
+ void cameraSetRotation(GSvec* rot) {
++    _cameraStopAnim(pCamWork->rotationAnim);
+     _GScamera* cam = (_GScamera*)GSresGetResource(0, 0);
+     pCamWork->rotation = *rot;
+     GScameraSetRotation(cam, rot);
+@@ -788,6 +813,7 @@ void cameraGetPosition(GSvec* pos) {
+ }
+ 
+ void cameraSetPosition(GSvec* pos) {
++    _cameraStopAnim(pCamWork->positionAnim);
+     pCamWork->position = *pos;
+ }
+ 
+@@ -796,6 +822,7 @@ void cameraGetTargetPos(GSvec* pos) {
+ }
+ 
+ void cameraSetTargetPos(GSvec* pos) {
++    _cameraStopAnim(pCamWork->targetPosAnim);
+     pCamWork->targetPos = *pos;
+ }
+ 
+@@ -804,6 +831,7 @@ void cameraGetTargetOfs(GSvec* ofs) {
+ }
+ 
+ void cameraSetTargetOfs(GSvec* ofs) {
++    _cameraStopAnim(pCamWork->targetOfsAnim);
+     pCamWork->targetOfs = *ofs;
+ }
+ 

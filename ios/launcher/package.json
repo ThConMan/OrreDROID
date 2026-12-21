@@ -1,0 +1,6 @@
+{
+  "name": "orreios-launcher",
+  "private": true,
+  "description": "What Orre Launcher needs to run inside OrreiOS",
+  "dependencies": { "jpeg-js": "0.4.4", "ws": "8.18.3" }
+}

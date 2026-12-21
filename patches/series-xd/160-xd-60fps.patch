@@ -1,0 +1,674 @@
+# 60 fps in XD, as in Colosseum (COLO_FPS, the launcher's Frame rate; host/sdk.c).
+# - XD locks its own frame rate (GSgfxVideoSetLockFrameRate): its floors, battles, world map and many fades hold each
+# frame for one more retrace (30 fps), its menus for none. The game keeps the rate it asked for; at 60 fps no frame
+# is held (colo_xd_lock_hold), and the game's clock, the time between two frames, keeps it at the console's speed.
+# - On the real clock a frame's time is rounded to whole retraces, what is left going to the next frame
+# (colo_xd_frame_time). The PC finishes frames up to a fifth of a retrace early or late, and the game cuts added-up
+# frame times to whole retraces (_fightMainWaitFrameSub, the HP and EXP bars): at 60 fps a frame of 0.98 counted
+# nothing, so battle messages and bars ran slower than at 30. Deterministic runs measure whole retraces already.
+# - What changes by a fixed amount once a frame goes by the console's frames (colo_console_frame: the frames the console
+# would have run; colo_xd_frame_part: the part of one each frame is), so at 60 fps it is as it is at 30:
+# - a Pokemon's idle blink (ModelSequence::Update) rolls only then. It rolled once a frame on the generator the
+# battle draws from, so at 60 fps Pokemon blinked twice as often and moved every roll after it on;
+# - the fades that lock to 30 fps (the battle wipes) step only then: a step is a fixed distance, so they moved twice
+# as fast;
+# - a camera move's ease in and out (CameraAnimation::updateAcceleration) and a person's head turn change speed by
+# their step times the part, so they ease as long as on the console;
+# - the sticks' smoothing (GSinputRead) eases over the console's frames, so the hero speeds up as on the console;
+# - a walker reaches the last point of its walk list within the console's step (_peopleMoveTypeList), not half of
+# it: held by collision just short of a point, it walked on the spot (Colosseum's walk-list fix, series 42);
+# - the hero's input lock after a floor change or a push (HeroMove.lockFrame) and how long an HP box stays up
+# (_fightUpdate) count the console's frames, and a field script's wait of more than one frame (Tiga command 0x12)
+# lasts as long as the console's frames. A wait of one frame stays one: scripts run the hero once a frame that way
+# (AppScript::cmpHero 0x11, heroMoveMain).
+# - The status boxes' colour pulse (menuUpdateStatusTime) adds a frame's time once a frame. The game skipped a time
+# equal to the last, so on frames of whole retraces its clock stopped (in every deterministic run too).
+# At 30 fps, and in scenes the console runs at 60, the console's frame and the port's are the same, and nothing else
+# changes; a deterministic run at 30 fps draws the same frames as before.
+diff --git a/src/game/menuFightStatus.cpp b/src/game/menuFightStatus.cpp
+index f6becc0..968f313 100644
+--- a/src/game/menuFightStatus.cpp
++++ b/src/game/menuFightStatus.cpp
+@@ -1,3 +1,5 @@
++/* port: once a frame (menuUpdateStatusTime) */
++extern "C" signed long pokecoloFrameCounter;
+ /* port: battle speed (host/battlespeed.c) */
+ extern "C" {
+ void colo_battle_anim(unsigned int what);
+@@ -823,7 +825,12 @@ s32 menuFightStatusCtrl(tagWINDOW_WORK* window) {
+ 
+ static void menuUpdateStatusTime(void) {
+     f32 time = timeGetLastFrameSec();
+-    if (time != menuStatusOldTime) {
++    /* port: once a frame. The game adds a frame's time once by skipping a time equal to the last, which on frames of
++     * whole retraces (host/sdk.c colo_xd_frame_time, and every deterministic run) stopped the clock that pulses the
++     * status boxes' colour */
++    static signed long lastFrame = -1;
++    if (pokecoloFrameCounter != lastFrame) {
++        lastFrame = pokecoloFrameCounter;
+         menuStatusOldTime = time;
+         menuStatusTime += time;
+     }
+diff --git a/src/game/pxdvs/GSAPI/GSScript/tiga.cpp b/src/game/pxdvs/GSAPI/GSScript/tiga.cpp
+index 5d7f504..8b45304 100644
+--- a/src/game/pxdvs/GSAPI/GSScript/tiga.cpp
++++ b/src/game/pxdvs/GSAPI/GSScript/tiga.cpp
+@@ -1,3 +1,5 @@
++/* port: 60 fps (host/sdk.c) */
++extern "C" float colo_xd_frame_part(void);
+ #include <game/ppcops.h>
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+@@ -1438,9 +1440,12 @@ bool Tiga::execMethod(int type, int cmd, tigaVariant* args, tigaVariant* result)
+             ret = true;
+             break;
+         case 0x12: {
+-            int i;
+-            for (i = 0; i < args[0].getInteger(); i++) {
++            /* port: a wait of more than one frame is as long as the console's frames (host/sdk.c); a wait of one stays
++             * one, as scripts run the hero once a frame that way (AppScript::cmpHero 0x11, heroMoveMain) */
++            f32 i;
++            for (i = 0.0f; i < (f32)args[0].getInteger();) {
+                 GSthreadSwitch();
++                i += args[0].getInteger() > 1 ? colo_xd_frame_part() : 1.0f;
+             }
+             break;
+         }
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/video.cpp b/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
+index 190c0c6..ea16aef 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/video.cpp
+@@ -2,6 +2,12 @@
+ extern "C" {
+ float colo_xd_clock_scale(void);
+ }
++/* port: 60 fps (host/sdk.c) */
++extern "C" {
++int colo_xd_lock_hold(int rate);
++void colo_xd_frame_start(unsigned int vsync, int rate, unsigned char active);
++float colo_xd_frame_time(float retraces);
++}
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ #include <dolphin/os.h>
+@@ -300,7 +306,7 @@ static inline bool setXFBReadyImpl(void* xfb) {
+             }
+         }
+         OSTime now = OSGetTime();
+-        _videoState.renderTime = (f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate) * colo_xd_clock_scale();   /* port: the game's clock runs at the battle speed or fast-forward's (host/battlespeed.c) */
++        _videoState.renderTime = colo_xd_frame_time((f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate) * colo_xd_clock_scale());   /* port: the game's clock runs at the battle speed or fast-forward's (host/battlespeed.c), in whole retraces (host/sdk.c) */
+         _videoState.lastTime = now;
+     }
+     e->state = 2;
+@@ -351,6 +357,7 @@ void GSgfxVideoSetViewport(f32 x, f32 y, f32 x2, f32 y2, bool b) {
+ 
+ void GSgfxVideoSetupNextFrame() {
+     _videoState.realTime = _videoState.renderTime;
++    colo_xd_frame_start(_videoState.vsyncCount, _videoState.lockRate, _videoState.lockActive);   /* port: which frames the console would run (host/sdk.c) */
+     _gcGlobalRegState.b0 = _videoState.viHeight >= _videoState.xfbHeight * 2;
+     _gcGlobalRegState.b1 = _videoState.fieldRendering;
+     *(u32*)gsgfxState |= 0x1400;
+@@ -440,7 +447,7 @@ bool GSgfxVideoSetXFBReady(void* xfb) {
+             }
+         }
+         OSTime now = OSGetTime();
+-        _videoState.renderTime = (f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate) * colo_xd_clock_scale();   /* port: the game's clock runs at the battle speed or fast-forward's (host/battlespeed.c) */
++        _videoState.renderTime = colo_xd_frame_time((f32)(now - _videoState.lastTime) / (f32)(OS_TIMER_CLOCK / _videoState.vsyncRate) * colo_xd_clock_scale());   /* port: the game's clock runs at the battle speed or fast-forward's (host/battlespeed.c), in whole retraces (host/sdk.c) */
+         _videoState.lastTime = now;
+     }
+     e->state = 2;
+@@ -487,7 +494,7 @@ void GSgfxVideoSetLockFrameRate(int rate) {
+         return;
+     }
+     st->lockRate = rate;
+-    st->lockCount = st->lockRate;
++    st->lockCount = colo_xd_lock_hold(st->lockRate);   /* port: at 60 fps no frame is held (host/sdk.c) */
+ }
+ }
+ 
+@@ -846,5 +853,5 @@ static void _videoPreRetraceFunc(u32 count) {
+     e->state = 1;
+     _videoState.cur->state = 3;
+     _videoState.cur = e;
+-    _videoState.lockCount = _videoState.lockRate;
++    _videoState.lockCount = colo_xd_lock_hold(_videoState.lockRate);   /* port: at 60 fps no frame is held (host/sdk.c) */
+ }
+diff --git a/src/game/pxdvs/GSAPI/GSinput/GSinput.cpp b/src/game/pxdvs/GSAPI/GSinput/GSinput.cpp
+index a7529f5..4ccb52e 100644
+--- a/src/game/pxdvs/GSAPI/GSinput/GSinput.cpp
++++ b/src/game/pxdvs/GSAPI/GSinput/GSinput.cpp
+@@ -1,3 +1,5 @@
++/* port: 60 fps (host/sdk.c) */
++extern "C" unsigned int colo_console_frame(void);
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ #include <dolphin/pad.h>
+@@ -297,7 +299,9 @@ s32 GSinputRead(s32 pad)
+         }
+         _inputInitRead = 0;
+     }
+-    _inputUpdateSmoothing(d);
++    if (colo_console_frame()) {   /* port: the sticks ease over the console's frames (host/sdk.c) */
++        _inputUpdateSmoothing(d);
++    }
+     _inputDoClamping(d);
+     _inputDoRepeat(d);
+     return d->connState;
+diff --git a/src/game/pxdvs/app/camera/camera.cpp b/src/game/pxdvs/app/camera/camera.cpp
+index d11a067..13304f0 100644
+--- a/src/game/pxdvs/app/camera/camera.cpp
++++ b/src/game/pxdvs/app/camera/camera.cpp
+@@ -1,3 +1,5 @@
++/* port: 60 fps (host/sdk.c) */
++extern "C" float colo_xd_frame_part(void);
+ #include <dolphin/types.h>
+ #include "game/gc_fused.h"
+ #include <game/gcptr.h>
+@@ -1462,7 +1464,7 @@ bool CameraAnimation<T>::updateAcceleration(f32 dt) {
+     _cameraLerp(&mCurrent, &mStart, &mEnd, mCount / mTime);
+     switch (mState) {
+     case 0:
+-        mSpeed += mAccelRate;
++        mSpeed += mAccelRate * colo_xd_frame_part();   /* port: the speed changes by this each frame the console runs */
+         if (mSpeed >= 1.0f) {
+             mState = 1;
+             mDecelTime = mTime - mCount;
+@@ -1474,7 +1476,7 @@ bool CameraAnimation<T>::updateAcceleration(f32 dt) {
+         }
+         break;
+     case 2:
+-        mSpeed -= mAccelRate;
++        mSpeed -= mAccelRate * colo_xd_frame_part();   /* port: (as above) */
+         if (mSpeed < mAccelRate) {
+             mSpeed = mAccelRate;
+         }
+diff --git a/src/game/pxdvs/app/fade/fade_effect.cpp b/src/game/pxdvs/app/fade/fade_effect.cpp
+index 8c2e391..df3e64e 100644
+--- a/src/game/pxdvs/app/fade/fade_effect.cpp
++++ b/src/game/pxdvs/app/fade/fade_effect.cpp
+@@ -59,6 +59,12 @@ GSgfxVF* GSgfxVFBuildTemp(s32, s32, s32, s32, s32, s32, s32, s32, s32);
+ GSgfxLayer* GSgfxLayerFindByID(GCsint id);
+ void GSlerpGetLinearInterpolationVector(GSvec* out, GSvec* a, GSvec* b, f32 t);
+ u32 timeGetLastFrameTime(void);
++unsigned int colo_console_frame(void);
++}
++/* port: the effects step once a frame the console runs. Those that lock the frame rate to 30 moved twice as fast at
++ * 60 fps, as a step is a fixed distance (host/sdk.c colo_console_frame) */
++static inline bool colo_fade_step(void) { return timeGetLastFrameTime() != 0 && colo_console_frame(); }
++extern "C" {
+ void* GSresGetResourceAllGroup(u32 id);
+ void GSgfxVideoSetLockFrameRate(int);
+ void fadeFluidInit(u32 columns, u32 rows, f32 cellSize, f32 calcStep, f32 waveLimit, f32 timeStep);
+@@ -636,7 +642,7 @@ static void _fadeEffectFunction_UDLR_FirstInit(GStexture* tex, u16 mode) {
+ static bool _fadeEffectFunction_UDLR_Main(GSgfxLayer* layer, bool pending, f32 elapsed, f32 duration, f32 hookElapsed, f32 hookDuration, GStexture* tex) {
+     f32 progress = elapsed / duration;
+     GSvec v;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeEffectWork.value += _fadeEffectWork.step;
+         if (_fadeEffectWork.step >= 0.0f) {
+@@ -682,7 +688,7 @@ static bool _fadeEffectFunction_UDLR_Main(GSgfxLayer* layer, bool pending, f32 e
+     }
+     f32 multiplier = -1.5f;
+     _fadeEffectSnapshotFadeFunction(layer, tex, &v, 1.0f, t * multiplier, progress, 0.4f);
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         GSgfxBeginBackFBCapture(tex, _myBackFB, 0);
+     } else {
+         GSgfxEndBackFBCapture(tex);
+@@ -818,7 +824,7 @@ static bool fadeEffectHookFunction_ball(GSgfxLayerID id, bool pending, f32 elaps
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeEffectWork.value += _fadeEffectWork.step;
+         if (_fadeEffectWork.value >= _fadeEffectWork.target) {
+@@ -849,7 +855,7 @@ static bool fadeEffectHookFunction_ball(GSgfxLayerID id, bool pending, f32 elaps
+         FADE_EFFECT_BALL* ball = &_fadeEffectBall[g * 12];
+         for (i = 11; i > 0; i--) {
+             FADE_EFFECT_BALL* b = &ball[i];
+-            if (timeGetLastFrameTime() != 0 && (_fadeEffectWork.frame & 3) == 0) {
++            if (colo_fade_step() && (_fadeEffectWork.frame & 3) == 0) {
+                 b->x = b[-1].x;
+                 b->y = b[-1].y;
+                 b->z = b[-1].z;
+@@ -858,7 +864,7 @@ static bool fadeEffectHookFunction_ball(GSgfxLayerID id, bool pending, f32 elaps
+             _dispball(layer, (GSvec*)b, 1.0f, b->w, (s32)(inv * b->a));
+         }
+         f32 w = ball->w;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             w += turn[g];
+             if (w <= 0.0f) {
+                 w += 360.0f;
+@@ -868,7 +874,7 @@ static bool fadeEffectHookFunction_ball(GSgfxLayerID id, bool pending, f32 elaps
+             ball->w = w;
+         }
+         f32 x = ball->x;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             x += move[g];
+             if (x > 896.0f) {
+                 x = 896.0f;
+@@ -939,7 +945,7 @@ static bool fadeEffectHookFunction_ball_second(GSgfxLayerID id, bool pending, f3
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeEffectWork.value += _fadeEffectWork.step;
+         if (_fadeEffectWork.value >= _fadeEffectWork.target) {
+@@ -970,7 +976,7 @@ static bool fadeEffectHookFunction_ball_second(GSgfxLayerID id, bool pending, f3
+         FADE_EFFECT_BALL* ball = &_fadeEffectBall[g * 12];
+         for (i = 11; i > 0; i--) {
+             FADE_EFFECT_BALL* b = &ball[i];
+-            if (timeGetLastFrameTime() != 0 && (_fadeEffectWork.frame & 3) == 0) {
++            if (colo_fade_step() && (_fadeEffectWork.frame & 3) == 0) {
+                 b->x = b[-1].x;
+                 b->y = b[-1].y;
+                 b->z = b[-1].z;
+@@ -988,12 +994,12 @@ static bool fadeEffectHookFunction_ball_second(GSgfxLayerID id, bool pending, f3
+         } else if (w >= 360.0f) {
+             w -= 360.0f;
+         }
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             ball->w = w;
+         }
+         x = ball->x;
+         x += move[g];
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             ball->x = x;
+         }
+         if (!(x > 790.0f) && !(x < -150.0f)) {
+@@ -1061,11 +1067,11 @@ static bool fadeEffectHookFunction_boss(GSgfxLayerID id, bool pending, f32 elaps
+         fadeFluidQuit();
+     }
+     f32 progress = elapsed / duration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+     }
+     if (pending == 1) {
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             fadeFluidEvaluate();
+         }
+         fadeFluidDisp((GStexture*)tex, progress, 0.0f);
+@@ -1129,7 +1135,7 @@ static bool fadeEffectHookFunction_boss_second(GSgfxLayerID id, bool pending, f3
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         GSgfxBeginBackFBCapture(t, _myBackFB, 0);
+     } else {
+@@ -1141,7 +1147,7 @@ static bool fadeEffectHookFunction_boss_second(GSgfxLayerID id, bool pending, f3
+         c.y = 240.0f;
+         c.z = 0.0f;
+         _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, 0.0f, fadeSqrtf(progress), 0.0f);
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             fadeFluidEvaluateSecond();
+         }
+         progress = progress * progress * progress * progress;
+@@ -1220,7 +1226,7 @@ static bool fadeEffectHookFunction_trainer(GSgfxLayerID id, bool pending, f32 el
+         GSgfxVFFree(_fadeEffectTrainer_vf);
+     }
+     f32 progress = elapsed / duration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeEffectWork.value += _fadeEffectWork.step;
+         if (_fadeEffectWork.step >= 0.0f) {
+@@ -1513,7 +1519,7 @@ static bool fadeEffectHookFunction_trainer(GSgfxLayerID id, bool pending, f32 el
+         GXFifoNV.f32 = v1;
+         layer->endSurface();
+     }
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         GSgfxBeginBackFBCapture(t, _myBackFB, 0);
+     } else {
+         GSgfxEndBackFBCapture(t);
+@@ -1764,7 +1770,7 @@ static bool fadeEffectHookFunction_bound_ball(GSgfxLayerID id, bool pending, f32
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+     }
+     _fadeEffectMaskFunction(layer, progress);
+@@ -1787,7 +1793,7 @@ static bool fadeEffectHookFunction_bound_ball(GSgfxLayerID id, bool pending, f32
+         f32 y;
+         f32 ang;
+         ang = e->w;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             if (e->vx > 0) {
+                 ang += 18.0f;
+             } else {
+@@ -1801,7 +1807,7 @@ static bool fadeEffectHookFunction_bound_ball(GSgfxLayerID id, bool pending, f32
+         }
+         e->w = ang;
+         x = e->x;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             x += e->vx;
+             if (x < 32.0f) {
+                 x = 32.0f;
+@@ -1813,7 +1819,7 @@ static bool fadeEffectHookFunction_bound_ball(GSgfxLayerID id, bool pending, f32
+         }
+         e->x = x;
+         y = e->y;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             y += e->vy;
+             if (y < 32.0f) {
+                 y = 32.0f;
+@@ -1971,7 +1977,7 @@ static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32
+         return pending;
+     }
+     progress = elapsed / duration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+     }
+     _fadeEffectMaskFunction(layer, progress);
+@@ -2142,7 +2148,7 @@ static bool fadeEffectHookFunction_slide_ball(GSgfxLayerID id, bool pending, f32
+             }
+         }
+         _disp_slide_ball(layer, e->x, e->y, xe, e->w, alpha);
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             e->x += e->vx;
+             e->w = 360.0f * (f32)e->x / 166.50441f;
+             if (e->vx > 0) {
+@@ -2274,7 +2280,7 @@ static bool fadeEffectHookFunction_dist_ball(GSgfxLayerID id, bool pending, f32
+         return pending;
+     }
+     progress = elapsed / duration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         GSgfxBeginBackFBCapture(t, _myBackFB, 0);
+     } else {
+@@ -2518,7 +2524,7 @@ static bool fadeEffectHookFunction_dist_ball(GSgfxLayerID id, bool pending, f32
+     f32 zero = 0.0f;
+     for (i = 0; i < 12; e++, i++) {
+         f32 ang = e->w;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             if ((f32)e->vx < 0.0f) {
+                 ang += 18.0f;
+             } else {
+@@ -2531,7 +2537,7 @@ static bool fadeEffectHookFunction_dist_ball(GSgfxLayerID id, bool pending, f32
+             }
+         }
+         e->w = ang;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             f32 x = (f32)e->x;
+             x += (f32)e->vx;
+             if (x < 32.0f) {
+@@ -2543,7 +2549,7 @@ static bool fadeEffectHookFunction_dist_ball(GSgfxLayerID id, bool pending, f32
+             }
+             e->x = x;
+         }
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             f32 y = (f32)e->y;
+             y += (f32)e->vy;
+             if (y < 32.0f) {
+@@ -2750,7 +2756,7 @@ static bool fadeEffectHookFunction_blur_ball(GSgfxLayerID id, bool pending, f32
+     f32 progress = elapsed / duration;
+     f32 ang;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         ang = 4.0f * hprogress;
+         _fadeEffectWork.frame++;
+         if (_fadeEffectWork.unk0C == 0) {
+@@ -2967,7 +2973,7 @@ static bool fadeEffectHookFunction_four_ball(GSgfxLayerID id, bool pending, f32
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeEffectWork.value += _fadeEffectWork.step;
+         if (_fadeEffectWork.value >= _fadeEffectWork.target) {
+@@ -2997,7 +3003,7 @@ static bool fadeEffectHookFunction_four_ball(GSgfxLayerID id, bool pending, f32
+         FADE_EFFECT_BALL* ball = &_fadeEffectBall[g * 12];
+         for (i = 11; i > 0; i--) {
+             FADE_EFFECT_BALL* b = &ball[i];
+-            if (timeGetLastFrameTime() != 0 && (_fadeEffectWork.frame % 3) == 0) {
++            if (colo_fade_step() && (_fadeEffectWork.frame % 3) == 0) {
+                 b->x = b[-1].x;
+                 b->y = b[-1].y;
+                 b->z = b[-1].z;
+@@ -3014,7 +3020,7 @@ static bool fadeEffectHookFunction_four_ball(GSgfxLayerID id, bool pending, f32
+             }
+         }
+         f32 w = ball->w;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             w += turn[g];
+             if (w <= 0.0f) {
+                 w += 360.0f;
+@@ -3024,7 +3030,7 @@ static bool fadeEffectHookFunction_four_ball(GSgfxLayerID id, bool pending, f32
+             ball->w = w;
+         }
+         f32 x = ball->x;
+-        if (timeGetLastFrameTime() != 0) {
++        if (colo_fade_step()) {
+             x += move[g];
+             ball->x = x;
+         }
+@@ -3169,7 +3175,7 @@ static bool fadeEffectHookFunction_distortion(GSgfxLayerID id, bool pending, f32
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeDistortionDo(GC_F2U32(10.0f - 3.0f * hprogress - 6.0f * progress));
+         GSgfxBeginBackFBCapture(t, _myBackFB, 0);
+     } else {
+@@ -3455,14 +3461,14 @@ static bool fadeEffectHookFunction_distortion_zoom(GSgfxLayerID id, bool pending
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         GSgfxBeginBackFBCapture(t, _myBackFB, 0);
+     } else {
+         GSgfxEndBackFBCapture(t);
+     }
+     _fadeEffectMaskFunction(layer, progress);
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeDistortionDoSecond(10, true);
+     }
+     f32 mtx[16];
+@@ -3694,7 +3700,7 @@ static bool fadeEffectHookFunction_distortion_yoko(GSgfxLayerID id, bool pending
+     }
+     f32 progress = elapsed / duration;
+     f32 hprogress = hookElapsed / hookDuration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeEffectWork.value += _fadeEffectWork.step;
+         if (_fadeEffectWork.step >= 0.0f) {
+@@ -3999,7 +4005,7 @@ static bool fadeEffectHookFunction_tear_off(GSgfxLayerID id, bool pending, f32 e
+     if (_fadeEffectFirstFlag == 0 && !pending) {
+         return pending;
+     }
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+     }
+     f32 mtx[16];
+@@ -4079,7 +4085,7 @@ static bool fadeEffectHookFunction_tear_off(GSgfxLayerID id, bool pending, f32 e
+         (*(u32*)&layer->dirty[1].texMask) |= 1;
+     }
+     int alpha = (s32)(255.0f * (1.0f - elapsed / duration));
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeTearOffWork.a -= 10;
+         _fadeTearOffWork.b += 10;
+     }
+@@ -4128,7 +4134,7 @@ static bool fadeEffectHookFunction_trainer_second(GSgfxLayerID id, bool pending,
+         return pending;
+     }
+     f32 progress = elapsed / duration;
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeEffectWork.value += _fadeEffectWork.step;
+         if (_fadeEffectWork.step >= 0.0f) {
+@@ -4616,7 +4622,7 @@ static bool fadeEffectHookFunction_distortion_strip_tate(GSgfxLayerID id, bool p
+     }
+     f32 progress = elapsed / duration;
+     _fadeEffectMaskFunction(layer, progress);
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         if (progress < 0.00001f) {
+             _fadeDistortionStripDoTate();
+         }
+@@ -4842,7 +4848,7 @@ static bool fadeEffectHookFunction_distortion_strip_yoko(GSgfxLayerID id, bool p
+     }
+     f32 progress = elapsed / duration;
+     _fadeEffectMaskFunction(layer, progress);
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         if (progress < 0.00001f) {
+             _fadeDistortionStripDoYoko();
+         }
+@@ -5652,7 +5658,7 @@ static bool fadeEffectHookFunction_virtual_hexa_decay(GSgfxLayerID id, bool pend
+         GSgfxEndBackFBCapture(t);
+         return pending;
+     }
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         GSgfxBeginBackFBCapture(t, _myBackFB, 0);
+     } else {
+         GSgfxEndBackFBCapture(t);
+@@ -5679,7 +5685,7 @@ static bool fadeEffectHookFunction_virtual_hexa_decay(GSgfxLayerID id, bool pend
+     _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, 0.0f, level, 0.5f);
+     c.x = 320.0f + 6.0f * hp;
+     _fadeEffectSnapshotFadeFunction(layer, t, &c, 1.0f, 0.0f, level, 0.666f);
+-    if (timeGetLastFrameTime() != 0) {
++    if (colo_fade_step()) {
+         _fadeEffectWork.frame++;
+         _fadeVirtualHexaDecayRibbonUpdate();
+         _fadeVirtualHexaDecayLineUpdate();
+diff --git a/src/game/pxdvs/app/fight/fight.cpp b/src/game/pxdvs/app/fight/fight.cpp
+index 6a24103..7b34179 100644
+--- a/src/game/pxdvs/app/fight/fight.cpp
++++ b/src/game/pxdvs/app/fight/fight.cpp
+@@ -1,3 +1,5 @@
++/* port: 60 fps (host/sdk.c) */
++extern "C" unsigned int colo_console_frame(void);
+ #include <dolphin/types.h>
+ #include <game/declspec.h>
+ #include <game/pcret.h>
+@@ -316,7 +318,9 @@ static void _fightUpdate(unsigned int, FloorEnterMode) {
+         menu = menus[i];
+         cnt = (s8)fightFloor_GetStatusMenuCnt((s32)menu);
+         if (cnt >= 0) {
+-            cnt--;
++            if (colo_console_frame()) {   /* port: how long an HP box stays up counts the console's frames (host/sdk.c) */
++                cnt--;
++            }
+             fightFloor_SetStatusMenuCnt(menu, cnt);
+             if (cnt <= 0) {
+                 if (menuIsCheck(menu) == 0) {
+diff --git a/src/game/pxdvs/app/hero/heroMove.cpp b/src/game/pxdvs/app/hero/heroMove.cpp
+index a47af83..82b349c 100644
+--- a/src/game/pxdvs/app/hero/heroMove.cpp
++++ b/src/game/pxdvs/app/hero/heroMove.cpp
+@@ -1,3 +1,5 @@
++/* port: 60 fps (host/sdk.c) */
++extern "C" unsigned int colo_console_frame(void);
+ #pragma optimization_level 3
+ #include <dolphin/types.h>
+ #include "game/gc_fused.h"
+@@ -986,7 +988,9 @@ s32 heroMoveMain() {
+         return 0;
+     }
+     if (HeroMove.lockFrame > 0) {
+-        HeroMove.lockFrame--;
++        if (colo_console_frame()) {   /* port: counted in the console's frames (host/sdk.c) */
++            HeroMove.lockFrame--;
++        }
+         return 0;
+     }
+     HeroMove.frameCounter = pokecoloFrameCounter;
+diff --git a/src/game/pxdvs/app/people/people.cpp b/src/game/pxdvs/app/people/people.cpp
+index 30bfbfa..d623454 100644
+--- a/src/game/pxdvs/app/people/people.cpp
++++ b/src/game/pxdvs/app/people/people.cpp
+@@ -1,3 +1,6 @@
++/* port: 60 fps (host/sdk.c) */
++extern "C" unsigned int colo_xd_console_frames(void);
++extern "C" float colo_xd_frame_part(void);
+ #include <dolphin/types.h>
+ #include "game/gc_fused.h"
+ #include <game/pcret.h>
+@@ -1603,7 +1606,9 @@ static void _peopleMoveTypeList(tagPeopleWork* work, bool loop) {
+         if ((work->pointIndex >= work->pointCount - 1 && work->moveType == 2) || work->f7C) {
+             dist = PSVECDistance(peopleBiosGetPosPtr(work), &work->destPos);
+             f32 vsync = (u8)GSgfxVideoGetVsyncRate();
+-            if (dist < peopleViewerGetPlaySpeedRate(work) * (speed * ((30.0f * (f32)(timeGetLastFrameTime())) / vsync))) {
++            /* port: within one of the console's steps. At 60 fps a scene the console runs at 30 takes steps half as
++             * long, so a walker held by collision just short of its last point never reached it (host/sdk.c) */
++            if (dist < peopleViewerGetPlaySpeedRate(work) * (speed * ((30.0f * (f32)(timeGetLastFrameTime() * colo_xd_console_frames())) / vsync))) {
+                 arrived = true;
+             }
+         } else {
+@@ -4023,7 +4028,7 @@ static void _peopleUpdateNeck(tagPeopleWork* work, f32 dist) {
+             work->neckF2 = 0;
+         } else if (len < work->neckThreshold) {
+             if (work->neckSpeed > 0.05) {
+-                work->neckSpeed -= 0.019634955f;
++                work->neckSpeed -= 0.019634955f * colo_xd_frame_part();   /* port: each frame the console runs */
+                 speed = work->neckSpeed;
+             } else {
+                 work->neckSpeed = 0.015707964f;
+@@ -4031,7 +4036,7 @@ static void _peopleUpdateNeck(tagPeopleWork* work, f32 dist) {
+             }
+         } else {
+             if (work->neckSpeed < work->neckSpeedMax) {
+-                work->neckSpeed += 0.0058904868f;
++                work->neckSpeed += 0.0058904868f * colo_xd_frame_part();   /* port: each frame the console runs */
+                 speed = work->neckSpeed;
+             } else {
+                 speed = work->neckSpeedMax;
+diff --git a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+index e983ac5..362209e 100644
+--- a/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/modelSequence.cpp
+@@ -1,3 +1,5 @@
++/* port: 60 fps (host/sdk.c) */
++extern "C" unsigned int colo_console_frame(void);
+ #if !defined(__MWERKS__) || defined(COLO_XD)
+ #include <game/psq.h>
+ #endif
+@@ -1453,7 +1455,9 @@ void ModelSequence::Update(f32 dt) {
+         } else if (m_unk8C->enabled != 0) {
+             m_unk4A += (u16)GC_F2U32(dt * (f32)GSgfxVideoGetVsyncRate());
+             u16 t = m_unk4A;
+-            if (t >= 10) {
++            /* port: this rolls once a frame, so at 60 fps a scene the console runs at 30 blinked twice as often and
++             * took twice the rolls (host/sdk.c colo_console_frame) */
++            if (t >= 10 && colo_console_frame()) {
+                 f32 chance;
+                 if (t >= 60) {
+                     if (t >= 180) {

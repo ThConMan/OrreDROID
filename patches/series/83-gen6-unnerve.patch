@@ -1,0 +1,20 @@
+Generation 6 Unnerve: a foe with it keeps a Pokemon from eating any Berry, as Showdown has it, not only the
+resist and pinch Berries the port checks itself (host/gen6_abilities.inc colo_gen6_unnerved_item).
+
+diff --git a/src/game/fight_range_8022BE2C.c b/src/game/fight_range_8022BE2C.c
+index 2c8aa71..84eda64 100644
+--- a/src/game/fight_range_8022BE2C.c
++++ b/src/game/fight_range_8022BE2C.c
+@@ -135,6 +135,12 @@ u32 fightOutPokemonDoSoubiItemCheck(u32 ctx, u8 mode) { u32 colo_r3_18 = 0; u32
+         extern s32 colo_gen4_pinch(u32 pokemon, u32 hold, s32 param);   /* port: Gluttony (host/gen4.c) */
+         c = colo_gen4_pinch(ctx, t2, c);
+     }
++    {
++        extern int colo_gen6_unnerved_item(u32 pokemon, u32 item);   /* port: Unnerve, all Berries (host/gen6_abilities.inc) */
++        if (colo_gen6_unnerved_item(ctx, t1)) {
++            return 0;
++        }
++    }
+     d = pokemonGetStatus(ctx, 0, 0xD9, 0);
+     e = fightOutPokemonGetPokemonPtr(ctx);
+     f = pokemonGetStatus(e, 0, 0x83, 0);

@@ -1,0 +1,39 @@
+# The Purify Chamber with Battle Revolution models (Replace all models; player report, Nov 22: "Fearow is in a weird spot
+# compared to the normal Pokemon and its size is quite small"). CMenuHologram sizes each Pokemon by its model's idle box
+# (menuGetPokemonScale: the biggest of its width and height made the same, by the size class and the Strategy Memo's
+# scale), and lowers the visitor by a table of species whose own models hover (modelVisitorSetYPosition: Fearow 9 down).
+# Most Battle Revolution models of Bulbasaur to Deoxys are the game's own models; a few are new ones of another shape.
+# Battle Revolution's Fearow stands with its wings spread: its idle box is twice as wide as the game's own Fearow, so it
+# was drawn at half the size, and the 9 that brought the game's hovering Fearow down to its plate sank this one into
+# it. colo_xd_hologram_fit (host/xd/hologram.c) gives such a model the size the game's own model of the species gets
+# (its scale times the two boxes' ratio), and the visitor its height: as low as the game put its own model's lowest
+# point, never above its plate. A model of the game's own shape, the game's own models and pack Pokemon are as before.
+--- a/src/game/menuHologram.cpp
++++ b/src/game/menuHologram.cpp
+@@ -325,6 +325,7 @@
+ void Sequence_SetPosition(void*, GSvec*);
+ void Sequence_SetRotation(void*, GSvec*);
+ void Sequence_SetScale(void*, GSvec*);
++f32 colo_xd_hologram_fit(u32 species, f32 scale, f32* y); /* port: host/xd/hologram.c (y: the guest address of a float) */
+ void Sequence_DoAnimation(void*, PCARG(u8, int));
+ void Sequence_Free(void*);
+ void WazaSequence_Start(void*, s32);
+@@ -683,6 +684,9 @@
+         y = -6.5f;
+         break;
+     }
++    /* port: a Battle Revolution model of another shape than the game's own model (Fearow's stands with its wings spread)
++     * as low as the game put its own model, at the size modelPokemonSetScale gives it (host/xd/hologram.c) */
++    colo_xd_hologram_fit(id, menuGetPokemonScale((GCuptr)slot->seq, id) * (f32)relivehall_data->scale / 100.0f, &y);
+     GSvec v(0.0f, y, 0.0f);
+     Sequence_SetPosition(slot->seq, &v);
+ }
+@@ -702,6 +706,8 @@
+     u16 id = p->getPokemonDataId();
+     f32 base = menuGetPokemonScale((GCuptr)slot->seq, id);
+     f32 s = base * (f32)relivehall_data->scale / 100.0f;
++    /* port: a Battle Revolution model of another shape than the game's own model is as big as the game's own (host/xd/hologram.c) */
++    s = colo_xd_hologram_fit(id, s, 0);
+     GSvec v(s, s, s);
+     Sequence_SetScale(slot->seq, &v);
+     return slot;

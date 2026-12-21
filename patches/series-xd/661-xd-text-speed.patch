@@ -1,0 +1,47 @@
+# Text speed (host/textspeed.c's COLO_TEXT_SPEED), as patches/series/661 does for Colosseum: _msgMainSub's step goes on
+# past a character for as many more as the setting gives (all of them up to the next stop for instant), and instant text
+# has no typing sound. A control code still ends the step (a page that waits for A, a timed pause, the end), and XD's own
+# hold-to-hurry (three steps a retrace while the button is held) multiplies it as before. With the setting unset a step
+# prints one character, as before.
+diff --git a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+index 32da7dc..8dc7bf3 100644
+--- a/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
++++ b/src/game/pxdvs/GSAPI/GSmsg/GSmsg.cpp
+@@ -2363,6 +2363,7 @@ static inline u32 msgGetTalkSE(MSG_TASK_WORK* t)
+     return se;
+ }
+ 
++extern "C" s32 colo_text_chars(void);   /* Port: text speed (host/textspeed.c) */
+ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
+ {
+     u16 code;
+@@ -2486,7 +2487,10 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
+ 
+     if (b == 0) {
+         s32 n = frames * (s8)speed;
++        /* Port: text speed (host/textspeed.c): this many characters each step, 0 for all of them, 1 as the game does */
++        s32 textChars = colo_text_chars();
+         for (i = 0; i < n; i++) {
++            s32 textPrinted = 0;
+             for (;;) {
+                 code = msgReadCode(t);
+                 if (code == 0) {
+@@ -2502,6 +2506,8 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
+                     cont = 1;
+                     if (layer != 0) {
+                         cont = 0;
++                    } else if (textChars != 1 && (textChars == 0 || ++textPrinted < textChars)) {
++                        cont = 0;   /* Port: text speed, the next character this step too */
+                     }
+                     normal = 1;
+                 }
+@@ -2574,6 +2580,9 @@ static s32 _msgMainSub(MSG_TASK_WORK* t, u8 layer, u32 a, bool b)
+     if (layer != 0) {
+         normal = 0;
+     }
++    if (b == 0 && colo_text_chars() == 0) {
++        normal = 0;   /* Port: instant text has no typing sound, as the game's own messages that show at once */
++    }
+     if (normal != t->talking && frames != 0) {   /* port: (not between retraces at 120 fps, as nothing is typed) */
+         u32 se = msgGetTalkSE(t);
+         if (se != 0) {

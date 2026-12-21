@@ -1,0 +1,161 @@
+# Pokemon sizes, a port feature (host/pokemonsize.c): a Pokemon's battle model is drawn at the size its personality
+# gives it. pokemonCreateSequence, fightOutPokemonCreateSequence when it changes form (Mega Evolution, Castform,
+# Transform), and fightGSfloorPopData when a battle rebuilds its models, say which Pokemon a model is
+# (colo_pokemon_size_model), and modelUpdateTransform gives the model's joint its scale times that size
+# (colo_model_size), so the size holds through the animations that set a model's scale themselves (coming out of the
+# ball, fainting). GSmodelFree forgets a freed model.
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+index c6f485a..d9a5be7 100644
+--- a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+@@ -1074,10 +1074,17 @@ void GSmodelAttachToGSpart(_GSmodel* model, GSpart* part, s32 mode, u8 inherit,
+     }
+ }
+ 
++#ifdef COLO_XD
++extern "C" void colo_model_size_forget(void* model);
++#endif
+ void GSmodelFree(_GSmodel* model) {
+     GSmaterial* material;
+     u32 count;
+ 
++#ifdef COLO_XD
++    colo_model_size_forget(model);   /* port: host/pokemonsize.c */
++#endif
++
+     GSgfxRenderWaitForDrawComplete();
+     modelShadowFreeModelList(model);
+     count = model->materialCount;
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/animation.cpp b/src/game/pxdvs/GSAPI/GSmodel/animation.cpp
+index e2ccef3..ab8a65e 100644
+--- a/src/game/pxdvs/GSAPI/GSmodel/animation.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/animation.cpp
+@@ -1337,8 +1337,16 @@ static inline void modelClampScale(f32* s) {
+     }
+ }
+ 
++#ifdef COLO_XD
++extern "C" f32 colo_model_size(void* model);
++#endif
+ void modelUpdateTransform(_GSmodel* model) {
+     HSD_JObj* jobj;
++#ifdef COLO_XD
++    /* port: a Pokemon's size (host/pokemonsize.c): the joint is drawn that much larger than the model's own scale */
++    GSvec sized;
++    f32 size;
++#endif
+ 
+     if (model->flags & 0x200) {
+         return;
+@@ -1348,12 +1356,21 @@ void modelUpdateTransform(_GSmodel* model) {
+     modelClampScale(&model->scale.x);
+     modelClampScale(&model->scale.y);
+     modelClampScale(&model->scale.z);
++#ifdef COLO_XD
++    size = colo_model_size(model);
++    sized.x = model->scale.x * size;
++    sized.y = model->scale.y * size;
++    sized.z = model->scale.z * size;
++#define COLO_MODEL_SCALE (&sized)
++#else
++#define COLO_MODEL_SCALE (&model->scale)
++#endif
+     if (model->flags & 0x80) {
+         Quaternion quat;
+         EulerToQuat(&model->rotation, &quat);
+         HSD_JObjSetTranslate(jobj, &model->position);
+         HSD_JObjSetRotation(jobj, &quat);
+-        HSD_JObjSetScale(jobj, &model->scale);
++        HSD_JObjSetScale(jobj, COLO_MODEL_SCALE);
+         _modelRecalcMatrixAll(jobj);
+     } else {
+         if (model->flags & 0x400) {
+@@ -1367,7 +1384,7 @@ void modelUpdateTransform(_GSmodel* model) {
+             HSD_JObjSetRotationX(jobj, model->rotation.x);
+             HSD_JObjSetRotationY(jobj, model->rotation.y);
+             HSD_JObjSetRotationZ(jobj, model->rotation.z);
+-            HSD_JObjSetScale(jobj, &model->scale);
++            HSD_JObjSetScale(jobj, COLO_MODEL_SCALE);
+         }
+         if (MODEL_FLAG(model, MODEL_ROOT_NULL)) {
+             HSD_JObjSetupMatrix(jobj->child);
+@@ -1375,6 +1392,7 @@ void modelUpdateTransform(_GSmodel* model) {
+         HSD_JObjSetupMatrix(jobj);
+     }
+     model->flags |= 0x200;
++#undef COLO_MODEL_SCALE
+ }
+ 
+ void modelUpdateAttachments(_GSmodel* model) {
+diff --git a/src/game/pxdvs/app/fight/fightGSfloor.cpp b/src/game/pxdvs/app/fight/fightGSfloor.cpp
+index bbcb53c..8e8c1ac 100644
+--- a/src/game/pxdvs/app/fight/fightGSfloor.cpp
++++ b/src/game/pxdvs/app/fight/fightGSfloor.cpp
+@@ -94,6 +94,10 @@ void Sequence_SetScale(GCuptr seq, GSvec* v);
+ void Sequence_SetFlipped(GCuptr seq, u8 flipped);
+ void Sequence_SetFlags(GCuptr seq, u8 flags);
+ void Sequence_SetVisibility(GCuptr seq, u32 visible);
++#ifdef COLO_XD
++void colo_pokemon_size_model(void* model, void* pokemon);
++void* fightOutPokemonGetPokemonPtr(void* fop);
++#endif
+ u8 Sequence_GetFlags(GCuptr seq);
+ u8 Sequence_IsFlipped(GCuptr seq);
+ u8 Sequence_IsRare(u32 seq);
+@@ -233,6 +237,10 @@ void fightGSfloorPopData(GSfloorPush* in) {
+ #endif
+         *p->bgSeq = seq;
+         model = Sequence_GetGSmodel(seq);
++#ifdef COLO_XD
++        /* port: its size (host/pokemonsize.c), as pokemonCreateSequence gives it */
++        colo_pokemon_size_model(model, fightOutPokemonGetPokemonPtr(PC_PTR(void*, p->target)));
++#endif
+         GSmodelPopState(model, &p->state);
+         GSmodelGetPosition(model, &v);
+         Sequence_SetPosition(seq, &v);
+diff --git a/src/game/pxdvs/app/fight/fightPokemon.cpp b/src/game/pxdvs/app/fight/fightPokemon.cpp
+index 80f5d38..fa3882d 100644
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -1337,6 +1337,7 @@ void fightOutPokemonRegWzxFree(FightOutPokemon* fop) {
+     }
+ }
+ 
++extern "C" void colo_pokemon_size_model(void* model, void* pokemon);   /* port: host/pokemonsize.c */
+ Sequence* fightOutPokemonCreateSequence(FightOutPokemon* fop, u16 tenki, s8 rare) {
+     Pokemon pokemon;
+     u32 rnd;
+@@ -1387,6 +1388,7 @@ Sequence* fightOutPokemonCreateSequence(FightOutPokemon* fop, u16 tenki, s8 rare
+         break;
+     }
+     Sequence* seq = Sequence_LoadPokemon(pkx, form, rare != 0);
++    if (seq) colo_pokemon_size_model(Sequence_GetGSmodel(seq), &pokemon);   /* port: its size again, from the personality it is drawn with */
+     pokemonSetSequenceStatus(&pokemon, seq);
+     fightOutPokemonRegWzxLoad(fop);
+     return seq;
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index 2ecf0ad..28de1e9 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -3206,6 +3206,8 @@ void pokemonSetSequenceStatus(Pokemon* pokemon, u32 sequence)
+ 
+ #ifdef COLO_XD
+ extern "C" u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);
++extern "C" void colo_pokemon_size_model(void* model, void* pokemon);
++extern "C" void* Sequence_GetGSmodel(void* seq);
+ #endif
+ u32 pokemonCreateSequence(FightPokemon* fightPokemon)
+ {
+@@ -3240,6 +3242,12 @@ u32 pokemonCreateSequence(FightPokemon* fightPokemon)
+     pkx = colo_gen6_pokemon_model(pokemon, dataId, pkx);
+ #endif
+     sequence = Sequence_LoadPokemon(pkx, rnd, pokemonCheckRare(pokemon));
++#ifdef COLO_XD
++    /* port: its model drawn at its size, whatever scale a move or animation gives it (host/pokemonsize.c) */
++    if (sequence != 0) {
++        colo_pokemon_size_model(Sequence_GetGSmodel(PC_PTR(void*, sequence)), pokemon);
++    }
++#endif
+     pokemonSetSequenceStatus(pokemon, sequence);
+     return sequence;
+ }

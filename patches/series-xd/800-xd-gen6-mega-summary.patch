@@ -1,0 +1,89 @@
+# XD's summary in battle shows a Pokemon that has Mega Evolved (or reverted to its Primal form) as that form, as the 3DS
+# games' summary does until the battle ends: its form's Attack, Defense, Sp. Atk, Sp. Def and Speed (its own level, IVs,
+# EVs and nature; HP is its own), its form's ability and its form's types (host/gen6_mega.inc colo_gen6_summary_stat,
+# _ability, _type; a type's picture by the type, zokuseiBiosGetSpriteID, only where the form's differs from the row's).
+# Its model is the form's through the menus' model (patch 641, colo_gen6_pokemon_model). Battle keeps a Mega Evolution in
+# G6Mon only (the Pokemon's stats, ability and species row are the base form's), so the summary, which reads those,
+# showed Mega Medicham with Medicham's stats. Outside battle, and for any other Pokemon, it is the game's.
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index b5531e5..42a9a9e 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -119,6 +119,10 @@ struct MENU_MODEL {
+ 
+ extern "C" {
+ void colo_xd_summary_category(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite, u32 waza);   /* host/movecategory.c */
++/* port: a Pokemon Mega Evolved this battle is shown in its form (host/gen6_mega.inc) */
++u32 colo_gen6_summary_stat(Pokemon* pokemon, u32 kind, u32 value);
++u32 colo_gen6_summary_ability(Pokemon* pokemon, u32 id);
++u32 colo_gen6_summary_type(Pokemon* pokemon, u32 slot, u32 type);
+ bool menuIsCheck(s32);
+ void menuSetDisp(s32, s32);
+ s32 menuOpen(s32, s32);
+@@ -1204,17 +1208,19 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+         }
+         break;
+     case 0x21D: {
+-        u16 id = zokuseiGetPokemonSpriteID(pdata, 0);
++        /* port: a Mega Evolved Pokemon's type, where its form's differs (host/gen6_mega.inc) */
++        u32 type = (u8)pokemonDataBiosGetZokuseiDataId(pdata, 0), shown = colo_gen6_summary_type(pk, 0, type);
++        u16 id = shown != type ? zokuseiBiosGetSpriteID((u16)shown) : (u16)zokuseiGetPokemonSpriteID(pdata, 0);
+         if (id != 0) {
+             windowDrawSprite(0, 0, win, id, 0, winSpriteGetLayerID(win, sprite));
+         }
+         break;
+     }
+     case 0x21C: {
+-        u8 first = pokemonDataBiosGetZokuseiDataId(pdata, 0);
+-        u8 second = pokemonDataBiosGetZokuseiDataId(pdata, 1);
++        u8 first = colo_gen6_summary_type(pk, 0, (u8)pokemonDataBiosGetZokuseiDataId(pdata, 0));
++        u8 row = (u8)pokemonDataBiosGetZokuseiDataId(pdata, 1), second = colo_gen6_summary_type(pk, 1, row);
+         if (first != second) {
+-            id = zokuseiGetPokemonSpriteID(pdata, 1);
++            id = second != row ? zokuseiBiosGetSpriteID(second) : (u16)zokuseiGetPokemonSpriteID(pdata, 1);
+             windowDrawSprite(0, 0, win, id, 0, winSpriteGetLayerID(win, sprite));
+         }
+         break;
+@@ -1358,23 +1364,23 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+     case 0x84A:
+-        msgctrlSetValue(0x34, (s16)pokemonGetStatus(pk, 0, 0x8C, 0));
++        msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x8C, pokemonGetStatus(pk, 0, 0x8C, 0)));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+     case 0x84C:
+-        msgctrlSetValue(0x34, (s16)pokemonGetStatus(pk, 0, 0x8B, 0));
++        msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x8B, pokemonGetStatus(pk, 0, 0x8B, 0)));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+     case 0x84E:
+-        msgctrlSetValue(0x34, (s16)pokemonGetStatus(pk, 0, 0x8A, 0));
++        msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x8A, pokemonGetStatus(pk, 0, 0x8A, 0)));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+     case 0x850:
+-        msgctrlSetValue(0x34, (s16)pokemonGetStatus(pk, 0, 0x89, 0));
++        msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x89, pokemonGetStatus(pk, 0, 0x89, 0)));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+     case 0x852:
+-        msgctrlSetValue(0x34, (s16)pokemonGetStatus(pk, 0, 0x88, 0));
++        msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x88, pokemonGetStatus(pk, 0, 0x88, 0)));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+     case 0x854:
+@@ -1385,11 +1391,11 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
+         break;
+     case 0x843:
+-        msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr(pokemonGetTokuseiDataId(pk)))));
++        msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(pokemonTokuseiDataBiosGetDoc(pokemonTokuseiDataBiosGetPtr((u16)colo_gen6_summary_ability(pk, (u16)pokemonGetTokuseiDataId(pk))))));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4276);
+         break;
+     case 0x844:
+-        msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(pokemonTokuseiDataBiosGetName(pokemonTokuseiDataBiosGetPtr(pokemonGetTokuseiDataId(pk)))));
++        msgctrlSetValue(0x37, (GCuptr)GSmsgGetGSchar(pokemonTokuseiDataBiosGetName(pokemonTokuseiDataBiosGetPtr((u16)colo_gen6_summary_ability(pk, (u16)pokemonGetTokuseiDataId(pk))))));
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4276);
+         break;
+     case 0x25F: {

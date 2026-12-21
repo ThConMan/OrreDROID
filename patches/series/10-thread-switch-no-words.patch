@@ -1,0 +1,18 @@
+# _threadSwitch takes and returns nothing, as the decomp declares it. The stub passed r3 and r5 through the
+# thread context to match the assembly, which made 1278 filled arguments: nothing reads them, and nothing changes
+# them while a thread sleeps (checked on every regression run).
+diff --git a/src/game/gs_thread_exact_800F0030.c b/src/game/gs_thread_exact_800F0030.c
+index 8359b24..3786f85 100644
+--- a/src/game/gs_thread_exact_800F0030.c
++++ b/src/game/gs_thread_exact_800F0030.c
+@@ -254,8 +254,8 @@ void fn_800F02F4() {}
+ 
+ /* First-party assembly; evidence: docs/asm_evidence/gs_thread.md */
+ /* port: _threadSwitch in C (tools/asm_c/_threadSwitch.c) */
+-unsigned int colo_gsthread_switch(unsigned int r3, unsigned int r5);
+-unsigned int _threadSwitch(unsigned int r3, unsigned int r4, unsigned int r5) { (void)r4; return colo_gsthread_switch(r3, r5); }
++void colo_gsthread_switch(void);
++void _threadSwitch(void) { colo_gsthread_switch(); }
+ 
+ 
+ 

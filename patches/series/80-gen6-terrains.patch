@@ -1,0 +1,37 @@
+# Generation 6's terrains where the game's own code decides: Camouflage's type, Secret Power's added effect and the move
+# Nature Power calls go by the terrain that's up (host/gen6_moves.inc colo_gen6_terrain_kind), else the building's, as
+# Platinum's (patches/series/64).
+diff --git a/src/game/fight_range_80211A00_exact_80214450.c b/src/game/fight_range_80211A00_exact_80214450.c
+index d55cb3d..153e1e2 100644
+--- a/src/game/fight_range_80211A00_exact_80214450.c
++++ b/src/game/fight_range_80211A00_exact_80214450.c
+@@ -359,7 +359,8 @@ void wsCmdEB(void)
+ 
+   uVar2 = fn_801F54A4(0,0,0xf,0);
+   uVar1 = fn_801F025C(0x11,0);
+-  uVar3 = colo_gen4_rules() ? 0 : fn_80136428(uVar2);   /* port: Normal, as Platinum's in a building (sTerrainType) */
++  { extern u32 colo_gen6_terrain_kind(u32 building, u32 what);   /* port: generation 6's terrains (host/gen6_moves.inc) */
++  uVar3 = colo_gen4_rules() ? colo_gen6_terrain_kind(0, 0) : fn_80136428(uVar2); }   /* port: Normal, as Platinum's in a building (sTerrainType) */
+   cVar4 = fn_80207AE0(uVar1,uVar3);
+   if (cVar4 == 0) {
+     for (uVar5 = 0; (uVar5 & 0xff) < 2; uVar5 = uVar5 + 1) {
+@@ -561,7 +562,8 @@ void WS_HIMITUNOTIKARA(void)
+   u32 pc;
+   u8* status;
+   uVar1 = fn_801F54A4(0,0,0xf,0);
+-  uVar2 = colo_gen4_rules() ? 5 : fn_80136468(uVar1);   /* port: paralysis, as Platinum's in a building (sTerrainSideEffect) */
++  { extern u32 colo_gen6_terrain_kind(u32 building, u32 what);
++  uVar2 = colo_gen4_rules() ? colo_gen6_terrain_kind(5, 1) : fn_80136468(uVar1); }   /* port: paralysis, as Platinum's in a building (sTerrainSideEffect) */
+   status = lbl_80478D78;
+   pc = *(volatile u32*)&lbl_8047B610;
+   status[3] = uVar2;
+@@ -1714,7 +1716,8 @@ void wsCmdCC(void)
+   uVar1 = fn_801F025C(0x11,0);
+   uVar2 = (int)fn_8012640C(uVar1,0,0xd9,0);
+   uVar6 = fn_801F54A4(0,0,0xf,0);
+-  uVar3 = colo_gen4_rules() ? 161 : fn_801363E8(uVar6);   /* port: Tri Attack, as Platinum's in a building (sTerrainMove) */
++  { extern u32 colo_gen6_terrain_kind(u32 building, u32 what);
++  uVar3 = colo_gen4_rules() ? colo_gen6_terrain_kind(161, 2) : fn_801363E8(uVar6); }   /* port: Tri Attack, as Platinum's in a building (sTerrainMove) */
+   uVar4 = fn_8011BEB4(0,uVar3,9,0);
+   fn_80209C1C(uVar2,uVar3);
+   (colo_r3_1 = (u32)fn_8011BEB4(0,uVar3,1,0));

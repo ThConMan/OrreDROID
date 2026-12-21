@@ -1,0 +1,21 @@
+# The menus draw a Pokemon's model (the Strategy Memo, the PC, the summary: menu_model.c) with one blend for all its
+# materials in place of their own (GSmodelSetPEdescr), as no model on the disc has a material that needs its own there.
+# A 3DS one does: Alolan Grimer's goo is a pale sheet multiplied onto its green body, and the menus drew it over the
+# body instead, so it showed white (GitHub issue 649). A multiplied material keeps its own blend; it leaves the
+# picture's alpha alone.
+diff --git a/src/game/gs_material_800DF498.c b/src/game/gs_material_800DF498.c
+--- a/src/game/gs_material_800DF498.c
++++ b/src/game/gs_material_800DF498.c
+@@ -159,6 +159,12 @@
+ #if !defined(GS_MATERIAL_ENVMAP_TAIL_ONLY)
+ void GSmaterialSetPEdescr(GSmaterial* material, HSD_PEDesc* pe)
+ {
++    extern u8 lbl_8035B468[];   /* the menus' own (menu_model.c), for the Pokemon of the Strategy Memo, the PC and the summary */
++    const u8* own = (const u8*)material->mobj->pe;
++
++    if ((u8*)pe == lbl_8035B468 && own != NULL && own[4] == 1 && own[5] == 0 && own[6] == 2) {
++        return;   /* port: one multiplied onto what is behind it (GX_BM_BLEND, GX_BL_ZERO, GX_BL_SRCCLR) stays so */
++    }
+     if (material->savedPEDesc == GSMATERIAL_UNSAVED) {
+         material->savedPEDesc = material->mobj->pe;
+     } else {

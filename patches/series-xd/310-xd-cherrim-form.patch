@@ -1,0 +1,77 @@
+# XD: Cherrim changes form in strong sunlight (GitHub issue 210), as in Colosseum (patches/series/210-cherrim-form.patch).
+# 
+# XD checks Castform's form where Colosseum does: after each move and end-of-turn script and as a Pokemon comes out
+# (_fightSeqFightOutPokemonTokuseiCheckTenkiyaSub, fightSeqFightOutPokemonTokuseiCheckAppear), through
+# fightSeqTokuseiTenkiyaAct, which says what Castform changes into; the change script (WAZA_Tenkiya) makes the model
+# again through fightOutPokemonCreateSequence.
+# 
+# - fightSeqTokuseiTenkiyaAct asks host/gen4.c first (colo_gen4_cherrim_form): for Cherrim it says whether it changes,
+# and the game runs the same script for it.
+# - fightOutPokemonCreateSequence asks for the model of the form a Pokemon is in (colo_gen4_form_model).
+# - fightSeqFightOutPokemonTokuseiCheckAppear has a Cherrim coming out check its form at once
+# (colo_gen4_cherrim_appear, which runs the game's check through colo_xd_cherrim_check).
+diff --git a/src/game/pxdvs/app/fight/fightPokemon.cpp b/src/game/pxdvs/app/fight/fightPokemon.cpp
+index 4ecb673..650f4e8 100644
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -1,3 +1,5 @@
++/* port: a Pokemon's model in a form of its own in battle (host/gen4.c) */
++extern "C" unsigned int colo_gen4_form_model(void* pokemon, unsigned int species, unsigned int model);
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ int colo_gen4_item_suppressed(void* pokemon);
+@@ -1335,6 +1337,7 @@ Sequence* fightOutPokemonCreateSequence(FightOutPokemon* fop, u16 tenki, s8 rare
+     if (dataId == 0x181) {
+         pkx = _fightOutPokemonGetTenkiyaPkxDataId(tenki);
+     }
++    pkx = colo_gen4_form_model(fop, dataId, pkx);   /* port: a form's own model (Cherrim's Sunshine Form: host/gen4.c) */
+     if (fightOutPokemonIsJoutaiDataId(fop, 0x14) == 1) {
+         pkx = 0x19D;
+     }
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index be4ac5c..e8b1d3a 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -1,3 +1,8 @@
++/* port: Cherrim's forms (host/gen4.c) */
++extern "C" {
++unsigned int colo_gen4_cherrim_form(void* pokemon);
++void colo_gen4_cherrim_appear(void* pokemon);
++}
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ unsigned int colo_gen4_game_hold(unsigned int hold);
+@@ -1552,6 +1557,7 @@ void fightSeqFightOutPokemonTokuseiCheckAppear(FightOutPokemon* p) {
+     if (colo_gen4_switch_in(p)) {   /* port: Platinum's switch-in order, the game's own coming back here (host/gen4.c) */
+         return;
+     }
++    colo_gen4_cherrim_appear(p);   /* port: a Cherrim coming out into strong sunlight changes form (host/gen4.c) */
+     if (p != 0 && fightOutPokemonCheckFightOut(p) != 0) {
+         u16 tokusei = fightOutPokemonGetTokuseiDataId(p);
+         switch (tokusei) {
+@@ -1803,6 +1809,11 @@ static s32 _fightSeqFightOutPokemonTokuseiCheckTenkiyaSub(void* arg, u16 id, voi
+     return 1;
+ }
+ 
++/* port: the game's form check for one Pokemon, as after a move, for host/gen4.c's Cherrim as it comes out */
++extern "C" void colo_xd_cherrim_check(FightOutPokemon* p) {
++    _fightSeqFightOutPokemonTokuseiCheckTenkiyaSub(p, 0, 0);
++}
++
+ u8 fightSeqTokuseiTenkiyaAct(FightOutPokemon* p) {
+     u16 pokemonId;
+     u16 tokusei;
+@@ -1812,6 +1823,13 @@ u8 fightSeqTokuseiTenkiyaAct(FightOutPokemon* p) {
+     if (fightOutPokemonCheckFightOut(p) == 0) {
+         return 0;
+     }
++    {
++        /* port: Cherrim's form follows the sunlight as Castform's follows the weather (host/gen4.c) */
++        unsigned int form = colo_gen4_cherrim_form(p);
++        if (form != 0) {
++            return (u8)form;
++        }
++    }
+     pokemonId = figthOutPokemonGetPokemonDataId(p);
+     tokusei = fightOutPokemonGetTokuseiDataId(p);
+     if (pokemonId != 0x181 || tokusei != 0x3B) {

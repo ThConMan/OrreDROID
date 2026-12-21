@@ -1,0 +1,24 @@
+# XD: a battle message's leftover time is waited out only when there is some (fightMenuOpenMsg). WS_ATTACK_MESSAGE leaves
+# the "X used Y!" message up for msgFrame more frames (ServerWork[7] 2), counted down once a frame in fight.cpp, which
+# closes it at 0; a message opened before then first waits what is left. With the battle sped up (host/battlespeed.c), the
+# countdown runs out within a short wait (a script's WS_WAIT of 0x20 frames counts normal time), and its close waits for the
+# message's second on screen, letting the battle script go on meanwhile: the next WS_MESSAGE found ServerWork[7] still 2
+# and msgFrame at -1, and waited (u32)-1 frames, so the battle froze. A script that announces its move, waits 0x20 frames
+# and prints a message (Generation 4's "But there was no target...", series-xd/659) met it at battle speed 4. Now a
+# countdown already past 0 is no wait; the message is closed as before.
+diff --git a/src/game/pxdvs/app/fight/fightMenu.cpp b/src/game/pxdvs/app/fight/fightMenu.cpp
+index 0d111b0..0dbe19d 100644
+--- a/src/game/pxdvs/app/fight/fightMenu.cpp
++++ b/src/game/pxdvs/app/fight/fightMenu.cpp
+@@ -1328,7 +1328,10 @@ extern "C" {
+ u32 fightMenuOpenMsg(u32 msg)
+ {
+     if (ServerWork[7] == 2) {
+-        fightMainWaitFrame(msgFrame);
++        /* port: what is left of the last message's time, if any. With the battle sped up, the per-frame countdown
++         * (fight.cpp) can run msgFrame past 0 and start closing the message, and that close waits for the message's
++         * second on screen (host/battlespeed.c), letting this script go on meanwhile: a wait of (u32)-1 frames froze it */
++        if (msgFrame > 0) fightMainWaitFrame(msgFrame);
+         ServerWork[7] = 0;
+         fightMenuCloseMsg();
+     }

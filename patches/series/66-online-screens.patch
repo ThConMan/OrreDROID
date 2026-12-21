@@ -1,0 +1,106 @@
+# Online battles on Battle Mode's own floor (host/online.c): its script, menuToolBattleRun, shows both trainers with
+# their Pokemon, has the players pick which to bring, runs the battle and shows the results. The game has these screens
+# for one player at the console against its own trainers, so an online game meets them at these points:
+# - menuToolBattleRun tells the port where it is (before its first screen, once the Pokemon are chosen, after the
+# battle), which is when a joiner's two entries change places so that each player's own screens show them first, and
+# asks whether the choosing screen is wanted at all (a room without team preview goes straight on);
+# - the choosing screen's second entry (fn_800679C0) is the other player, whose picks come from their game, where it
+# was the console choosing for its own trainer, and its label says so (fn_800688C4: "2P/NAME", not "NAME/COM");
+# - the results screen (menuTaisenShowResult) stays up until the player has seen it and ends the game, where Battle Mode
+# would ask about another battle;
+# - its WIN and LOSE (fn_80060D70) go by this player's result, as the first entry is this player.
+# Every hook leaves the game as it was unless the launcher started an online battle.
+diff --git a/src/game/menu/menuCB_BattleStart.c b/src/game/menu/menuCB_BattleStart.c
+index fe7cfd4..316a234 100644
+--- a/src/game/menu/menuCB_BattleStart.c
++++ b/src/game/menu/menuCB_BattleStart.c
+@@ -1979,7 +1979,9 @@ void fn_80060D70(void* context, UICmdMsg* msg, s32 player, s32 kind)
+     expected[0] = lbl_8047BF50;
+     expected[1] = lbl_8047BF54;
+     if (lbl_803A9A60.status == 1) {
+-        switch (std103_battleGetResult()) {
++        extern s32 colo_online_result(s32 result);
++
++        switch (colo_online_result(std103_battleGetResult())) {
+         case 2:
+         case 5:
+             expected[0] = 0;
+diff --git a/src/game/menu/menuCB_range_80062948.c b/src/game/menu/menuCB_range_80062948.c
+index faa2522..6df07cc 100644
+--- a/src/game/menu/menuCB_range_80062948.c
++++ b/src/game/menu/menuCB_range_80062948.c
+@@ -943,11 +943,14 @@ s32 menuTaisenShowResult(MenuCBBattleEntryContext* context)
+     s32 controller;
+     s32 waiting;
+ 
++    extern void colo_online_results(void);
++
+     status = std103_battleGetResult();
+     abort = 0;
+     menuSetEnablePort(0);
+     menuOpen(0xDF, 0);
+     menuOpen(0xBA, 1);
++    colo_online_results();
+ 
+     switch (status) {
+     case 1:
+@@ -1872,7 +1875,11 @@ void fn_800679C0(MenuCBContext676EC* context, s32 startPlayer)
+                     menuCBEntryPadInput(player);
+                 }
+             } else if (player == 1) {
+-                menuCBEntryCpuInput(player);
++                extern s32 colo_online_pick_input(void);
++
++                if (!colo_online_pick_input()) {
++                    menuCBEntryCpuInput(player);
++                }
+             } else {
+                 switch ((u16)toolentryTaisenGetHomePlace(player)) {
+                 case 0:
+@@ -2568,6 +2575,7 @@ void menuTaisenDrawEntrySlot(void* context, UICmdMsg* msg, s32 player, s32 slot)
+ #if !defined(MENUCB_RANGE_SUFFIX_80068DBC_ONLY) && !defined(MENUCB_RANGE_80068794_FN_ONLY)
+ void fn_800688C4(u8* context, UICmdMsg* msg, s32 player, s32 kind)
+ {
++    extern int colo_online_enabled(void);
+     /* RULE-EXCEPTION(user-approved): caller-side prototype returning s32 (toolentry_exact_8025D9A8.c returns u32); retail compares the result signed (cmpwi r3,4) - see docs/RULE_EXCEPTIONS.md */
+     extern s32 battleResultGet10(void);
+     void* name;
+@@ -2581,7 +2589,7 @@ void fn_800688C4(u8* context, UICmdMsg* msg, s32 player, s32 kind)
+         msgctrlSetValue(0x37, name);
+         if (battleResultGet10() == 4) {
+             GSmsgPrintColor(0, 0, 0xFFFFFF00 | context[0x8B], 0x30DC);
+-        } else if (kind == 2) {
++        } else if (kind == 2 && !colo_online_enabled()) {
+             GSmsgPrintColor(0, 0, 0xFFFFFF00 | context[0x8B], 0x30E6);
+         } else {
+             GSmsgPrintColor(0, 0, 0xFFFFFF00 | context[0x8B], 0x30DC);
+diff --git a/src/game/menu/menu_range_8007109C.c b/src/game/menu/menu_range_8007109C.c
+index a4a0c7d..0ce976e 100644
+--- a/src/game/menu/menu_range_8007109C.c
++++ b/src/game/menu/menu_range_8007109C.c
+@@ -4593,8 +4593,16 @@ void menuToolBattleRun(void)
+     running = 1;
+     result = 0;
+     while (running) {
++        extern void colo_online_screens(s32 stage);
++        extern s32 colo_online_pick(void);
++
++        colo_online_screens(0);
+         fn_8005E750(savedataGetStatus(0, 0xE));
+-        result = menuTaisenSetupBattle(savedataGetStatus(0, 0xE));
++        result = colo_online_pick();
++        if (result < 0) {
++            result = menuTaisenSetupBattle(savedataGetStatus(0, 0xE));
++        }
++        colo_online_screens(1);
+         switch (result) {
+         case 0xB3:
+             _menuPop_80071398(result);
+@@ -4606,6 +4614,7 @@ void menuToolBattleRun(void)
+ 
+         *(s32*)(savedataGetStatus(0, 0xE) + 0x20) =
+             menuCB_Battle(savedataGetStatus(0, 0xE));
++        colo_online_screens(2);
+         result = menuTaisenRun(savedataGetStatus(0, 0xE));
+         switch (result) {
+         case 0xD1:

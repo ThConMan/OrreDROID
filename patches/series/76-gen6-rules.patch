@@ -1,0 +1,146 @@
+# Generation 6's rules (host/mechanics.h, the launcher's src/mechanics.js): where the game's own code asks the port.
+# - The status code's paralysis gives way to an Electric type, as its burn does to a Fire type, saying the move doesn't
+#   affect it (M_ELECTRIC_PARALYSIS, colo_gen6_electric_paralysis, colo_gen6_doesnt_affect).
+# - A Pokemon's ability is its hidden one when it's marked for it (M_HIDDEN_ABILITIES, host/species.c).
+# - Protect's chance in a row is a third each time, up to six (M_PROTECT, colo_gen6_protect_rate).
+# - A move of 2 to 5 hits hits 2 or 3 times 35% each, 4 or 5 times 15% (M_MULTI_HIT, colo_gen6_multi_hit).
+# - A sound move's damage and added effect pass a substitute (M_SOUND_SUBSTITUTE, colo_gen6_sound_passes).
+# - A powder or spore move's status doesn't affect a Grass type (M_POWDER, colo_gen6_powder_blocks).
+# Without the mechanics every answer is the game's own.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 32759e1..9535db3 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -5692,10 +5692,23 @@ void fightSeqSetTsuikaKouka(u32 param1, u32 param2) { u32 colo_r3_1 = 0;
+         lbl_8047B610 += 1;
+         return;
+     }
+-    if ((u8)fightOutPokemonIsPokemonJoutaiDataId__c2061(ctx, 0x14) == 1 && flag26 != 0x40) {
++    extern int colo_gen6_sound_passes(u32 target);   /* port: generation 6's sound moves pass a substitute (host/gen4.c) */
++    if ((u8)fightOutPokemonIsPokemonJoutaiDataId__c2061(ctx, 0x14) == 1 && flag26 != 0x40 && !colo_gen6_sound_passes(ctx)) {
+         lbl_8047B610 += 1;
+         return;
+     }
++    /* port: generation 6's Grass types aren't affected by powder and spore moves (M_POWDER, host/gen4.c) */
++    {
++        extern int colo_gen6_powder_blocks(u32 target, u32 user);
++        extern void* colo_gen6_doesnt_affect(void);
++        if (flag26 != 0x40 && colo_gen6_powder_blocks(ctx, other)) {
++            if ((u8)param1 == 1 || (u8)param2 == 0x80) {
++                wsRunScript__c1195(lbl_8047B62C, colo_gen6_doesnt_affect(), 0);
++            }
++            lbl_8047B610 += 1;
++            return;
++        }
++    }
+ 
+     if (lbl_80478D78[3] < 7) {
+         switch (lbl_80279EF4[lbl_80478D78[3]]) {
+@@ -5793,6 +5806,20 @@ void fightSeqSetTsuikaKouka(u32 param1, u32 param2) { u32 colo_r3_1 = 0;
+                 lbl_8047B610 += 1;
+                 return;
+             }
++            /* port: generation 6's Electric types can't be paralyzed (host/mechanics.h M_ELECTRIC_PARALYSIS): a status move
++             * doesn't affect them, as the burn above doesn't a Fire type, and an added effect does nothing */
++            {
++                extern int colo_gen6_electric_paralysis(void);
++                extern void* colo_gen6_doesnt_affect(void);   /* "It doesn't affect {10}..." */
++                if (colo_gen6_electric_paralysis() && (u8)fn_80207AE0(ctx, 0xD) == 1) {
++                    if ((u8)param1 == 1 || (u8)param2 == 0x80) {   /* (a status move: as Limber's above) */
++                        wsRunScript__c1195(lbl_8047B62C, colo_gen6_doesnt_affect(), 0);
++                        lbl_8047B610 += 1;
++                        return;
++                    }
++                    break;
++                }
++            }
+             if ((u16)waza != 7 && (u8)fn_80203CCC(ctx) == 1) {
+                 flag27 = 1;
+             }
+diff --git a/src/game/fight_range_exact_8021A6CC.c b/src/game/fight_range_exact_8021A6CC.c
+index ab73b1d..28038b2 100644
+--- a/src/game/fight_range_exact_8021A6CC.c
++++ b/src/game/fight_range_exact_8021A6CC.c
+@@ -972,8 +972,11 @@ void wsCmd8D(void) {
+         fn_8011BBD8(fieldD9, 0, 0x31, 0, flag);
+     } else {
+         extern int colo_gen4_skill_link(u32 pokemon);   /* port: Skill Link's five (host/gen4.c) */
++        extern u32 colo_gen6_multi_hit(void);   /* port: generation 6's hits, 2 to 5 at 35/35/15/15% (host/gen4.c) */
+         if (colo_gen4_skill_link(ctx1)) {
+             val = 5;
++        } else if ((val = colo_gen6_multi_hit()) != 0) {
++            /* (the count is generation 6's) */
+         } else {
+         roll = GSrand();
+         val = roll % 4;
+diff --git a/src/game/fight_range_exact_8021CB58.c b/src/game/fight_range_exact_8021CB58.c
+index cb9d75d..d02b372 100644
+--- a/src/game/fight_range_exact_8021CB58.c
++++ b/src/game/fight_range_exact_8021CB58.c
+@@ -604,7 +604,9 @@ void wsCmd77(void) {
+     }
+ 
+     roll = (u16)GSrand();
+-    if (lbl_8047E5F8[fieldFC] > roll && canRoll != 0) {
++    /* port: generation 6's Protect, each in a row a third as likely (host/mechanics.h M_PROTECT) */
++    extern u32 colo_gen6_protect_rate(u32 uses, u32 rate);
++    if (colo_gen6_protect_rate(fieldFC, lbl_8047E5F8[fieldFC > 3 ? 3 : fieldFC]) > roll && canRoll != 0) {
+         if (effectId == 0x6f) {
+             if (fn_802025B8(ctx1, 0x2b) == 2) {
+                 fightOutPokemonWritePokemonJoutaiDataId(ctx1, 0x2b, 0);
+@@ -618,8 +620,11 @@ void wsCmd77(void) {
+             lbl_80478D78[5] = 1;
+         }
+         fieldFC++;
+-        if (fieldFC > 3) {
+-            fieldFC = 3;
++        {
++            extern u32 colo_gen6_protect_most(void);   /* (3, or generation 6's 6) */
++            if (fieldFC > colo_gen6_protect_most()) {
++                fieldFC = colo_gen6_protect_most();
++            }
+         }
+         fn_801254B4(ctx1, 0, 0xfc, 0, fieldFC);
+     } else {
+diff --git a/src/game/fight_range_exact_80226134.c b/src/game/fight_range_exact_80226134.c
+index 667becc..11d1c5a 100644
+--- a/src/game/fight_range_exact_80226134.c
++++ b/src/game/fight_range_exact_80226134.c
+@@ -396,7 +396,8 @@ void wsCmd0B(void)
+         maxHp = pokemonGetStatus(pokemon, 0, 0x87, 0);
+         substituteHp = fightOutPokemonGetJoutaiMigawariHp__c1536(target);
+ 
+-        if ((substituteHp != 0) && ((lbl_8047B618 & 0x100) == 0)) {
++        extern int colo_gen6_sound_passes(u32 target);   /* port: generation 6's sound moves pass a substitute (host/gen4.c) */
++        if ((substituteHp != 0) && ((lbl_8047B618 & 0x100) == 0) && !colo_gen6_sound_passes(target)) {
+             if (substituteHp >= damage) {
+                 pokemon = damage;
+                 substituteHp -= damage;
+@@ -701,6 +702,10 @@ void fightApplyDamageVariance(u8 r3, u8 r4)
+       fn_801254B4((void*)uVar4,0,0x11a,0,1);
+     }
+   }
++  {
++    extern int colo_gen6_sturdy(u32 waza, u32 defender, s32 damage);   /* port: generation 6's Sturdy (host/gen4.c) */
++    if (colo_gen6_sturdy(uVar1, uVar4, iVar3)) return;
++  }
+   cVar11 = fightOutPokemonIsPokemonJoutaiDataId__c1678(uVar4,0x14);
+   if (cVar11 == 0) {
+     sVar10 = fn_8011BEB4(0,uVar2,9,0);
+diff --git a/src/game/pokemon_range_exact_801248C4.c b/src/game/pokemon_range_exact_801248C4.c
+index 41c955f..acaeb15 100644
+--- a/src/game/pokemon_range_exact_801248C4.c
++++ b/src/game/pokemon_range_exact_801248C4.c
+@@ -11,6 +11,12 @@ u16 pokemonGetTokuseiDataId(u8* ptr) {
+     extern s32 pokemonGetStatus(u8* a, u32 b, u32 c, u32 d);
+     u32 val;
+     if (ptr == NULL) { return 0; }
++    /* port: a Pokemon marked for its hidden ability has it, under the mechanic (host/species.c) */
++    {
++        extern u32 colo_hidden_ability(u8* pokemon);
++        u32 hidden = colo_hidden_ability(ptr);
++        if (hidden) { return (u16)hidden; }
++    }
+     val = pokemonGetStatus(ptr, 0, 0x6e, 0) & 0xFFFF;
+     if ((s32)pokemonGetStatus(NULL, val, 0x17, 1) == 0) {
+         return (u16)pokemonGetStatus(NULL, val, 0x17, 0);

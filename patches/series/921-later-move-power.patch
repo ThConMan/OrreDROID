@@ -1,0 +1,17 @@
+# A later generation's move under the game's own battle rules: its power is the port's (colo_later_move_power in
+# host/gen4.c) where it isn't its row's, as Heat Crash's, Gyro Ball's or Fling's, which have 1 there and hit for next to
+# nothing (GitHub issue 623). Under Generation 4's rules the port's damage has it already.
+diff --git a/src/game/fight_range_exact_802279F8.c b/src/game/fight_range_exact_802279F8.c
+--- a/src/game/fight_range_exact_802279F8.c
++++ b/src/game/fight_range_exact_802279F8.c
+@@ -143,6 +143,10 @@
+     fieldD9 = fn_8012640C(ctx1, 0, 0xD9, 0);
+     val2f = (u16)fn_8011BEB4(fieldD9, 0, 0x2f, 0);
+     val30 = (u16)fn_8011BEB4(fieldD9, 0, 0x30, 0);
++    {
++        extern u32 colo_later_move_power(u32 attacker, u32 defender, u32 move, u32 power);   /* port: host/gen4.c */
++        val2f = (u16)colo_later_move_power(ctx1, ctx2, moveId, val2f);
++    }
+     power = fightSeqCalcDamage(ctx1, ctx2, sub, moveId, val2f, val30);
+     mult1 = (u8)fn_8011BEB4(fieldD9, 0, 0x2b, 0);
+ 

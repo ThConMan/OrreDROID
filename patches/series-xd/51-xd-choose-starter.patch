@@ -1,0 +1,32 @@
+# Choose starters in XD (host/starters.c, COLO_CHOOSE_STARTERS): savedataCreate makes the new game's Eevee
+# (Hero::pokemonGet); when the player chose another Pokemon after the name (host/starters.c wraps savedataCreate and asks),
+# that one is made in its place: the same level (10), its own moves at that level (none are given, so pokemonCreate's
+# stay), and Eevee's 1250 experience points where they are within level 10 for its growth rate, else the nearest of that
+# level's (colo_xd_starter_exp). The rest (friendship, ball, place met, trainer, the roll with no lock) is Eevee's.
+diff --git a/src/game/pxdvs/app/memcard/savedata.cpp b/src/game/pxdvs/app/memcard/savedata.cpp
+index d49d196..a22e480 100644
+--- a/src/game/pxdvs/app/memcard/savedata.cpp
++++ b/src/game/pxdvs/app/memcard/savedata.cpp
+@@ -1,3 +1,6 @@
++/* port: a starter of the player's choosing in place of Eevee (host/starters.c, COLO_CHOOSE_STARTERS) */
++extern "C" unsigned short colo_starters_species(unsigned int slot);
++extern "C" unsigned int colo_xd_starter_exp(unsigned int species, unsigned int level, unsigned int exp);
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <game/statusval.h>
+@@ -286,6 +289,15 @@ void savedataCreate(void* save, char16* name) {
+     param.trainerNamePtr = heroBiosGetNamePtr(hero);
+     param.catchFloorID = 0;
+     param.exp = 0x4E2;
++    {
++        /* port: the player's choice, at Eevee's level with its own moves of that level (pokemonCreate's) */
++        u16 chosen = colo_starters_species(0);
++        if (chosen != 0) {
++            param.pokemonDataID = chosen;
++            param.move1 = param.move2 = param.move3 = param.move4 = 0;
++            param.exp = colo_xd_starter_exp(chosen, param.catchLevel, param.exp);
++        }
++    }
+     hero->pokemonGet(&param, 1);
+     heroSetStatus(hero, 0xC, 0x1388);
+     hero->setBattleResumeFloorID(0x8A);

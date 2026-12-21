@@ -1,0 +1,67 @@
+# Generations 5 and 6's moves and abilities (host/gen6_moves.inc, host/gen6_abilities.inc) where XD's own code decides,
+# as patches/series/78 and 79 for Colosseum: its Protect check takes King's Shield and Spiky Shield as Protect, its stat
+# change asks the port (Contrary, Simple, Big Pecks, Flower Veil; Defiant and Competitive), and its switch-out ability
+# (WS_SIZENKAIHUKU) lets Regenerator heal.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+index b017e85..d9ad976 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+@@ -9,6 +9,11 @@ int colo_gen4_skill_link(void* pokemon);
+ unsigned int colo_gen6_multi_hit(void);   /* port: generation 6's 2 to 5 hits (host/gen4.c) */
+ unsigned int colo_gen6_protect_rate(unsigned int uses, unsigned int rate);   /* port: generation 6's Protect */
+ unsigned int colo_gen6_protect_most(void);
++unsigned int colo_gen6_protect_effect(unsigned int effect, unsigned int move);   /* port: generations 5 and 6 (host/gen6_moves.inc, host/gen6_abilities.inc) */
++int colo_gen6_protect_move(unsigned int move);
++int colo_gen6_stat_delta(unsigned int target, int delta, unsigned int stat, unsigned int flags);
++void colo_gen6_stat_changed(unsigned int target, int delta, unsigned int flags, unsigned int result);
++void colo_gen6_switch_out(unsigned int out);
+ int colo_gen4_mold_breaker(void* attacker);
+ }
+ /* port: Generation 4 (host/gen4.c) */
+@@ -668,6 +673,7 @@ void WS_SIZENKAIHUKU(void) {
+     u8* cmd = (u8*)fightSeq_GetWazaSeq();
+     FightOutPokemon* p = fightTargetGetPtrAsNowFightType(cmd[1], 0);
+     void* pokemon = fightOutPokemonGetPokemonPtr(p);
++    colo_gen6_switch_out((u32)p);   /* port: Regenerator */
+     if ((u16)(u32)fightOutPokemonGetTokuseiDataId(p) == 0x1e) {
+         pokemonInitJoutai(pokemon);
+         fightOutPokemonResetSeqStatus(p, 0);
+@@ -3424,6 +3430,18 @@ u8 fightSeqCondChgAct(u8 paraId, u8 type, s32 flags, void* jump) {
+     cur = (s16)pokemonGetStatus(p, 0, statusId, 0);
+     fightMsgctrlSetValue(0xd, (GCuptr)GSmsgGetGSchar((void*)AbiCntMsgTbl[type]));
+     delta = fightSeqCondChgActParaIdToValue(paraId);
++    {   /* port: Contrary, generation 5's Simple; Big Pecks and Flower Veil stop a fall as Hyper Cutter does (100) */
++        int port_delta = colo_gen6_stat_delta((u32)p, delta, type, fl);
++        if (port_delta == 100) {
++            if ((fl & 0x1f) == 1) {
++                fightFloor_SetAppointPokemonPtr(0, p);
++                fightSeq_CallWazaSeq(WAZA_Kairikibasami);
++                fightSeq_JumpWazaSeq(jump);
++            }
++            return 1;
++        }
++        delta = (s8)port_delta;
++    }
+     if (delta < 0) {
+         if (fightSideIsJoutaiDataId(sidePtr, 0x4c) == 1 && !a && move != 0xae) {
+             if ((fl & 0x1f) == 1) {
+@@ -3508,6 +3526,7 @@ u8 fightSeqCondChgAct(u8 paraId, u8 type, s32 flags, void* jump) {
+         cur = 0xc;
+     }
+     pokemonSetStatus(p, 0, statusId, 0, cur);
++    colo_gen6_stat_changed((u32)p, delta, fl, ServerWork[5]);   /* port: Defiant, Competitive */
+     if (ServerWork[5] == 2 && (fl & 1)) {
+         fightFloor_SetAttackPokemonFightWazaJoutaiDataId(0, 0x40);
+     }
+@@ -4067,9 +4086,10 @@ void WS_GUARD_SUCCESS_CHECK(void) {
+     fightSeq_GetWazaSeq();
+     atk = fightTargetGetPtrAsNowFightType(0x11, 0);
+     seq = (wazaDB_GetSeqId(fightOutPokemon_GetUseWazaDataId(atk)));
++    seq = (u16)colo_gen6_protect_effect(seq, fightOutPokemon_GetUseWazaDataId(atk));   /* port: King's Shield, Spiky Shield */
+     last = fightOutPokemon_GetLastUseWazaDataId(atk);
+     cnt = fightOutPokemon_GetSuccessCnt(atk);
+-    if (last != 0xB6 && last != 0xC5 && last != 0xCB) {
++    if (last != 0xB6 && last != 0xC5 && last != 0xCB && !colo_gen6_protect_move(last)) {
+         cnt = 0;
+         fightOutPokemon_SetSuccessCnt(atk, 0);
+     }

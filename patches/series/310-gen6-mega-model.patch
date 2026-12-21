@@ -1,0 +1,17 @@
+# A Pokemon comes out in its form's model: a Mega Evolved or Primal one in battle (it switched out and back), and a
+# Pokemon's variant (a forced form, a female model): host/gen6_mega.inc colo_gen6_pokemon_model, host/pokemonlook.c.
+diff --git a/src/game/pokemon_range_8011F5FC.c b/src/game/pokemon_range_8011F5FC.c
+index 1bcdc08..a4f4098 100644
+--- a/src/game/pokemon_range_8011F5FC.c
++++ b/src/game/pokemon_range_8011F5FC.c
+@@ -2820,6 +2820,10 @@ void* pokemonCreateSequence(void* pokemon) {
+         return NULL;
+     }
+     model = pokemonGetStatus(NULL, species, 0x66, 0);
++    {   /* port: the model of its form: a Mega Evolved or Primal one's in battle, a variant's (host/pokemonlook.c) */
++        extern u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);
++        model = colo_gen6_pokemon_model(pokemon, species, model);
++    }
+     value = fn_801DE190(model, value, pokemonSeqIsRare(pokemon));
+     sequence = (void*)value;
+     if ((u8)pokemonSeqCheckSlot(pokemon, 8) == 1) {

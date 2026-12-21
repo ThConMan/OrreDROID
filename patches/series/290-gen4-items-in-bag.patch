@@ -1,0 +1,126 @@
+# Diamond and Pearl's items (0x224 on, host/gen4.c) in the bag, under Generation 4's rules. The bag's own checks of an
+# item number stop at the game's item count, and only fn_80142984 knew of the port's items: taking a Gen 4 item from a
+# Pokemon (or swapping it for another) found no room for it in the bag (fn_80140588), and adding, finding and sorting
+# records (fn_80140ACC, fn_80141308, fn_80142368, fn_801425E8, fn_801429E8) would have skipped it. Each now lets those
+# numbers past the count when the rules give them rows, as fn_80142984 does.
+diff --git a/src/game/people/people_data_candidate_801425E8.c b/src/game/people/people_data_candidate_801425E8.c
+index 8390bec..7f3ff8b 100644
+--- a/src/game/people/people_data_candidate_801425E8.c
++++ b/src/game/people/people_data_candidate_801425E8.c
+@@ -13,13 +13,14 @@
+ 
+ extern s32 itemGetStatus(u32, u16, u16, u32);
+ extern u32 lbl_80478BD8; /* gPeopleFieldCount */
++extern int colo_gen4_rules(void);   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+ 
+ static inline u8 peopleItemIdValid(u16 id)
+ {
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8) {
++    if (id >= lbl_80478BD8 && !colo_gen4_rules()) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_exact_80140ACC.c b/src/game/people/people_data_exact_80140ACC.c
+index a7e5e8c..ade4607 100644
+--- a/src/game/people/people_data_exact_80140ACC.c
++++ b/src/game/people/people_data_exact_80140ACC.c
+@@ -18,13 +18,14 @@ extern s32 itemGetStatus(u32, u16, u16, u32);
+ extern void fn_80142B24(void*, u32, u16, u32, u32);
+ extern void fn_801425E8(u32* base, u16 count, u8 mode);
+ extern u32 lbl_80478BD8; /* gPeopleFieldCount */
++extern int colo_gen4_rules(void);   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+ 
+ static inline u8 peopleItemIdValid(u16 id)
+ {
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8) {
++    if (id >= lbl_80478BD8 && !colo_gen4_rules()) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_exact_80141308.c b/src/game/people/people_data_exact_80141308.c
+index 3d8836e..5bb467d 100644
+--- a/src/game/people/people_data_exact_80141308.c
++++ b/src/game/people/people_data_exact_80141308.c
+@@ -20,13 +20,14 @@ extern s32 itemGetStatus(void*, u16, u16, u32);
+ extern void fn_80142B24(void*, u32, u16, u32, u32);
+ extern void fn_801425E8(u32* base, u16 count, u8 mode);
+ extern u32 lbl_80478BD8; /* gPeopleFieldCount */
++extern int colo_gen4_rules(void);   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+ 
+ static inline u8 peopleItemIdValid(u16 id)
+ {
+     if (itemGetStatus(NULL, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8) {
++    if (id >= lbl_80478BD8 && !colo_gen4_rules()) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_exact_80142368.c b/src/game/people/people_data_exact_80142368.c
+index 6fa9a90..42ed30e 100644
+--- a/src/game/people/people_data_exact_80142368.c
++++ b/src/game/people/people_data_exact_80142368.c
+@@ -12,13 +12,14 @@
+ 
+ extern s32 itemGetStatus(u32, u16, u16, u32);
+ extern u32 lbl_80478BD8; /* gPeopleFieldCount */
++extern int colo_gen4_rules(void);   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+ 
+ static inline u8 peopleItemIdValid(u16 id)
+ {
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8) {
++    if (id >= lbl_80478BD8 && !colo_gen4_rules()) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_r49_80140588_o4s.c b/src/game/people/people_data_r49_80140588_o4s.c
+index bff752d..7cec710 100644
+--- a/src/game/people/people_data_r49_80140588_o4s.c
++++ b/src/game/people/people_data_r49_80140588_o4s.c
+@@ -14,13 +14,14 @@
+ 
+ extern s32 itemGetStatus(u32, u16, u16, u32);
+ extern u32 lbl_80478BD8; /* gPeopleFieldCount */
++extern int colo_gen4_rules(void);   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+ 
+ static inline u8 peopleItemIdValid(u16 id)
+ {
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8) {
++    if (id >= lbl_80478BD8 && !colo_gen4_rules()) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_field_lookup_exact_80142984.c b/src/game/people/people_field_lookup_exact_80142984.c
+index d092393..5603fc0 100644
+--- a/src/game/people/people_field_lookup_exact_80142984.c
++++ b/src/game/people/people_field_lookup_exact_80142984.c
+@@ -1,6 +1,7 @@
+ #include "dolphin/types.h"
+ 
+ extern u32 lbl_80478BD8;
++extern int colo_gen4_rules(void);
+ 
+ extern s32 itemGetStatus(u32 entry, u16 id, u16 field, u32 value);
+ 
+@@ -37,7 +38,7 @@ s32 fn_801429E8(u32 entry)
+ 
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         valid = 0;
+-    } else if (id >= lbl_80478BD8) {
++    } else if (id >= lbl_80478BD8 && !colo_gen4_rules()) {   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+         valid = 0;
+     } else {
+         valid = 1;

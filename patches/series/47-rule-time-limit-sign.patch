@@ -1,0 +1,16 @@
+# fightFloorIsUseFightTimerCommand declares menuCBRule_GetCommandTimeLimit as returning s32, but it returns the rule's
+# s16, which the original compiler left sign-extended in r3. Clang doesn't, so a rule's "no time limit" (-20) read as
+# 65516 and the move-choice timer came on, counting down from that, in every battle the rules apply to.
+diff --git a/src/game/fight_floor.c b/src/game/fight_floor.c
+index 2a2a7fc..8fa56a9 100644
+--- a/src/game/fight_floor.c
++++ b/src/game/fight_floor.c
+@@ -157,7 +157,7 @@ void fightFloorSetTimeOutAllFightResult(void* param) {
+ /* 0x801F1700 | size: 0x58 | small */
+ u32 fightFloorIsUseFightTimerCommand(void* param) {
+     extern u32 fightFloorGetStatus__c1620(void*, u32, u32, u32);
+-    extern s32 menuCBRule_GetCommandTimeLimit(u32);
++    extern s16 menuCBRule_GetCommandTimeLimit(u32);
+     u32 val;
+     u8 flag;
+     s32 r;

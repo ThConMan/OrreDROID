@@ -1,0 +1,275 @@
+# Same people/collision slot headroom and self-attachment guards for Pokemon XD as
+# patches/series/696-coop-people-slots.patch for Colosseum: raise peopleInit and
+# GScolsys2 human-collision slots (in a 64-slot side-table so retail DOL BSS GScolsys2
+# keeps its exact layout) from 48 to 64, bail out of peopleDispMark when scriptModelOpen
+# returns 0, refuse attachment cycles in GSmodelAttachToGSpart, and guard NULL GSpart
+# returns in modelUpdateAttachments.
+diff --git a/src/game/pokecolo.cpp b/src/game/pokecolo.cpp
+--- a/src/game/pokecolo.cpp
++++ b/src/game/pokecolo.cpp
+@@ -609,7 +609,8 @@
+     cameraInit();
+     lightInit();
+     heroMoveAllInit();
+-    peopleInit(0x30);
++    /* port: raised from 48 to 64 slots so dense floors still have room alongside split-screen co-op player 2 */
++    peopleInit(0x40);
+     floorFieldCameraInit();
+     sodateyaHeroCallBackInit();
+     reliveHallCallBackInit();
+diff --git a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2.cpp b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2.cpp
+--- a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2.cpp
++++ b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2.cpp
+@@ -88,6 +88,8 @@
+ }
+ 
+ GScolsys2Data GScolsys2;
++/* Port: 64 human-collision slots in extra BSS (GScolsys2 keeps its exact retail DOL layout). */
++static GSCOLSYS2_ATTR colo_colsys_humans[64];
+ FloorModuleInterface _floorModuleColsys;
+ static GSgfxVF _colsysVF;
+ extern "C" {
+@@ -213,6 +215,13 @@
+     return &GScolsys2.floors[GScolsys2.cur];
+ }
+ 
++void* GScolsys2GetCurHumanEvents(void) {
++    if (GScolsys2.cur < 0 || GScolsys2.cur >= 1) {
++        return 0;
++    }
++    return colo_colsys_humans;
++}
++
+ s32 GScolsys2UnloadCCD(void) {
+     GScolsys2.head = 0;
+     if (GScolsys2.dl != 0) {
+@@ -320,6 +329,9 @@
+     for (int k = 0; k < 48; k++) {
+         floor->attrs[k].flags &= ~1;
+     }
++    for (int k = 0; k < 64; k++) {
++        colo_colsys_humans[k].flags &= ~1;
++    }
+     _offsetCCD(head);
+     GScolsys2.head = head;
+     if (head != 0) {
+@@ -353,7 +365,7 @@
+ 
+ static u32 _gscolsysGetStateSize(FloorStateMode mode) {
+     if (mode == FLOOR_STATE_MODE_1 || mode == FLOOR_STATE_MODE_2) {
+-        return sizeof(GSCOLSYS2_FLOOR);
++        return sizeof(GSCOLSYS2_FLOOR) + sizeof(colo_colsys_humans);
+     }
+     if (mode == FLOOR_STATE_MODE_3) {
+         return sizeof(StateData);
+@@ -365,8 +377,9 @@
+     s32 i;
+ 
+     if (mode == FLOOR_STATE_MODE_1 || mode == FLOOR_STATE_MODE_2) {
+-        if (size == sizeof(GSCOLSYS2_FLOOR)) {
++        if (size == sizeof(GSCOLSYS2_FLOOR) + sizeof(colo_colsys_humans)) {
+             memcpy(GScolsys2.floors, data, sizeof(GSCOLSYS2_FLOOR));
++            memcpy(colo_colsys_humans, (u8*)data + sizeof(GSCOLSYS2_FLOOR), sizeof(colo_colsys_humans));
+         }
+     } else if (mode == FLOOR_STATE_MODE_3) {
+         data = (u8*)data + 4;
+@@ -381,8 +394,9 @@
+     s32 i;
+ 
+     if (mode == FLOOR_STATE_MODE_1 || mode == FLOOR_STATE_MODE_2) {
+-        if (size == sizeof(GSCOLSYS2_FLOOR)) {
++        if (size == sizeof(GSCOLSYS2_FLOOR) + sizeof(colo_colsys_humans)) {
+             memcpy(data, GScolsys2.floors, sizeof(GSCOLSYS2_FLOOR));
++            memcpy((u8*)data + sizeof(GSCOLSYS2_FLOOR), colo_colsys_humans, sizeof(colo_colsys_humans));
+         }
+     } else if (mode == FLOOR_STATE_MODE_3) {
+         StateData* state = (StateData*)data;
+diff --git a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
+--- a/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
++++ b/src/game/pxdvs/GSAPI/GScolsys/GScolsys2Human.cpp
+@@ -74,6 +74,7 @@
+ extern "C" {
+ void GScameraLoadActiveCameraMatrix(GSgfxLayerID id);
+ void* GScolsys2GetCurFloor();
++void* GScolsys2GetCurHumanEvents();
+ s32 GScolsys2HumanAddCurrentFloor(s32 *p0, void *p1);
+ s32 GScolsys2HumanCollision(int p0, GCsptr p1, GCsptr p2, GCsptr p3);
+ void GScolsys2HumanDispColision();
+@@ -181,17 +182,17 @@
+ 
+ static inline s32 GScolsys2HumanGetEvent(s32 index, HumanEvent** out)
+ {
+-    HumanFloor* floor;
++    HumanEvent* humans;
+     HumanEvent* event;
+ 
+-    if (index < 0 || index >= 48) {
++    if (index < 0 || index >= 64) {
+         return 4;
+     }
+-    floor = (HumanFloor*)GScolsys2GetCurFloor();
+-    if (floor == NULL) {
++    humans = (HumanEvent*)GScolsys2GetCurHumanEvents();
++    if (humans == NULL) {
+         return 1;
+     }
+-    event = &floor->events[index];
++    event = &humans[index];
+     if ((event->flags & 1) == 0) {
+         return 4;
+     }
+@@ -211,8 +212,8 @@
+ extern "C" {
+ void GScolsys2HumanDispColision() {
+     f32 s;
+-    u8* floor = (u8*)GScolsys2GetCurFloor();
+-    if (floor != NULL) {
++    u8* humans = (u8*)GScolsys2GetCurHumanEvents();
++    if (humans != NULL) {
+         GSgfxLayerSetActive(2);
+         GScameraLoadActiveCameraMatrix((GSgfxLayerID)(2));
+         GSgfxCullMode(0U);
+@@ -220,8 +221,8 @@
+         GSgfxBlendMode(1, 4U, 5U);
+         GSgfxPixelMode(1U, 1U, 1U);
+         GSgfxSetLineWidth(2.0f);
+-        u8* event = floor + 0xA00;
+-        while (event != floor + 0xDC0) {
++        u8* event = humans;
++        while (event != humans + 64 * 0x14) {
+             u16 flags = M2C_FIELD(event, u16 *, 0x10);
+             if ((flags & 1) && !(flags & 2)) {
+                 GSvec pos;
+@@ -378,17 +379,20 @@
+ static u8 checkCollision(GSCOLSYS2_HUMAN* human, int index, GSvec* start, GSvec* end, GSvec* out) {
+     GSvec push;
+     GSvec pos;
+-    HumanFloor* floor;
++    HumanEvent* humans;
+     s32 i;
+     s32 count;
+     HumanEvent* ev;
+     GSvec* pushp = &push;
+ 
+     pos = *end;
+-    floor = (HumanFloor*)GScolsys2GetCurFloor();
++    humans = (HumanEvent*)GScolsys2GetCurHumanEvents();
++    if (humans == NULL) {
++        return 0;
++    }
+     count = 0;
+     do {
+-        for (ev = floor->events, i = 0; i < 48; i++, ev++) {
++        for (ev = humans, i = 0; i < 64; i++, ev++) {
+             if (i != index && (ev->flags & 1) && !(ev->flags & 2) &&
+                 /* port: the hero and the one following him walk through each other (host/partner.c) */
+                 !colo_partner_pass_pair(((HumanEvent*)human)->key0, (s32)((HumanEvent*)human)->key1, ev->key0, (s32)ev->key1) &&
+@@ -396,7 +400,7 @@
+                 break;
+             }
+         }
+-        if (i >= 48) {
++        if (i >= 64) {
+             break;
+         }
+         count++;
+@@ -493,31 +497,31 @@
+ extern "C" {
+ s32 GScolsys2HumanAddCurrentFloor(s32* outIndex, void* p1) {
+     HumanEvent* src = (HumanEvent*)p1;
+-    HumanFloor* floor;
++    HumanEvent* humans;
+     s32 i;
+ 
+-    floor = (HumanFloor*)GScolsys2GetCurFloor();
+-    if (floor == NULL) {
++    humans = (HumanEvent*)GScolsys2GetCurHumanEvents();
++    if (humans == NULL) {
+         return 1;
+     }
+-    for (i = 0; i < 48; i++) {
+-        if ((floor->events[i].flags & 1) == 0) {
++    for (i = 0; i < 64; i++) {
++        if ((humans[i].flags & 1) == 0) {
+             break;
+         }
+     }
+-    if (i >= 48) {
++    if (i >= 64) {
+         return 5;
+     }
+-    floor->events[i].key0 = src->key0;
+-    floor->events[i].key1 = src->key1;
++    humans[i].key0 = src->key0;
++    humans[i].key1 = src->key1;
+     if (src->key1 == 0x65 || src->key1 == 0x68 || src->key1 == 0x69) {
+-        floor->events[i].radius = 3.0f;
++        humans[i].radius = 3.0f;
+     } else {
+-        floor->events[i].radius = src->radius;
++        humans[i].radius = src->radius;
+     }
+-    floor->events[i].height = src->height;
+-    floor->events[i].flags = 0;
+-    floor->events[i].flags |= 1;
++    humans[i].height = src->height;
++    humans[i].flags = 0;
++    humans[i].flags |= 1;
+     *outIndex = i;
+     return 0;
+ }
+diff --git a/src/game/pxdvs/app/people/people.cpp b/src/game/pxdvs/app/people/people.cpp
+--- a/src/game/pxdvs/app/people/people.cpp
++++ b/src/game/pxdvs/app/people/people.cpp
+@@ -1117,6 +1117,9 @@
+     PeopleInfo* info;
+     floorGroup = floorGetCurrentGroupID();
+     markID = scriptModelOpen(0x0EBB0400);
++    if (markID == 0) {
++        return;
++    }
+     tagPeopleWork* work = peopleGet(groupID, peopleID);
+     if (work && (info = peopleInfoBiosGetPtr(work->objectID))) {
+         neck = (s8)peopleInfoBiosGetNeckIndex(info);
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+--- a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+@@ -1032,7 +1032,16 @@
+     GSvec invRot;
+     Quaternion quat;
+ 
+-    if (model->attachMode == 0 && mode != 0) {
++    if (model->attachMode == 0 && mode != 0 && part != 0 && part->model != 0) {
++    {
++        _GSmodel* cur = part->model;
++        for (int steps = 0; cur != 0 && steps < 64; steps++) {
++            if (cur == model) {
++                return;
++            }
++            cur = cur->attachMode != 0 ? cur->attachModel : 0;
++        }
++    }
+     model->attachModel = part->model;
+     model->attachIndex = part->index;
+     if (identity == 1) {
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/animation.cpp b/src/game/pxdvs/GSAPI/GSmodel/animation.cpp
+--- a/src/game/pxdvs/GSAPI/GSmodel/animation.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/animation.cpp
+@@ -1387,13 +1387,16 @@
+     GSvec offset;
+     GSpart* part;
+ 
+-    if (model->attachMode == 0 || (model->flags & 0x400000)) {
++    if (model->attachMode == 0 || (model->flags & 0x400000) || model->attachModel == 0 || model->attachModel == model) {
+         return;
+     }
+     model->flags |= 0x800000;
+     modelUpdateAttachments(model->attachModel);
+     modelUpdateTransform(model->attachModel);
+     part = GSmodelGetPart(model->attachModel, model->attachIndex);
++    if (part == 0) {
++        return;
++    }
+     GSpartGetTransform(part, &pos, &rot, &scl);
+     GSpartFree(part);
+     EulerToQuat(&rot, &quat);

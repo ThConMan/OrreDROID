@@ -1,0 +1,48 @@
+# A Pokemon pack's own cry (host/packcries.c): its sound is a row of its own in the sound table, whose FX id
+# synthFXStart turns into its base's, telling the host which voice it started; that voice's StartSample then plays
+# the pack's sample in place of the base's. Everything else about the sound is the base's.
+diff --git a/src/musyx/runtime/synth.c b/src/musyx/runtime/synth.c
+index 95fedb4..d9ee75a 100644
+--- a/src/musyx/runtime/synth.c
++++ b/src/musyx/runtime/synth.c
+@@ -1105,9 +1105,14 @@ u8 synthFXGetMaxVoices(u16 fid) {
+ 
+ u32 synthFXStart(u16 fid,
+                  u8 vol, u8 pan, u8 studio, u32 itd) {
++  /* Port: a pack Pokemon's own cry (host/packcries.c) is its base's FX, with its own sample */
++  extern u32 colo_pack_cry_fx(u32 fid);
++  extern void colo_pack_cry_voice(u32 fid, u32 voice);
++  u16 asked = fid;
+   FX_TAB* fx;
+   u32 v;
+   v = 0xFFFFFFFF;
++  fid = (u16)colo_pack_cry_fx(fid);
+   if ((fx = dataGetFX(fid)) != NULL) {
+     if (vol == 0xFF) {
+       vol = fx->volume;
+@@ -1120,6 +1125,9 @@ u32 synthFXStart(u16 fid,
+     v = synthStartSound(fx->macro, fx->priority, fx->maxVoices,
+                         fx->key | 0x80,
+                         vol, pan, 0xFF, 0xFF, 0, 0, 0xFF, fx->vGroup, 0, studio, itd);
++    if (asked != fid && v != 0xFFFFFFFF) {
++      colo_pack_cry_voice(asked, vidGetInternalId(v));
++    }
+   }
+ 
+   return v;
+diff --git a/src/musyx/runtime/synthmacros.c b/src/musyx/runtime/synthmacros.c
+index ec6907d..09be33a 100644
+--- a/src/musyx/runtime/synthmacros.c
++++ b/src/musyx/runtime/synthmacros.c
+@@ -994,6 +994,11 @@ void mcmdStartSample(SYNTH_VOICE* svoice, MSTEP* cstep) {
+     if (dataGetSample(smp, &newsmp) != 0) {
+         return;
+     }
++    /* Port: a voice that plays a pack Pokemon's own cry plays its sample (host/packcries.c) */
++    {
++        extern void colo_pack_cry_sample(u32 voice, SAMPLE_INFO* info);
++        colo_pack_cry_sample(svoice->id, &newsmp);
++    }
+ 
+     switch ((u8)(cstep->para[0] >> 0x18)) {
+     case 0:

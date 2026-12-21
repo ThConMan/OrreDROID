@@ -1,0 +1,33 @@
+# Premier Balls (host/premierballs.c): a shop's bonus Premier Balls come from colo_premier_balls, the original's one for
+# ten or more Poke Balls bought at once unless COLO_PREMIER_BALLS is set, or then one for each ten balls of any kind,
+# as many as the bag has room for, with the clerk's own line.
+diff --git a/src/game/menuShop.c b/src/game/menuShop.c
+index 59da0ec..680e7e0 100644
+--- a/src/game/menuShop.c
++++ b/src/game/menuShop.c
+@@ -3004,6 +3004,7 @@ u32 fn_8002D154(s32 mapIndex, u8 colorIndex)
+     extern void winMsgOpenWithSE(s32 a, u32 b, s32 c, s32 d, u8 e);
+     extern u32  fn_8002A0B8(u8* buf, s32 idx, s32 a, s32 b, ...);
+     extern void fn_8002A2CC(u8* idx, s32 a, s32 b, ...);
++    extern s32 colo_premier_balls(u16 item, s32 count);   /* port: host/premierballs.c */
+ 
+     s32 i;
+     u32 item;
+@@ -3101,9 +3102,14 @@ u32 fn_8002D154(s32 mapIndex, u8 colorIndex)
+         heroDecPokedoru__c1446(0, price);
+         heroItemAddItemDataId__c1468(0, item, n, -1);
+         fn_8002A2CC((u8*)mapIndex, 4, -1);
+-        if ((u16)item == 4 && n >= 0xa && heroItemCheckAddItemDataId__c1425(0, 0xc) >= 1) {
+-            fn_8002A2CC((u8*)mapIndex, 7, -1);
+-            heroItemAddItemDataId__c1468(0, 0xc, 1, -1);
++        {   /* port: the bonus Premier Balls (host/premierballs.c): the original's one for ten or more Poke Balls, or one for
++             * each ten balls of any kind */
++            const s32 bonus = colo_premier_balls((u16)item, n);
++            if (bonus > 0 && heroItemCheckAddItemDataId__c1425(0, 0xc) >= 1) {
++                const s32 room = heroItemCheckAddItemDataId__c1425(0, 0xc);
++                fn_8002A2CC((u8*)mapIndex, 7, -1);
++                heroItemAddItemDataId__c1468(0, 0xc, (u16)(bonus < room ? bonus : room), -1);
++            }
+         }
+     }
+     return (u32)menuCloseCustom__c1362(0x60, 0, 1);

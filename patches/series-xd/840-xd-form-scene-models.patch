@@ -1,0 +1,54 @@
+# The purification ceremony at the Relic Stone and the evolution scene show a Pokemon in its form's model, as the summary
+# and battle do (host/pokemonlook.c through host/gen6_mega.inc colo_gen6_pokemon_model, patch 540): a blue East Sea
+# Shellos was pink there, the plain model. Both made the model from the species' alone (pokemonWazaSequenceDisplay.cpp
+# loadSequence, evolution.cpp loadSequence). The Purify Chamber's ceremony uses its hologram's model, the form's already.
+diff --git a/src/game/pxdvs/app/evolution/evolution.cpp b/src/game/pxdvs/app/evolution/evolution.cpp
+index 5c9b627..d792c42 100644
+--- a/src/game/pxdvs/app/evolution/evolution.cpp
++++ b/src/game/pxdvs/app/evolution/evolution.cpp
+@@ -386,6 +386,9 @@ static u16 getPkxID(Pokemon* p0) {
+ }
+ 
+ extern "C++" {
++#ifdef COLO_XD
++extern "C" u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);   /* port: host/gen6_mega.inc */
++#endif
+ static u32 loadSequence(Pokemon* pokemon, int step) {
+     s32 i;
+     u32 seq;
+@@ -396,6 +399,10 @@ static u32 loadSequence(Pokemon* pokemon, int step) {
+     if (id == 0xFFFF) {
+         return 0;
+     }
++#ifdef COLO_XD
++    /* port: its form's model, as the summary and battle show it (host/pokemonlook.c: Shellos' sea...) */
++    id = (u16)colo_gen6_pokemon_model(pokemon, (u16)pokemonGetStatus((void*)pokemon, 0U, 0x6EU, 0U), id);
++#endif
+     rnd = pokemonBiosGetRnd(pokemon);
+     seq = Sequence_LoadPokemon(id, rnd, pokemonGetStatus(pokemon, 0, 0xC1, 0) != 0);
+     if (seq == 0) {
+diff --git a/src/game/pxdvs/app/pokemon/pokemonWazaSequenceDisplay.cpp b/src/game/pxdvs/app/pokemon/pokemonWazaSequenceDisplay.cpp
+index c9c83d0..f8f35e9 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonWazaSequenceDisplay.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonWazaSequenceDisplay.cpp
+@@ -17,6 +17,9 @@ StatusU32 pokemonGetStatus(Pokemon* pokemon, u32 species, s32 kind, s32);
+ u32 pokemonBiosGetRnd(Pokemon* pokemon);
+ Sequence* Sequence_LoadPokemon(u16 id, u32 rnd, bool shiny);
+ void* Sequence_LoadWaza(Sequence* sequence, u16 wazaID, u8 kind, s32);
++#ifdef COLO_XD
++u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);   /* port: host/gen6_mega.inc */
++#endif
+ 
+ void waitTime(f32 time) {
+     f32 elapsed = 0.0f;
+@@ -40,6 +43,10 @@ BOOL loadSequence(Sequence** out, Pokemon* pokemon, SequenceWaza* wazas, s32 num
+     if (id == 0) {
+         return FALSE;
+     }
++#ifdef COLO_XD
++    /* port: its form's model, as the summary and battle show it (host/pokemonlook.c: Shellos' sea...) */
++    id = (u16)colo_gen6_pokemon_model(pokemon, species, id);
++#endif
+     rnd = pokemonBiosGetRnd(pokemon);
+     if ((*out = Sequence_LoadPokemon(id, rnd, pokemonGetStatus(pokemon, 0, 0xC1, 0) != 0)) == NULL) {
+         return FALSE;

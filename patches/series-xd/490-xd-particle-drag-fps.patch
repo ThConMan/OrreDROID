@@ -1,0 +1,32 @@
+# XD: scale particle velocity drag by dt relative to retail 30 fps (dt = 1/30 s).
+# peNode::Update applies vel *= (1 - params->drag) once per frame regardless of dt, while
+# GSparticle's _particlePreUpdate runs particleEngineUpdate every render frame with dt = frames / vsyncRate.
+# At 60 fps (dt = 1/60) or 120 fps (dt = 1/120), drag is applied 2x or 4x per 30 Hz tick, killing forward
+# momentum mid-air so moves like Flamethrower stop dead in front of the user and rise straight up as if
+# hitting an invisible wall. Using powf(1 - drag, dt * 30) matches retail at 30 fps and keeps particle
+# travel distance identical at 60 fps, 120 fps, and higher battle speeds.
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/peNode.cpp b/src/game/pxdvs/GSAPI/GSparticle/peNode.cpp
+--- a/src/game/pxdvs/GSAPI/GSparticle/peNode.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/peNode.cpp
+@@ -1,5 +1,8 @@
+ #include <dolphin/types.h>
+ #include <game/gcdata.h>
++#ifndef __MWERKS__
++extern "C" float powf(float x, float y);
++#endif
+ 
+ struct Vec3 {
+     f32 x, y, z;
+@@ -209,8 +212,10 @@ bool peNode::Update(peEmitterNode* e, f32 dt) {
+             vecScale(&dirB, &dirA, speed * dt);
+         }
+         PSVECAdd(&vel, &dirB, &vel);
+-        if (params->drag) {
+-            PSVECScale(&vel, &vel, 1.0f - params->drag);
++        if (params->drag && dt > 0.0f) {
++            f32 keep = 1.0f - params->drag;
++            keep = keep > 0.0f ? powf(keep, dt * 30.0f) : 0.0f;
++            PSVECScale(&vel, &vel, keep);
+         }
+     }
+     vecScale(&dirB, &vel, dt);

@@ -1,0 +1,48 @@
+# Saving inside a Poke Spot stores a non-scripted visitor's made FIELD_ID in the floor state.
+# On Continue, peopleRestoreAnywaySaveData opens that id before the spot's script calls cmpEsaba(0x11).
+# colo_pokespot_people_group now builds the archive on demand, or returns 0 if a saved FIELD_ID cannot
+# be built (e.g. a removed pack species); floorReadResourceID returns 0 instead of reading all of 0x9A,
+# and peopleRestoreAnywaySaveData skips an unopenable saved person record instead of dereferencing NULL.
+diff --git a/src/game/floorRead.cpp b/src/game/floorRead.cpp
+index b11987f..74f702e 100644
+--- a/src/game/floorRead.cpp
++++ b/src/game/floorRead.cpp
+@@ -166,9 +166,12 @@ void* floorReadResourceID(u32 group, u32 id) {
+         group = floorGetCurrentGroupID();
+     }
+     /* port: a people model is read from people_archive (0x9A), but a Poke Spot visitor's made field model is in an
+-     * archive of the port's (host/xd/pokespot.c) */
++     * archive of the port's (host/xd/pokespot.c); 0 means one of ours couldn't be built (never read all of 0x9A) */
+     if (group == 0x9A) {
+         group = colo_pokespot_people_group(id);
++        if (group == 0) {
++            return 0;
++        }
+     }
+     void* res = GSresGetResource(group, id);
+     if (res != 0) {
+diff --git a/src/game/pxdvs/app/people/peopleSave.cpp b/src/game/pxdvs/app/people/peopleSave.cpp
+index e0dd101..52b183f 100644
+--- a/src/game/pxdvs/app/people/peopleSave.cpp
++++ b/src/game/pxdvs/app/people/peopleSave.cpp
+@@ -151,7 +151,8 @@ static void _peopleRestoreAnywaySaveData(GSBinReadStream* stream) {
+     stream->seek(start);
+     for (j = 0; j < count; j++) {
+         if (stream->read8()) {
+-            stream->read16();
++            s32 startRecord = stream->tell();
++            u16 length = stream->read16();
+             stream->read(&flags, sizeof(flags));
+             u32 savedFlags = stream->read32();
+             u32 group = stream->read32();
+@@ -167,6 +168,10 @@ static void _peopleRestoreAnywaySaveData(GSBinReadStream* stream) {
+                 peopleOpen(group, id, object);
+                 peopleAddCollision(group, id);
+                 people = peopleGet(group, id);
++                if (!people) {
++                    stream->seek(startRecord + length);
++                    continue;
++                }
+                 state = &people->state;
+             }
+             u32 oldObject = state->objectID;

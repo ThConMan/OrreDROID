@@ -1,0 +1,49 @@
+# XD crashed (SIGBUS on Apple Silicon) at turn 2 of Gorigan's double battle in Cipher Key Lair, in
+# fightAiCombo_Zisin_Mamoru_2 (Earthquake + Protect). Every combo function picks one of its best-scoring combos with
+# buf[rnd % n], but n (how many tied for best) is only set once a combo scores above 0; when none does (turn 2 here,
+# likely as a Protect used the turn before scores 0), n is never set and the function returns 0 without using the pick.
+# On the console the stray read lands somewhere in RAM and nothing comes of it. The port builds XD under __MWERKS__, so
+# it took the decomp's unguarded branch, and arm64's -ftrivial-auto-var-init=zero makes that n 0, which GC_MODS turns
+# into buf[rnd]: up to 64 KiB past a 64-byte buffer, off the top of the game thread's stack. The port now uses the
+# decomp's own guarded AI_PICK (index 0 when nothing was picked), and the same guard for _getWazaMaxValueIndex (the
+# combo continue checks) and fightAi_SelectDefPoke, which read their uninitialised counts the same way. HSD_Rand is
+# still called each time, so the random sequence is the console's.
+# The combo functions' own AI_PICK guard (fightTrainerAiComboFunc.cpp) is patch 240's, which makes the same change.
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAi.cpp b/src/game/pxdvs/app/fight/fightTrainerAi.cpp
+index 70f4f2b..30ad074 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAi.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAi.cpp
+@@ -691,7 +691,14 @@ FightOutPokemon* fightAi_SelectDefPoke(FIGHT_TRAINER* t, FightOutPokemon* self,
+                 num++;
+             }
+         }
++#if defined(__MWERKS__) && !defined(COLO_XD)
+         return cand[candidates[GC_MODS((u16)HSD_Rand(), num)]];
++#else
++        {
++            u16 rnd = (u16)HSD_Rand();
++            return cand[best > -0xff ? candidates[GC_MODS(rnd, num)] : 0];
++        }
++#endif
+     }
+     return (FightOutPokemon*)fightSeqSelectDefensePokemonPtr(self, waza, type, 0, 1, 1, -1);
+ }
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp b/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp
+index 9e6fd36..13b624d 100644
+--- a/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAiComboContinueFunc.cpp
+@@ -292,7 +292,14 @@ s8 _getWazaMaxValueIndex__FPUcPsUsUc(u8* value, s16* slot, u16 count, u8 min)
+             n++;
+         }
+     }
++#if defined(__MWERKS__) && !defined(COLO_XD)
+     pick = buf[GC_MODS((u16)HSD_Rand(), n)];
++#else
++    {
++        u16 rnd = (u16)HSD_Rand();
++        pick = best > min ? buf[GC_MODS(rnd, n)] : 0;
++    }
++#endif
+     result = -1;
+     if (best > min) {
+         result = pick;

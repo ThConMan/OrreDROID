@@ -1,0 +1,342 @@
+# A Shadow Pokemon's aura stays on it for the whole battle once the player knows it is one (COLO_SHADOW_AURA, port_src/xd/shadowaura.c): wazaSequence.cpp loads, steps and stops its own copy of the sighting's sequence (colo_xd_aura_*), wazaSequenceSysFreeAllWaza keeps it, the battle floor's frame steps it after the game's own sequences (floor.cpp), and the generators it makes, and their particles, roll from the aura's own numbers (host/shadowaura.c), so the battle's rolls stay the same. While it plays and no sequence of the game's plays on any owner, the Pokemon is on render layer 4, as the sighting draws it, so it stands in front of its aura.
+diff --git a/src/game/maximum/GSAPI/particle/generator.cpp b/src/game/maximum/GSAPI/particle/generator.cpp
+index 23e0314..20e4fb9 100644
+--- a/src/game/maximum/GSAPI/particle/generator.cpp
++++ b/src/game/maximum/GSAPI/particle/generator.cpp
+@@ -862,6 +862,17 @@ static f32 generateParticle(HSD_Generator* gp)
+     return gp->count;
+ }
+ 
++/* Port: the Shadow aura's own random numbers (host/shadowaura.c) */
++#ifdef __cplusplus
++extern "C" {
++#endif
++void colo_shadow_aura_gen_made(u32 id);
++u32 colo_shadow_aura_family_begin(u32 id);
++void colo_shadow_aura_family_end(u32 own);
++#ifdef __cplusplus
++}
++#endif
++
+ void psExecGenerator(int mask)
+ {
+     HSD_Generator* gp;
+@@ -879,6 +890,9 @@ void psExecGenerator(int mask)
+             gp = gp->next;
+         } else {
+             genPosUpdate(gp);
++            /* Port: the Shadow aura's generators roll from its own numbers (host/shadowaura.c) */
++            {
++                u32 own = colo_shadow_aura_family_begin(gp->idnum);
+             if (gp->random < 0.0F) {
+                 gp->count = gp->count - gp->random;
+             } else {
+@@ -886,6 +900,8 @@ void psExecGenerator(int mask)
+             }
+             if (gp->count >= 1.0F) {
+                 gp->count = generateParticle(gp);
++            }
++                colo_shadow_aura_family_end(own);
+             }
+             if (gp->genLife != 0 && --gp->genLife == 0) {
+                 if (gp->dummy == 0) {
+@@ -936,6 +952,8 @@ static inline HSD_Generator* allocGenerator(void)
+             lastGP->next->next = gp;
+         }
+         gp->idnum = psGetNewIDNum();
++        /* Port: noted if the Shadow aura made it, so it rolls from the aura's own numbers (host/shadowaura.c) */
++        colo_shadow_aura_gen_made(gp->idnum);
+         gp->appsrt = NULL;
+         gp->dummy = 0;
+     }
+diff --git a/src/game/maximum/GSAPI/particle/psinterpret.cpp b/src/game/maximum/GSAPI/particle/psinterpret.cpp
+index 9bfa07f..0fcb54b 100644
+--- a/src/game/maximum/GSAPI/particle/psinterpret.cpp
++++ b/src/game/maximum/GSAPI/particle/psinterpret.cpp
+@@ -1990,6 +1990,16 @@ HSD_Particle* psInterpretParticle0(HSD_Particle* pp, HSD_Particle* prev)
+     return _psListGetNext(pp);
+ }
+ 
++/* Port: the Shadow aura's own random numbers (host/shadowaura.c) */
++#ifdef __cplusplus
++extern "C" {
++#endif
++u32 colo_shadow_aura_family_begin(u32 id);
++void colo_shadow_aura_family_end(u32 own);
++#ifdef __cplusplus
++}
++#endif
++
+ void psInterpretParticles(u32 mask)
+ {
+     HSD_Particle* pp;
+@@ -2004,7 +2014,12 @@ void psInterpretParticles(u32 mask)
+             pp = _psListGetFirst(i);
+             while (pp != NULL) {
+                 next = pp->next;
+-                ret = psInterpretParticle0(pp, lastPP);
++                /* Port: the Shadow aura's particles roll from its own numbers (host/shadowaura.c) */
++                {
++                    u32 own = colo_shadow_aura_family_begin(pp->idnum);
++                    ret = psInterpretParticle0(pp, lastPP);
++                    colo_shadow_aura_family_end(own);
++                }
+                 if (next != NULL) {
+                     if (pp->next == next) {
+                         lastPP = pp;
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/particleEngine.cpp b/src/game/pxdvs/GSAPI/GSparticle/particleEngine.cpp
+index 11ed54f..f02de0e 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/particleEngine.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/particleEngine.cpp
+@@ -896,6 +896,10 @@ void particleEnginePostUpdate() {
+ }
+ }
+ 
++/* Port: the Shadow aura's own random numbers (host/shadowaura.c) */
++extern "C" u32 colo_shadow_aura_inst_begin(void* bank);
++extern "C" void colo_shadow_aura_family_end(u32 own);
++
+ extern "C" {
+ void particleEngineUpdate(f32 p0) {
+     u8 *var_r31;
+@@ -903,7 +907,10 @@ void particleEngineUpdate(f32 p0) {
+     g_Camera = NULL;
+     var_r31 = (unsigned char *)(g_particleBanks);
+     while (var_r31 != NULL) {
++        /* Port: the Shadow aura's emitters roll from its own numbers (host/shadowaura.c) */
++        u32 own = colo_shadow_aura_inst_begin(var_r31);
+         peBankUpdate(var_r31, p0);
++        colo_shadow_aura_family_end(own);
+         var_r31 = PE_BANK_NEXT(var_r31);
+     }
+ }
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp b/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp
+index 1033968..bd49a4d 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/peBank.cpp
+@@ -406,8 +406,15 @@ s32 peBankStart(peBank* bank) {
+     return 1;
+ }
+ 
++/* Port: the Shadow aura's own random numbers (host/shadowaura.c) */
++extern "C" void colo_shadow_aura_inst_made(void* bank);
++extern "C" void colo_shadow_aura_inst_gone(void* bank);
++extern "C" u32 colo_shadow_aura_inst_begin(void* bank);
++extern "C" void colo_shadow_aura_family_end(u32 own);
++
+ void peBankFree(peBank* bank) {
+     if (bank != 0) {
++        colo_shadow_aura_inst_gone(bank);   /* Port: see above */
+         peBankStop(bank);
+         if (bank->token != 0) {
+             GSgfxTokenWaitForClear(bank->token);
+@@ -536,6 +543,7 @@ peBank* peBankCreate(_gpdHeader* file) {
+         g_particle_debug_stats.emitMem += g_maxEmitParams * sizeof(_EmitParams);
+         g_particle_debug_stats.total += g_maxEmitParams * sizeof(_EmitParams);
+     }
++    colo_shadow_aura_inst_made(bank);   /* Port: noted if the Shadow aura made it */
+     return bank;
+ }
+ 
+diff --git a/src/game/pxdvs/app/floor/floor.cpp b/src/game/pxdvs/app/floor/floor.cpp
+index c2329ce..bb21bde 100644
+--- a/src/game/pxdvs/app/floor/floor.cpp
++++ b/src/game/pxdvs/app/floor/floor.cpp
+@@ -1389,6 +1389,7 @@ void floorInitWazaSequence(u32 id) {
+     }
+ }
+ 
++extern "C" void colo_shadow_aura_frame(void);   /* Port: port_src/xd/shadowaura.c */
+ static void _floorUpdateWazaSequence(GSfloor_dd_* floor) {
+     switch ((u8)floorDataBiosGetFloorKind(floor)) {
+     case 1:
+@@ -1397,6 +1398,10 @@ static void _floorUpdateWazaSequence(GSfloor_dd_* floor) {
+     case 5:
+     case 6:
+         wazaSequenceSysUpdate();
++        /* Port: a Shadow Pokemon's aura stays on it, in battle (port_src/xd/shadowaura.c) */
++        if ((u8)floorDataBiosGetFloorKind(floor) == 2) {
++            colo_shadow_aura_frame();
++        }
+         battleCameraUpdate();
+         cameraUpdate();
+         break;
+diff --git a/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp b/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
+index bc2ed95..f89a519 100644
+--- a/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
+@@ -864,6 +864,128 @@ WazaSequence* Sequence_LoadWaza(NullSequence* owner, u16 wazaID, u8 kind, u8 var
+     return checkSeq((GC_NEW_NOTE(sizeof(WazaSequence), 48) new WazaSequence(owner, wazaID, kind, variation)));
+ }
+ 
++/* Port: a Shadow Pokemon's aura (port_src/xd/shadowaura.c): its own copy of the sequence the Snag Machine's sighting
++ * plays (0x3A of kind 4, fightOutPokemonDarkPokemonEffect's first), kept under a kind of its own (0xA4) so nothing the
++ * game asks for by its key finds it, never started (so never stopped by the sequence system), and stepped here: only
++ * its particles, each generator started again as soon as it is spent. What it starts rolls from its own numbers. */
++u32 colo_shadow_aura_rolls_begin(void);
++void colo_shadow_aura_rolls_end(u32 own);
++u8 GSfsysRead(u32 id);
++f32 GSgfxVideoGetLastRenderTime(void);
++u8 GSgfxVideoGetVsyncRate(void);
++
++s32 colo_xd_aura_is(WazaSequence* seq) { return seq != 0 && seq->m_wazaID == 0x3A && seq->m_kind == 0xA4; }
++
++/* the aura's copy on this owner, loaded as Sequence_LoadWaza loads one, but only from a file in memory: the game frees
++ * the file with its own copy, so this asks for it again and comes back on a later frame instead of waiting */
++WazaSequence* colo_xd_aura_load(NullSequence* owner) {
++    static u32 asked;
++    u16 resID = wazaSequenceSysGetResourceID(AsModel(owner), 0x3A, 4, 0);
++    if (resID == 0) {
++        return 0;
++    }
++    u32 group = waza_resource_data[resID].groupID;
++    u32 id = waza_resource_data[resID].unk4;
++    if (group == 0 || id == 0) {
++        return 0;
++    }
++    if (GSresGetResource(group, id) == 0) {
++        if ((asked++ % 60) == 0) {
++            GSfsysRead(group);
++        }
++        return 0;
++    }
++    u32 own = colo_shadow_aura_rolls_begin();
++    WazaSequence* seq = Sequence_LoadWaza(owner, 0x3A, 4, 0);
++    colo_shadow_aura_rolls_end(own);
++    if (seq == 0) {
++        return 0;
++    }
++    seq->m_kind = 0xA4;
++    for (SequenceEntry* e = seq->m_entries; e != 0; e = e->m_next) {
++        e->m_state = 2;
++    }
++    return seq;
++}
++
++/* from the start: its particles (3) only. Not its timing (1, which would end it), effects (4: the sighting's darken the
++ * screen and the Pokemon), sound (5), models, events or lens flares */
++void colo_xd_aura_restart(WazaSequence* seq) {
++    for (SequenceEntry* e = seq->m_entries; e != 0; e = e->m_next) {
++        e->m_state = (s32)e->type == 3 ? 0 : 2;
++    }
++    seq->m_time = 0.0f;
++}
++
++/* the Pokemon drawn in front of its aura, as when the Snag Machine sees it: WazaSequence::Start puts it on render layer 4
++ * for a sequence with flag 2 (0x3A has it) and its stop puts it back on 2. Layer 4 is drawn after every particle of the
++ * earlier layers, so it is only while no sequence of the game's plays on any owner (wazaSequenceSys.cpp): while one does,
++ * the layer is the game's, and a move's effects on or around the Pokemon draw as they always have */
++s32 colo_xd_aura_any_playing(WazaSequence* except);
++static void colo_xd_aura_layer(WazaSequence* seq, bool on) {
++    ModelSequence* ms = AsModel(seq->m_owner);
++    if (ms == 0 || ms->m_model == 0 || !g_EnableModelLayerChange || !(seq->m_flags & 2)) {
++        return;
++    }
++    for (WazaSequence* w = (WazaSequence*)ms->m_list; w != 0; w = w->m_next) {
++        if (w != seq && w->m_active) {
++            return;
++        }
++    }
++    s32 layers[1] = {on && !colo_xd_aura_any_playing(seq) ? 4 : 2};
++    GSmodelSetRenderLayer(ms->m_model, 1, layers);
++}
++
++/* stopped, its generators gone: the Pokemon is hidden or doesn't show it now */
++void colo_xd_aura_halt(WazaSequence* seq) {
++    colo_xd_aura_layer(seq, false);
++    for (SequenceEntry* e = seq->m_entries; e != 0; e = e->m_next) {
++        e->Stop(true);
++    }
++}
++
++/* one frame, as WazaSequence::Update steps the entries */
++void colo_xd_aura_step(WazaSequence* seq) {
++    f32 dt = GSgfxVideoGetLastRenderTime() / (f32)GSgfxVideoGetVsyncRate();
++    s32 live = 0;
++    u32 own = colo_shadow_aura_rolls_begin();
++    colo_xd_aura_layer(seq, true);
++    seq->m_time += dt;
++    for (SequenceEntry* e = seq->m_entries; e != 0; e = e->m_next) {
++        switch (e->m_state) {
++        case 0:
++            if (e->m_start <= 0.00001f + seq->m_time) {
++                if (e->Start()) {
++                    live++;
++                } else {
++                    e->m_state = -1;
++                }
++            } else {
++                live++;
++            }
++            break;
++        case 1:
++        case 3:
++            if (e->Update(dt)) {
++                live++;
++            } else if ((s32)e->type == 3) {
++                /* a spent generator (or one the game's own copy took with it when freed): another at once */
++                e->Stop(true);
++                if (e->Start()) {
++                    live++;
++                }
++            } else {
++                e->Stop(false);
++            }
++            break;
++        }
++    }
++    if (live == 0) {
++        colo_xd_aura_restart(seq);
++    }
++    colo_shadow_aura_rolls_end(own);
++}
++
+ bool WazaSequence_IsActive(WazaSequence* seq) {
+     if (seq == 0) {
+         return false;
+diff --git a/src/game/pxdvs/app/wazaSequence/wazaSequenceSys.cpp b/src/game/pxdvs/app/wazaSequence/wazaSequenceSys.cpp
+index 542e511..69be6c0 100644
+--- a/src/game/pxdvs/app/wazaSequence/wazaSequenceSys.cpp
++++ b/src/game/pxdvs/app/wazaSequence/wazaSequenceSys.cpp
+@@ -1176,13 +1176,40 @@ void wazaSequenceSysFreeAllWazaExcept(NullSequence* seq, WazaSequence* except) {
+     }
+ }
+ 
++s32 colo_xd_aura_is(WazaSequence* seq);
+ void wazaSequenceSysFreeAllWaza() {
+     NullSequence* seq;
+     for (seq = g_Sequences; seq != 0; seq = seq->m_next) {
+-        seq->FreeAllWaza();
++        /* Port: a Shadow Pokemon's aura is kept (port_src/xd/shadowaura.c); the owner's own free still frees it */
++        WazaSequence* waza = seq->m_list;
++        while (waza != 0) {
++            WazaSequence* next = waza->m_next;
++            if (!colo_xd_aura_is(waza)) {
++                delete waza;
++            }
++            waza = next;
++        }
+     }
+ }
+ 
++/* Port: for the Shadow aura (port_src/xd/shadowaura.c): the owners, in turn (0 first), and whether one still is one
++ * and shows */
++NullSequence* colo_xd_aura_next_owner(NullSequence* seq) { return seq == 0 ? g_Sequences : seq->m_next; }
++s32 colo_xd_aura_owner_valid(NullSequence* seq) { return isValidSequence(seq); }
++s32 colo_xd_aura_owner_visible(NullSequence* seq) { return seq->m_visible; }
++/* whether a sequence of the game's is playing on any owner (a move, a sighting, ...): the aura leaves the Pokemon's render
++ * layer to the game then, so no move's effects are drawn behind it */
++s32 colo_xd_aura_any_playing(WazaSequence* except) {
++    for (NullSequence* seq = g_Sequences; seq != 0; seq = seq->m_next) {
++        for (WazaSequence* waza = seq->m_list; waza != 0; waza = waza->m_next) {
++            if (waza != except && waza->m_active) {
++                return 1;
++            }
++        }
++    }
++    return 0;
++}
++
+ }
+ 
+ static inline void _wazaSequenceSysReleaseAll() {

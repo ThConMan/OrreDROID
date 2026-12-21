@@ -1,0 +1,155 @@
+# Exp All (host/gameplay.c, a feature: COLO_EXP_ALL turns it on), the Pokemon that battled getting the game's own EXP
+# and the rest of the party a share of it, with the held EXP. SHARE as it is, shown in one panel as Pokemon Scarlet and
+# Violet show it (host/exppanel.c): the battle script's EXP award (wsCmd23) goes through the party four times, noting
+# the EXP of the Pokemon that battled the one knocked out and of the rest (colo_exp_all_gain with what each that battled
+# gets, whether it battled and what a held EXP. SHARE gives it; colo_exp_all_note), then, the panel shown, giving it to
+# each as the game does, without its message, the battle boxes' bars (colo_exp_all_bars) or the level-up's "grew to"
+# line and stat boxes (its script run from the move check on, colo_exp_all_levelup_skip). Off, one pass and the game's
+# own amounts and messages. The divisions by the number that battled are kept from dividing by none, which the x86 build
+# would trap on.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 32759e1..1b93918 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -15431,6 +15431,14 @@ done:
+    initialized pointer/alternate-menu copies retain retail register allocation.
+    The alternate-menu identity OR emits the existing move, not an extra one.
+    See docs/RULE_EXCEPTIONS.md and docs/recon/fn_802232F4_matching.md. */
++/* host/gameplay.c: Exp All */
++extern int colo_exp_all_passes(void);
++extern void colo_exp_all_begin(const u8* levelup);
++extern u32 colo_exp_all_gain(u32 game, u32 full, s32 battled, u32 held, s32 pass, s32 slot, u32 fp);
++extern s32 colo_exp_all_note(u32 fp, u32 gain, s32 pass);
++extern s32 colo_exp_all_says(void);
++extern s32 colo_exp_all_bars(void);
++extern u32 colo_exp_all_levelup_skip(const u8* script);
+ #pragma opt_propagation off
+ void wsCmd23(void) {
+     /* u16 status-menu-id prototypes as in fn_802221EC and fn_802653FC
+@@ -15569,11 +15577,14 @@ void wsCmd23(void) {
+                 }
+             }
+ 
+-            if (metCount != 0 || shareCount != 0) {
++            /* Exp All (host/gameplay.c): on, the party shares it even with no Pokemon that
++               battled left standing; and no one is divided by none (an x86 divide by zero), which changes nothing,
++               as that share is only for Pokemon that battled */
++            if (metCount != 0 || shareCount != 0 || colo_exp_all_passes() > 1) {
+                 expEachMet = (u16)((baseExp * (u8)defeatedLevel) / 7);
+                 if (shareCount != 0) {
+                     expEachMet = (u16)(expEachMet >> 1);
+-                    expEachShare = (u16)(expEachMet / metCount);
++                    expEachShare = (u16)(expEachMet / (metCount ? metCount : 1));
+                     if (expEachShare == 0) {
+                         expEachShare = 1;
+                     }
+@@ -15582,7 +15593,7 @@ void wsCmd23(void) {
+                         expEachMet = 1;
+                     }
+                 } else {
+-                    expEachShare = (u16)(expEachMet / metCount);
++                    expEachShare = (u16)(expEachMet / (metCount ? metCount : 1));
+                     if (expEachShare == 0) {
+                         expEachShare = 1;
+                     }
+@@ -15591,12 +15602,16 @@ void wsCmd23(void) {
+                 /* RULE-EXCEPTION(user-approved): scalar carriers - the u32 per-Pokemon EXP amounts are taken once before the award loop; without them IRO hoists the u16->u32 conversions out of the party loop and again out of the trainer loop, and the copy left in the trainer-loop block makes MWCC schedule `mr party,r3` before `li partyIdx,0` (retail has the reverse; 99.20% without) - see docs/RULE_EXCEPTIONS.md */
+                 shareExp = expEachShare;
+                 metExp = expEachMet;
++                colo_exp_all_begin(lbl_80378724);
+ 
+                 for (trainerIdx = 0; trainerIdx < trainerCount; trainerIdx++) {
+                     trainer = fightSideGetStatus((u8*)side, 0, 7, trainerIdx & 0xffff);
+                     if ((u8)fightTrainerCheckCanGetExp((void*)trainer) != 0) {
+                         party = (u32)fightTrainerGetStatus__c977((void*)trainer, 0, 0x44, 0);
++                        /* Exp All: noting the EXP of the Pokemon that battled, then of the rest, then giving it to each */
++                        for (s32 sharePass = 0; sharePass < colo_exp_all_passes(); sharePass++)
+                         for (partyIdx = 0; partyIdx < 6; partyIdx++) {
++                            s32 battled;
+                             expGain = 0;
+                             pokemon = (u32)fightTrainerCheckTemotiPokemonFightEntry(
+                                 (void*)trainer, (void*)heroGetStatus((u8*)party, 3, partyIdx & 0xffff));
+@@ -15605,12 +15620,16 @@ void wsCmd23(void) {
+                                 continue;
+                             }
+ 
+-                            if ((u8)fightOutPokemonCheckMeetEnemyFightPokemon((void*)target, (void*)pokemon) == 1) {
++                            battled = (u8)fightOutPokemonCheckMeetEnemyFightPokemon((void*)target, (void*)pokemon) == 1;
++                            if (battled) {
+                                 expGain = shareExp;
+                             }
+                             if ((u16)fightPokemonGetSoubiItemSoubiDataId((void*)pokemon) == 0x19) {
+                                 expGain += metExp;
+                             }
++                            /* Exp All (host/gameplay.c): in its pass, each Pokemon that battled gets the game's own, the rest of the
++                               party its share of what one that battled gets, and a holder of an EXP. SHARE its own share on top */
++                            expGain = colo_exp_all_gain(expGain, (u32)((baseExp * (u8)defeatedLevel) / 7) / (metCount ? metCount : 1), battled, (u16)fightPokemonGetSoubiItemSoubiDataId((void*)pokemon) == 0x19 ? metExp : 0, sharePass, partyIdx, pokemon);
+                             if (expGain == 0) {
+                                 continue;
+                             }
+@@ -15648,16 +15667,25 @@ void wsCmd23(void) {
+                                 battleCameraSelect__c1076(1);
+                                 gridOpened = 1;
+                             }
++                            /* Exp All, its first two passes: the EXP noted for the panel, given later (host/gameplay.c) */
++                            if (colo_exp_all_note(pokemon, expGain, sharePass)) {
++                                continue;
++                            }
+ 
+                             fightOut = (u32)fightTrainerCheckFightPokemonFightOut((void*)trainer, (void*)pokemon);
+-                            if (fightOut != 0) {
++                            if (fightOut != 0 && colo_exp_all_bars()) {
+                                 fn_80265598(fightOut, statusMenuId, 1);
+                             }
+-                            msgctrlSetValue(0xd, fightPokemonGetNicknamePtr((void*)pokemon));
+-                            msgctrlSetValue(0xe, (u32)GSmsgGetGSchar(msgId));
+-                            msgctrlSetValue(0x2f, expGain);
+-                            openedMsg = fightMenuOpenMsg(0x7532);
+-                            fightMenuCloseMsg();
++                            /* Exp All: no message, the panel showed it (host/gameplay.c) */
++                            if (colo_exp_all_says()) {
++                                msgctrlSetValue(0xd, fightPokemonGetNicknamePtr((void*)pokemon));
++                                msgctrlSetValue(0xe, (u32)GSmsgGetGSchar(msgId));
++                                msgctrlSetValue(0x2f, expGain);
++                                openedMsg = fightMenuOpenMsg(0x7532);
++                                fightMenuCloseMsg();
++                            } else {
++                                openedMsg = 0;
++                            }
+                             fightPokemonGetEffortFromPokemon((void*)pokemon, 0, pokemonDataId);
+ 
+                             for (;;) {
+@@ -15701,14 +15729,17 @@ void wsCmd23(void) {
+                                     if (fightOutB != 0) {
+                                         menuId = fightMenuGetFightOutPokemonPtrToStatusMenuId(
+                                             fightOutB, statusMenuId, 0);
++                                        if (colo_exp_all_bars()) {   /* Exp All: the panel showed it */
+                                         menuFightStatusStartAnimEXP(
+                                             menuId,
+                                             nextExp - fightPokemonGetLevelToExp(
+                                                           pokemon, oldLevel & 0xff));
+                                         menuFightStatusWaitAnimeEXP(menuId, 1);
++                                        }
+                                         fightMenuFightOutPokemonRenewStatusMenu(fightOutB, statusMenuId, 1);
+                                     }
+-                                    wsRunScript(lbl_8047B62C, lbl_80378724, 0);
++                                    /* Exp All: from the move check on, the panel showed the level (host/gameplay.c) */
++                                    wsRunScript(lbl_8047B62C, lbl_80378724 + colo_exp_all_levelup_skip(lbl_80378724), 0);
+                                     openedMsg = 0;
+                                 } else {
+                                     expGain = 0;
+@@ -15719,12 +15750,14 @@ void wsCmd23(void) {
+                                             fightOutC, statusMenuId, 0);
+                                         altMenuCopy = altMenuId;
+                                         altMenuId |= altMenuCopy;
++                                        if (colo_exp_all_bars()) {   /* Exp All: the panel showed it */
+                                         menuFightStatusStartAnimEXP(
+                                             altMenuId,
+                                             expAfter - fightPokemonGetLevelToExp(
+                                                            pokemon, oldLevel & 0xff));
+                                         fightMainWaitFrame(0x40);
+                                         menuFightStatusWaitAnimeEXP(altMenuId, 1);
++                                        }
+                                         fightMenuFightOutPokemonRenewStatusMenu(fightOutC, statusMenuId, 1);
+                                     }
+                                 }

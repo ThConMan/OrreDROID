@@ -1,0 +1,85 @@
+# The PC box shows a Pokemon in its form, as the party screen does (a female model, a Mega Evolution's or other look the
+# launcher's Pokemon editor forced, a natural look: host/pokemonlook.c): its box picture (the body sprite the box grid and
+# its party column draw, and the list of them loaded as the box opens) is its form's (host/gen6_mega.inc
+# colo_pokemon_form_box, from the launcher's FBOX chunk), the POKeMON Data panel's model is its form's (the menus' model
+# key, menuPokemonModelRequest, as pokemonCreateSequence makes it in battle: patch 310), and the panel's name is its form's
+# (MEGA PIDGEOT, squeezed to its line) where it has no nickname. Without the launcher's forms every one is the species'.
+diff --git a/src/game/gs_range_80109C88.c b/src/game/gs_range_80109C88.c
+index 21aedc3..aff6856 100644
+--- a/src/game/gs_range_80109C88.c
++++ b/src/game/gs_range_80109C88.c
+@@ -96,6 +96,10 @@ static inline void faceKeyFromPokemon(FaceKey* k, void* pokemon)
+     species = pokemonGetStatus__c76(pokemon, 0, 0x6E, 0);
+     k->species = species;
+     k->u.s.hi = pokemonGetStatus__c76(NULL, species, 0x66, 0);
++    {   /* port: its form's model, as it comes out in battle (a female model, a forced Variant: host/gen6_mega.inc) */
++        extern u32 colo_gen6_pokemon_model(void* pokemon, u32 species, u32 model);
++        k->u.s.hi = colo_gen6_pokemon_model(pokemon, species, k->u.s.hi);
++    }
+     if (pokemonGetStatus__c76(pokemon, 0, 0xC2, 0) != 0) {
+         if (pokemonIsJoutaiDataId(pokemon, 0x3E) == 1) {
+             k->u.s.lo = 0x87;
+diff --git a/src/game/menu/menuCB_range_8005344C.c b/src/game/menu/menuCB_range_8005344C.c
+index 1535842..99997dd 100644
+--- a/src/game/menu/menuCB_range_8005344C.c
++++ b/src/game/menu/menuCB_range_8005344C.c
+@@ -545,7 +545,7 @@ s32 pcBoxDrawLevel(MenuCBPane* pane, MenuCBPane* sprite)
+     return 0;
+ }
+ 
+-s32 pcBoxDrawNickname(MenuCBPane* pane)
++s32 pcBoxDrawNickname(MenuCBPane* pane, MenuCBPane* sprite)
+ {
+     void* pokemon;
+     void* nickname;
+@@ -555,8 +555,12 @@ s32 pcBoxDrawNickname(MenuCBPane* pane)
+         return 0;
+     }
+     nickname = pokemonBiosGetNicknamePtr(pokemon);
+-    msgctrlSetValue(0x37, (u32)nickname);
+-    GSmsgPrintColor(0, 0, -1, 0xe7);
++    {   /* port: its form's name as the party screen shows it (MEGA PIDGEOT), squeezed to its line */
++        extern void* colo_pokemon_display_name(void* pokemon, void* fallback);
++        extern s32 GSmsgPrintFit(s32 x, s32 y, s16 maxW, s32 color, u32 key);
++        msgctrlSetValue(0x37, (u32)colo_pokemon_display_name(pokemon, nickname));
++        GSmsgPrintFit(0, 0, sprite != NULL ? sprite->width : 0, -1, 0xe7);
++    }
+     return 0;
+ }
+ 
+diff --git a/src/game/menu/menuColosseumBattle_candidate_80057E70.c b/src/game/menu/menuColosseumBattle_candidate_80057E70.c
+index 8cb7f2a..d4f6ddf 100644
+--- a/src/game/menu/menuColosseumBattle_candidate_80057E70.c
++++ b/src/game/menu/menuColosseumBattle_candidate_80057E70.c
+@@ -98,6 +98,13 @@ static inline u32 fn_80057F94_speciesMenuId(void* pokemon, u16 id)
+     }
+ 
+     shiny = pokemonGetStatus(pokemon, id, 0xC1, 0);
++    {   /* port: its form's own picture (a female model, a forced Variant: host/gen6_mega.inc colo_pokemon_form_box) */
++        extern u32 colo_pokemon_form_box(void* pokemon, u32 species, s32 shiny);
++        menuId = colo_pokemon_form_box(pokemon, id, shiny != 0);
++        if (menuId != 0) {
++            return menuId;
++        }
++    }
+     menuId = pokemonGetStatus(0, id, 0x5A, shiny ? 1 : 0);
+     if (menuId == 0) {
+         return -1;
+diff --git a/src/game/menu/menuColosseumBattle_prefix.c b/src/game/menu/menuColosseumBattle_prefix.c
+index 7b0ffe1..6922c5b 100644
+--- a/src/game/menu/menuColosseumBattle_prefix.c
++++ b/src/game/menu/menuColosseumBattle_prefix.c
+@@ -92,6 +92,13 @@ static inline s32 colosseumBattleGetMenuPokemonId(void* pokemon) {
+         return table.ids[(u8)form].normal;
+     }
+     shiny = pokemonGetStatus(pokemon, id, 0xC1, 0);
++    {   /* port: its form's own picture, loaded with the rest (host/gen6_mega.inc colo_pokemon_form_box) */
++        extern u32 colo_pokemon_form_box(void* pokemon, u32 species, s32 shiny);
++        u32 formBox = colo_pokemon_form_box(pokemon, (u16)id, (u8)shiny != 0);
++        if (formBox != 0) {
++            return formBox;
++        }
++    }
+     id = pokemonGetStatus(NULL, id, 0x5A, (u16)((u8)shiny != 0 ? 1 : 0));
+     if (id == 0) {
+         return -1;

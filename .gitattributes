@@ -1,0 +1,2 @@
+patches/*.patch -text
+patches/*.json text eol=lf

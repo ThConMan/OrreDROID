@@ -1,0 +1,172 @@
+# Online battles' rules (host/online.c): a link battle's critical hits and Soul Dew, and the room's clauses checked as
+# the game's own Battle Mode rules are. fightFloorGetStatus answers the fields that read the battle's kind as a link
+# battle has them, savedataBattleGetRulePtr gives the room's rules in place of the save's, the clauses' counts can leave
+# out a sleep a Pokemon gave itself (Smogon's Sleep Clause Mod), and with the HP rule each player sees the other's HP
+# as a bar only. Every hook does nothing unless the launcher started an online battle.
+diff --git a/src/game/fight_floor.c b/src/game/fight_floor.c
+index 9006c5a..8fa56a9 100644
+--- a/src/game/fight_floor.c
++++ b/src/game/fight_floor.c
+@@ -2549,9 +2549,15 @@ s32 fightFloorGetStatus(u8* pkm, u32 slot, u32 field, u32 arg) {
+     extern u32 fightKindDataBiosGetDarkpokemonHypermodeFlag__c2191(u32);
+     extern u32 fightKindDataBiosGetPokemonStatusMenuSubbarFlag__c2193(u32);
+     extern u32 fightKindDataBiosGetHostEnemyMsgFlag__c2195(u32);
++    extern s32 colo_online_floor_status(u32 field);
+     u16 f;
++    s32 online;
+ 
+     f = (u16)field;
++    online = colo_online_floor_status(f);
++    if (online >= 0) {
++        return online;
++    }
+     if (f >= 0x60) {
+         return 0;
+     }
+diff --git a/src/game/fight_pokemon_range_801FDB78.c b/src/game/fight_pokemon_range_801FDB78.c
+index ea63f34..384aea7 100644
+--- a/src/game/fight_pokemon_range_801FDB78.c
++++ b/src/game/fight_pokemon_range_801FDB78.c
+@@ -353,6 +353,13 @@ void fightOutPokemonToMenuPokemonStatus(void* pokemon, u8* dest) {
+     if (fightFloorGetStatus(0, 0, 0x32, 0) == 0) {
+         dest[0x16] = 1;
+     }
++    {
++        extern s32 colo_online_hp_numbers(void* trainer);
++        s32 online = colo_online_hp_numbers(trainer);
++        if (online >= 0) {
++            dest[0x16] = online ? 0 : 1;
++        }
++    }
+ }
+ #endif
+ 
+diff --git a/src/game/fight_range_80201764.c b/src/game/fight_range_80201764.c
+index 81ae93c..8033922 100644
+--- a/src/game/fight_range_80201764.c
++++ b/src/game/fight_range_80201764.c
+@@ -328,6 +328,8 @@ s16 fightOutPokemonWritePokemonJoutaiDataId(void* ctx, void* typeObj, void* inpu
+     void* resolved;
+     void* resolvedParam;
+     void* directParam;
++    extern void colo_online_status_given(void* fightOutPokemon, void* status);
++    colo_online_status_given(ctx, typeObj);
+     resolved = (originalCtx = ctx);
+     directParam = (resolvedParam = inputParam);
+     if (joutaiDataBiosGetStatusKind(typeObj) == 0x7C || joutaiDataBiosGetStatusKind(typeObj) == 0xC8 || joutaiDataBiosGetStatusKind(typeObj) == 0xCD) {
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 9823ab0..480e677 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -5442,6 +5442,7 @@ static inline u16 fn_802249B8_count(u32 target, u32 statusId)
+ 
+     extern s32 fightPokemonCheckWriteJoutaiDataId();
+     extern s32 fightPokemonCheckFightOut();
++    extern s32 colo_online_counts_status(u32 pokemon, u32 statusId);
+     u32 pokemon;
+     u32 side;
+     u16 trainerCount;
+@@ -5460,7 +5461,8 @@ static inline u16 fn_802249B8_count(u32 target, u32 statusId)
+             for (pokemonIndex = 0; (u16)pokemonIndex < 6; pokemonIndex++) {
+                 pokemon = fightTrainerGetValidFightPokemonPtr(trainer, pokemonIndex);
+                 if (pokemon != 0 && fightPokemonCheckFightOut(pokemon) != 0 &&
+-                    fightPokemonCheckWriteJoutaiDataId(pokemon, statusId) == 1) {
++                    fightPokemonCheckWriteJoutaiDataId(pokemon, statusId) == 1 &&
++                    colo_online_counts_status(pokemon, statusId)) {
+                     found++;
+                 }
+             }
+@@ -6997,6 +6999,7 @@ static inline u16 fn_80230568_count(u32 target, u32 statusId)
+ 
+     extern s32 fightPokemonCheckWriteJoutaiDataId();
+     extern s32 fightPokemonCheckFightOut();
++    extern s32 colo_online_counts_status(u32 pokemon, u32 statusId);
+     u32 pokemon;
+     u32 side;
+     u16 trainerCount;
+@@ -7015,7 +7018,8 @@ static inline u16 fn_80230568_count(u32 target, u32 statusId)
+             for (pokemonIndex = 0; (u16)pokemonIndex < 6; pokemonIndex++) {
+                 pokemon = fightTrainerGetValidFightPokemonPtr(trainer, pokemonIndex);
+                 if (pokemon != 0 && fightPokemonCheckFightOut(pokemon) != 0 &&
+-                    fightPokemonCheckWriteJoutaiDataId(pokemon, statusId) == 1) {
++                    fightPokemonCheckWriteJoutaiDataId(pokemon, statusId) == 1 &&
++                    colo_online_counts_status(pokemon, statusId)) {
+                     found++;
+                 }
+             }
+@@ -16562,6 +16566,7 @@ u32 fightAiCheckRule0E0F(u32 statusId, u32 r4)
+     extern u32 fightTrainerGetValidFightPokemonPtr();
+     extern s32 fightPokemonCheckWriteJoutaiDataId();
+     extern s32 fightPokemonCheckFightOut();
++    extern s32 colo_online_counts_status(u32 pokemon, u32 statusId);
+     u8 disabled8;
+     u8 disabled7;
+     u16 trainerIndex;
+@@ -16658,6 +16663,7 @@ u8 fightCheckAccuracyRules(u32 r3, u32 r4, u32 r5)
+     extern int fightTrainerGetValidFightPokemonPtr();
+     extern s32 fightPokemonCheckWriteJoutaiDataId();
+     extern s32 fightPokemonCheckFightOut();
++    extern s32 colo_online_counts_status(u32 pokemon, u32 statusId);
+   u8 cVar8;
+   u8 cVar9;
+   u8 cVar10;
+diff --git a/src/game/fight_range_80229704.c b/src/game/fight_range_80229704.c
+index f7f0576..0f969ef 100644
+--- a/src/game/fight_range_80229704.c
++++ b/src/game/fight_range_80229704.c
+@@ -21,6 +21,7 @@ extern u32 fightSideGetValidFightTrainerPtr();
+ 
+ extern s32 fightPokemonCheckWriteJoutaiDataId();
+ extern s32 fightPokemonCheckFightOut();
++extern s32 colo_online_counts_status(u32 pokemon, u32 statusId);
+ 
+ static inline u16 fightCountJoutai(u32 target, u32 statusId)
+ {
+@@ -42,7 +43,8 @@ static inline u16 fightCountJoutai(u32 target, u32 statusId)
+             for (pokemonIndex = 0; (u16)pokemonIndex < 6; pokemonIndex++) {
+                 pokemon = fightTrainerGetValidFightPokemonPtr(trainer, pokemonIndex);
+                 if (pokemon != 0 && fightPokemonCheckFightOut(pokemon) != 0 &&
+-                    fightPokemonCheckWriteJoutaiDataId(pokemon, statusId) == 1) {
++                    fightPokemonCheckWriteJoutaiDataId(pokemon, statusId) == 1 &&
++                    colo_online_counts_status(pokemon, statusId)) {
+                     found++;
+                 }
+             }
+diff --git a/src/game/gs_range_80011EA4.c b/src/game/gs_range_80011EA4.c
+index 51fe892..cab43ef 100644
+--- a/src/game/gs_range_80011EA4.c
++++ b/src/game/gs_range_80011EA4.c
+@@ -15,6 +15,7 @@ extern void GSmsgPrintColor();
+ extern u8 lbl_80314E08[];
+ extern void* windowGetAllocPtr(void*);
+ extern void* windowGetFreeWork(void*);
++extern int colo_online_hides_hp(void);
+ 
+ typedef struct WindowSprite {
+     u8 pad_00[6];
+@@ -201,7 +202,7 @@ void fn_80011EA4(u8* window, WindowSprite* sprite)
+         s16 value;
+         f32 current;
+ 
+-        if (fightFloorGetStatus(0, 0, 0x32, 0) != 0 && work->mode != 0) {
++        if ((fightFloorGetStatus(0, 0, 0x32, 0) != 0 || colo_online_hides_hp()) && work->mode != 0) {
+             break;
+         }
+         if (anim->duration != 0) {
+diff --git a/src/game/menu/menu_middle.c b/src/game/menu/menu_middle.c
+index 86ccabf..2498210 100644
+--- a/src/game/menu/menu_middle.c
++++ b/src/game/menu/menu_middle.c
+@@ -1400,7 +1400,12 @@ void* savedataBattleGetRulePtr(void) {
+     s32 index;
+     void* value;
+     u8* record;
++    extern void* colo_online_rule(void);
+ 
++    record = colo_online_rule();
++    if (record != 0) {
++        return record;
++    }
+     ruleId = MENU_MIDDLE_U32_0008(savedataGetStatus(0, 0xE))->unk_0008;
+     value = menuCBRule_ConstantRule__c1990(ruleId);
+     if (value != 0) {

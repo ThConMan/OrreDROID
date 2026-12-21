@@ -1,0 +1,65 @@
+# XD's Strategy Memo copies the memo into two buffers to sort it, and the game sized them for 400 Pokemon though a memo
+# holds 500. With later generations' Pokemon (Gen 4 rules, the randomizer, packs) a memo passes 400 and the copies ran
+# over the heap, so opening the Strategy Memo crashed in OSFreeToHeap (Windows report, Nov 23). The buffers now fit the
+# whole memo (never smaller than the game's 400), and the memo stops taking new Pokemon at its 500, as Shadowtrade
+# already does, instead of writing past it into the rest of the save.
+diff --git a/src/game/menuPdaMemoListXD.cpp b/src/game/menuPdaMemoListXD.cpp
+index 1c84da7..dfe1111 100644
+--- a/src/game/menuPdaMemoListXD.cpp
++++ b/src/game/menuPdaMemoListXD.cpp
+@@ -458,8 +458,11 @@ void pdaMemoList::SortPokemonID() {
+     MemoSortBuff* buf;
+     u16* ids;
+     int count = memoDataGetCount(0);
+-    buf = (MemoSortBuff*)new u8[0x2BC0];
+-    ids = (u16*)new u8[0x320];
++    /* port: room for the whole memo. The game's 400 (0x2BC0 / 0x1C, 0x320 / 2) were short of the 500 a memo holds, and
++       with later generations' Pokemon a memo passes 400, so the copies ran over into the heap. */
++    s32 room = count > 400 ? count : 400;
++    buf = (MemoSortBuff*)new u8[room * sizeof(MemoSortBuff)];
++    ids = (u16*)new u8[room * sizeof(u16)];
+     for (u16 i = 0; i < count; i++) {
+         id = sortList[i];
+         ids[i] = id;
+@@ -482,8 +485,11 @@ void pdaMemoList::SortGojyuon() {
+     MemoSortBuff* buf;
+     u16* ids;
+     int count = memoDataGetCount(0);
+-    buf = (MemoSortBuff*)new u8[0x2BC0];
+-    ids = (u16*)new u8[0x320];
++    /* port: room for the whole memo. The game's 400 (0x2BC0 / 0x1C, 0x320 / 2) were short of the 500 a memo holds, and
++       with later generations' Pokemon a memo passes 400, so the copies ran over into the heap. */
++    s32 room = count > 400 ? count : 400;
++    buf = (MemoSortBuff*)new u8[room * sizeof(MemoSortBuff)];
++    ids = (u16*)new u8[room * sizeof(u16)];
+     for (u16 i = 0; i < count; i++) {
+         u16 id = sortList[i];
+         ids[i] = id;
+diff --git a/src/game/pxdvs/app/memo/memo.cpp b/src/game/pxdvs/app/memo/memo.cpp
+index 87c0d3b..4c89f80 100644
+--- a/src/game/pxdvs/app/memo/memo.cpp
++++ b/src/game/pxdvs/app/memo/memo.cpp
+@@ -249,6 +249,11 @@ u32 memoDataSetMemoFlag(Memo* memo) {
+ void memoDataSetPokemonID(Memo* memo, u16 id) {
+     Memo* m = memoGetPtr(memo);
+     u16 count = m->count;
++    /* port: the memo holds 500; with later generations' Pokemon there are more than that, and the next one would be
++       written past the memo into the rest of the save */
++    if (count >= 500) {
++        return;
++    }
+     u16 i;
+     for (i = 0; i < count; i++) {
+         u16 nv = ((u32)m->entries[i].id) & 0x3FFF;
+@@ -269,6 +274,11 @@ void memoDataSet(Memo* memo, void* pokemon) {
+     }
+     u32 id = pokemonBiosGetPokemonDataId(pokemon);
+     u16 count = m->count;
++    /* port: the memo holds 500; with later generations' Pokemon there are more than that, and the next one would be
++       written past the memo into the rest of the save */
++    if (count >= 500) {
++        return;
++    }
+     u16 i;
+     for (i = 0; i < count; i++) {
+         new_var = ((u32)m->entries[i].id) & 0x3FFF;

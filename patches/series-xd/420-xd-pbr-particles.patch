@@ -1,0 +1,130 @@
+# Battle Revolution models' own fire, gas and sparkles in XD, as Colosseum plays them (series 280; port_src/xd/pbrfx.c, with the player both games share in port_src/pbrfx_core.inc).
+# - GSparticleLoad takes a model's PBRX section (tools/pbr2pkx/pbrfx.py) as a bank with no generators (type 0, so GSparticleFree and GSparticleCreateGenerator leave it alone), its data the section. XD's own 0x01F056DA "pe" banks (version 0x30002) are another thing and stay as they were.
+# - GSmodelLinkToGSparticleBank tells the port's player which model shows it, and _particleJObjCallback passes it the particle keys of the model's animation on that bank.
+# - _particlePreUpdate steps it with the whole retraces the game's own particles take (1/60 s each; at 120 fps one every other frame), and names its bank's camera (a battle Pokemon's is its model's, GSparticleBankSetCamera) among the cameras the render draws with, as a generator's camera is: the bank has no generators to name it.
+# - _particleRender draws it in the particle link a model's particles have (the first, layer 2), after psDispParticles in each camera's pass and before the layer's state is invalidated, also when the game has no particles of its own to draw.
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+index 1bd0a9d..d3ad863 100644
+--- a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+@@ -844,6 +844,9 @@ void GSmodelSetGSparticleLinkAttachMode(_GSmodel* model, u32 mode) {
+     model->particleAttachMode = mode;
+ }
+ 
++/* Port: Battle Revolution models' own fire, gas and sparkles (port_src/xd/pbrfx.c) */
++void colo_pbrfx_link(void* model, void* bank);
++
+ void GSmodelLinkToGSparticleBank(_GSmodel* model, void* bank) {
+     if (model->particleBank != bank) {
+         model->particleBank = bank;
+@@ -854,6 +857,8 @@ void GSmodelLinkToGSparticleBank(_GSmodel* model, void* bank) {
+         } else {
+             model->flags2 &= ~0x8;
+         }
++        /* Port: a Battle Revolution model's own particles play on it */
++        colo_pbrfx_link(model, bank);
+     }
+ }
+ 
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+index 9dbee4c..c065a41 100644
+--- a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+@@ -430,6 +430,15 @@ u8* GSparticleLoad(void *p0);
+ }
+ }
+ 
++/* Port: Battle Revolution models' own fire, gas and sparkles (port_src/xd/pbrfx.c) */
++extern "C" {
++s32 colo_pbrfx_is_section(void* file);
++void colo_pbrfx_key(void* model, void* jobj, u32 what);
++void colo_pbrfx_update(u32 steps);
++s32 colo_pbrfx_has(u32 link);
++void colo_pbrfx_draw(u32 link, void* camera, void* dispCam);
++}
++
+ extern "C++" {
+ static inline void _particleRenderCamera(GSgfxLayer* layer, GScamera* cam, u32 link, void* dispCam) {
+     GScameraLoadProjection(cam, layer);
+@@ -442,6 +451,8 @@ static inline void _particleRenderCamera(GSgfxLayer* layer, GScamera* cam, u32 l
+     psSetBillboardCamera((*(HSD_CObj **)&((GSparticleCameraView*)(cam))->cobj));
+     psDispParticles(link, 1, dispCam);
+     psDispParticles(link, 2, dispCam);
++    /* Port: Battle Revolution models' own particles of the banks with this camera, in the same pass */
++    colo_pbrfx_draw(link, cam, dispCam);
+     layer->InvalidateState();
+ }
+ }
+@@ -641,6 +652,12 @@ static void _particleJObjCallback(int p0, int p1, int p2, _HSD_JObj* p3) {
+     if (bank == NULL) {
+         return;
+     }
++    /* Port: a key of a Battle Revolution model's own particles (port_src/xd/pbrfx.c): start, stop, hide or show the
++     * effect of the node on this joint */
++    if (colo_pbrfx_is_section(((_GSparticleBank*)bank)->data)) {
++        colo_pbrfx_key(model, p3, p2);
++        return;
++    }
+     if ((u8)GSmodelIsRootNullAdded(model)) {
+         root = (*(_HSD_JObj **)&((GSparticleJObjView*)(root))->child);
+     }
+@@ -748,6 +765,17 @@ u8* GSparticleLoad(void* file) {
+     bank->camera = 0;
+     bank->gens = NULL;
+     bank->busy = 0;
++    /* Port: a Battle Revolution model's own particle files (port_src/xd/pbrfx.c): a bank with no generators, whose
++     * data the model's link and the port's player read; its textures are new to the GPU's cache, as a generator's are */
++    if (colo_pbrfx_is_section(file)) {
++        bank->type = 0;
++        bank->genCount = 0;
++        bank->data = file;
++        bank->active = 1;
++        bank->id = id;
++        _invalidateTex = 1;
++        return (u8*)bank;
++    }
+     if (hdr->magic == 0x01F056DA) {
+         int i;
+         if ((s32)GC_RAW32(hdr->cmd) != 0x30002) {
+@@ -2148,6 +2176,22 @@ static void _particlePreUpdate(float frames) {
+                     }
+                 }
+             }
++            /* Port: a Battle Revolution model's own particles (port_src/xd/pbrfx.c) have no generators to name their
++             * bank's camera, so the bank names it, to be drawn with as theirs is */
++            GScamera* fxCam = (GScamera*)bank->camera;
++            if (fxCam != NULL && colo_pbrfx_is_section(bank->data) && GScameraIsValid(fxCam) != 0) {
++                u8 found = 0;
++                for (u32 k = 0; k < g_particle_cameras_count; k++) {
++                    if (g_particle_cameras[k] == fxCam) {
++                        found = 1;
++                        break;
++                    }
++                }
++                if (found == 0 && g_particle_cameras_count < 4) {
++                    g_particle_cameras[g_particle_cameras_count] = fxCam;
++                    g_particle_cameras_count++;
++                }
++            }
+         }
+     }
+     steps = GC_F2U32(frames);
+@@ -2171,6 +2215,8 @@ static void _particlePreUpdate(float frames) {
+             psExecGenerator(0);
+         }
+     }
++    /* Port: Battle Revolution models' own particles take the same steps, 1/60 s each (port_src/xd/pbrfx.c) */
++    colo_pbrfx_update(steps);
+     u32 rate = GSgfxVideoGetVsyncRate();
+     particleEngineUpdate(rate, frames / (f32)rate);
+     psDispBeginFrame();
+@@ -2259,7 +2305,8 @@ static void _particleRender(GSgfxLayer* p0, GSgfxLayerPass p1) {
+         case 4:
+             var_r29 = 2;
+         case 2:
+-            if ((p1 == 1) && (psDispHasRenderData(var_r29) == 1)) {
++            /* (Port: or Battle Revolution models' own particles, port_src/xd/pbrfx.c) */
++            if ((p1 == 1) && (psDispHasRenderData(var_r29) == 1 || colo_pbrfx_has(var_r29) != 0)) {
+                 (*(s32 *)&((GSgfxLayer*)(p0))->hw.clipMode) = 0;
+                 var_r27 = 0;
+                 (*(s32 *)&((GSgfxLayer*)(p0))->dirty[0].raster) = (s32) ((*(s32 *)&((GSgfxLayer*)(p0))->dirty[0].raster) | 4);

@@ -1,0 +1,22 @@
+# As patches/series/921 for XD (WS_DAMAGE_CALC): a later generation's move under XD's own battle rules has the power the
+# port works out (colo_later_move_power in host/gen4.c) where it isn't its row's: Heat Crash's, Gyro Ball's, Fling's.
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -69,6 +69,7 @@
+ extern "C" {
+ int colo_gen4_rules(void);
+ int colo_gen4_cmd05(void);
++unsigned int colo_later_move_power(void* attacker, void* defender, unsigned int move, unsigned int power);
+ int colo_gen4_skip_stab(void);
+ void colo_gen4_after_type(void* waza);
+ int colo_gen4_skip_roll(void);
+@@ -3939,7 +3940,7 @@
+     side = fightTargetGetPtrAsNowFightType(2, (u32)defender);
+     wazaId = fightOutPokemon_GetUseWazaDataId(attacker);
+     waza = fightOutPokemon_GetFightWazaPtr(attacker);
+-    power = fightWaza_GetIryoku(waza);
++    power = (u16)colo_later_move_power(attacker, defender, wazaId, fightWaza_GetIryoku(waza));   /* port: a later generation's move's (host/gen4.c) */
+     type = fightWaza_GetZokusei(waza);
+     damage = fightSeqWazaDamageCalc(attacker, defender, (FightOutPokemon*)side, wazaId, power, (u16)type);
+     damage = damage * fightWaza_GetCritical(waza);

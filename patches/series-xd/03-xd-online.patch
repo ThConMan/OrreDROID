@@ -1,0 +1,331 @@
+# Online battles (host/xd/online.c), as Colosseum's (host/online.c, series 50-66): the points where XD's battle meets the network.
+# - The title hands over at once to VS MODE (menuTitle), whose menu floor sets up the two players' battle in place of its menus
+# (menuColosseumBattleMain); its battle floor takes each player's Pokemon as the room has them in place of the choosing screen
+# (menuCB_PokemonEntry) and ends the game once the result is shown (menuCB_BattleResult).
+# - A GameCube hero's choices (fightTrainerSelectFightAction) and the Pokemon it sends in after a faint
+# (fightTrainerSelectIrekaeFightPokemon) are the other player's, from their game, when the trainer is theirs; this player's go to it.
+# - fightOutPokemonCreateFightAction and ...AttackWaza note what this player chose (the move's note after the plain action's that
+# the move function makes, which it replaces).
+# - The battle's own random stream and the made teams begin as the trainers enter (fightActionFlowKaisiNyuujouTrainer); while the
+# teams are made, HSD_Rand answers from that stream, so both games make the same Pokemon.
+# - With a Colosseum game (the rules line's crossplay=1), a move's added effect comes on a roll up to its chance, as Colosseum's
+# wsCmd15 has it, where XD's WS_TSUIKA_CHECK takes a roll below it (CROSSPLAY.md).
+# - menuCBBios_CurrentRule gives the battle the room's clauses as a rule record, while one is on.
+# - With a Colosseum game, Low Kick (WS_KETAGURI) reads the target's weight in Colosseum's tenths of a pound, against the same table.
+# Every hook does nothing unless the launcher started an online battle.
+diff --git a/src/game/maximum/GSAPI/baselib/random.cpp b/src/game/maximum/GSAPI/baselib/random.cpp
+index c1a6928..fbd399b 100644
+--- a/src/game/maximum/GSAPI/baselib/random.cpp
++++ b/src/game/maximum/GSAPI/baselib/random.cpp
+@@ -27,7 +27,18 @@ f32 HSD_Randf(void) {
+     return (*__hsd_rand_seed_hold >> 16) / 65536.0f;
+ }
+ 
++#ifdef COLO_XD
++/* online battles (host/xd/online.c): while the two players' teams are made, from the battle's stream */
++extern "C" s32 colo_online_team_rand(void);
++#endif
++
+ u32 HSD_Rand(void) {
++#ifdef COLO_XD
++    s32 online = colo_online_team_rand();
++    if (online >= 0) {
++        return online;
++    }
++#endif
+     HSD_RandNext();
+     return *__hsd_rand_seed_hold >> 16;
+ }
+diff --git a/src/game/menuCB_BattleResult.cpp b/src/game/menuCB_BattleResult.cpp
+index a9a7ae8..6775392 100644
+--- a/src/game/menuCB_BattleResult.cpp
++++ b/src/game/menuCB_BattleResult.cpp
+@@ -52,7 +52,14 @@ static s32 submenu_msg2[3] = {0x4300, 0x4302, 0x4303};
+ static s32 submenu_msg3[4] = {0x4300, 0x4301, 0x4302, 0x4303};
+ static s32 submenu_msg1[2] = {0x4300, 0x4303};
+ 
++#ifdef COLO_XD
++extern "C" void colo_online_results(void);
++#endif
+ extern "C" s32 menuCB_BattleResult(_MENUCBWORK* work) {
++#ifdef COLO_XD
++    /* online (host/xd/online.c): once the player has seen how it ended, back to the launcher */
++    colo_online_results();
++#endif
+     switch (toolentryTaisenGetBattleMode()) {
+     case 1:
+         return _menuCB_BattleResultTonikaku(work);
+diff --git a/src/game/menuCB_Bios.cpp b/src/game/menuCB_Bios.cpp
+index 481c9e6..e3808e8 100644
+--- a/src/game/menuCB_Bios.cpp
++++ b/src/game/menuCB_Bios.cpp
+@@ -320,7 +320,17 @@ s32 menuCBBios_CurrentRuleType(void) {
+     return _CB.ruleType;
+ }
+ 
++#ifdef COLO_XD
++extern "C" void* colo_online_rule(void);
++#endif
+ CBRule* menuCBBios_CurrentRule(void) {
++#ifdef COLO_XD
++    {
++        /* online (host/xd/online.c): the room's rules, while a clause is on */
++        CBRule* online = (CBRule*)colo_online_rule();
++        if (online != 0) return online;
++    }
++#endif
+     CBRule* ore = menuCB_OreRule();
+     if (ore != 0) return ore;
+     CBRule* constant = menuCBRule_ConstantRule2(menuCBBios_CurrentRuleType());
+diff --git a/src/game/menuCB_PokemonEntry.cpp b/src/game/menuCB_PokemonEntry.cpp
+index 3f76340..945d037 100644
+--- a/src/game/menuCB_PokemonEntry.cpp
++++ b/src/game/menuCB_PokemonEntry.cpp
+@@ -276,7 +276,19 @@ static u8 _menuCB_pokemonGetDeoxysSel(u16 player, bool flag) {
+ }
+ 
+ extern "C" {
++#ifdef COLO_XD
++extern "C" s32 colo_online_pick(void);
++#endif
+ s32 menuCB_PokemonEntry() {
++#ifdef COLO_XD
++    {
++        /* online (host/xd/online.c): each player's Pokemon as the room has them, without this screen */
++        s32 online = colo_online_pick();
++        if (online >= 0) {
++            return online;
++        }
++    }
++#endif
+     s32 opened;
+     s32 sum;
+     s32 i;
+diff --git a/src/game/menuColosseumBattle.cpp b/src/game/menuColosseumBattle.cpp
+index 2db3bc6..37089a1 100644
+--- a/src/game/menuColosseumBattle.cpp
++++ b/src/game/menuColosseumBattle.cpp
+@@ -893,7 +893,16 @@ loop:
+     return next;
+ }
+ 
++#ifdef COLO_XD
++extern "C" int colo_online_versus(void);
++#endif
+ extern "C" void menuColosseumBattleMain(void) {
++#ifdef COLO_XD
++    /* online (host/xd/online.c): the two players' battle is set up as this menu's own, with none of it shown */
++    if (colo_online_versus()) {
++        return;
++    }
++#endif
+     menuCB_CurrentMenuID();
+     u32 floor = 0;
+     menuCB_FlashStart(1);
+diff --git a/src/game/menuTitle.cpp b/src/game/menuTitle.cpp
+index dab2982..b3dba27 100644
+--- a/src/game/menuTitle.cpp
++++ b/src/game/menuTitle.cpp
+@@ -361,11 +361,21 @@ static void _cursorSpriteOnOff(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+ }
+ 
+ extern "C" {
++#ifdef COLO_XD
++extern "C" int colo_online_title(void);
++#endif
+ void menuTitle() {
+     s32 temp_ret;
+     s32 var_r31;
+     s32 var_r3;
+ 
++#ifdef COLO_XD
++    /* an online game shows no title (host/xd/online.c): it goes to the versus battle */
++    if (colo_online_title()) {
++        return;
++    }
++#endif
++
+     _menuTitleStatus = 0;
+     var_r31 = 1;
+     _menuTitleTimer = 0.0f;
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+index e47413a..4d5b2ff 100644
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -1778,6 +1778,11 @@ static void _fightActionFlowKaisiNyuujouPokemonSubAppearMsg(FIGHT_TRAINER* train
+     }
+ }
+ extern "C" {
++#ifdef COLO_XD
++/* online battles (host/xd/online.c): the teams and the battle's own random numbers begin here */
++extern "C" void colo_online_build_teams(void);
++#endif
++
+ s32 fightActionFlowKaisiNyuujouTrainer(FightAction* action) {
+     s32 temp_r3_2;
+     u8 sp9;
+@@ -1812,6 +1817,9 @@ s32 fightActionFlowKaisiNyuujouTrainer(FightAction* action) {
+     u8 var_r4;
+     u8 var_r4_2;
+ 
++#ifdef COLO_XD
++    colo_online_build_teams();
++#endif
+     temp_r17 = fightActionDataBiosGetBuff((FightActionData*)(fightActionBiosGetFightActionDataPtr(action)));
+     temp_r20 = fightEncountDataBiosGetPtr(fightFloor_GetEncountDataId((FIGHT_FLOOR*)(NULL)));
+     temp_r18 = fightFloor_GetFightType((FIGHT_FLOOR*)(NULL));
+diff --git a/src/game/pxdvs/app/fight/fightPokemon.cpp b/src/game/pxdvs/app/fight/fightPokemon.cpp
+index be908f0..635297e 100644
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -1812,7 +1812,16 @@ s8 fightOutPokemonGetFightActionPri(FightOutPokemon* fop) {
+     return fightActionGetPri(action);
+ }
+ 
++#ifdef COLO_XD
++/* online battles (host/xd/online.c): what a player chose, for the other player's game */
++extern "C" void colo_online_note_action(FightOutPokemon* fop, s32 a, s32 kind, s32 c, void* data, s32 buffId);
++extern "C" void colo_online_note_waza(FightOutPokemon* fop, s32 a, s32 kind, s32 c, void* data, s32 waza, u32 target, u32 banme, u32 autoMake);
++#endif
++
+ FightAction* fightOutPokemonCreateFightAction(FightOutPokemon* fop, s32 a, s32 kind, s32 c, void* data, s32 buffId) {
++#ifdef COLO_XD
++    colo_online_note_action(fop, a, kind, c, data, buffId);
++#endif
+     FightAction* action = fightOutPokemon_GetFightActionBuffPtr(fop);
+     if (action == 0) {
+         return 0;
+@@ -1833,6 +1842,10 @@ FightAction* fightOutPokemonCreateFightActionAttackWaza(FightOutPokemon* fop, s3
+     }
+     fightWazaCreate(fightWaza, banme, wazaId, target, autoMake);
+     FightAction* action = fightOutPokemonCreateFightAction(fop, a, kind, c, data, waza);
++#ifdef COLO_XD
++    /* after the plain action's note, which this one replaces */
++    colo_online_note_waza(fop, a, kind, c, data, waza, target, (u32)(s32)banme, autoMake);
++#endif
+     if (action == 0) {
+         return 0;
+     }
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 20119fa..ba1d3dc 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -2434,6 +2434,9 @@ void WS_TSUIKA_INDIRECT_ACT(void) { fightSeqTuikaAct(0, 0); }
+ 
+ void WS_TSUIKA_DIRECT_ACT(void) { fightSeqTuikaAct(1, 0); }
+ 
++#ifdef COLO_XD
++extern "C" int colo_online_effect_roll_le(void);
++#endif
+ void WS_TSUIKA_CHECK(void) {
+ #if defined(__MWERKS__) && !defined(COLO_XD)
+     extern u32 wazaDB_GetAddFightKoukaAvg(u16 id);
+@@ -2472,7 +2475,14 @@ void WS_TSUIKA_CHECK(void) {
+     } else if ((ServerWork[3] & 0x80) && wazaId == 0x175 && lbl_804EB918 != 0) {
+         ServerWork[3] &= 0x7F;
+         fightSeqTuikaAct(0, 0x80);
++#ifdef COLO_XD
++    /* an online battle with a Colosseum game (host/xd/online.c): the effect comes on a roll up to the chance, as in
++     * Colosseum (and the Game Boy Advance games), where XD's own takes a roll below it */
++    } else if ((s32)(HSD_Rand() % 100) < (s32)(u16)chance + colo_online_effect_roll_le() && ServerWork[3] != 0 &&
++               (u16)fightWazaIsHit(waza) == 1) {
++#else
+     } else if ((s32)(HSD_Rand() % 100) < (s32)(u16)chance && ServerWork[3] != 0 && (u16)fightWazaIsHit(waza) == 1) {
++#endif
+         if ((u16)chance >= 100) {
+             fightSeqTuikaAct(0, 0x80);
+         } else {
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+index cf13385..a2d9379 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWazaseq.cpp
+@@ -787,11 +787,20 @@ s32 fightSeqGetTemotiPokemonNekonoteWazaDataAry(void* trainer, u16* ary, u16 n,
+ }
+ 
+ extern "C" {
++#ifdef COLO_XD
++u32 colo_online_weight(u32 weight);
++#endif
+ void WS_KETAGURI(void) {
+     void* waza;
+     fightSeq_GetWazaSeq();
+     waza = fightOutPokemon_GetFightWazaPtr(fightTargetGetPtrAsNowFightType(0x11, 0));
++#ifdef COLO_XD
++    /* with a Colosseum game (host/xd/online.c): Low Kick reads the target's weight as Colosseum keeps it, in tenths
++     * of a pound, against the same table */
++    u16 power = fightSeqGetKetaguriIryoku(colo_online_weight(pokemonDB_GetWeight(figthOutPokemonGetPokemonDataId(fightTargetGetPtrAsNowFightType(0x12, 0)))));
++#else
+     u16 power = fightSeqGetKetaguriIryoku(pokemonDB_GetWeight(figthOutPokemonGetPokemonDataId(fightTargetGetPtrAsNowFightType(0x12, 0))));
++#endif
+     fightWaza_SetIryoku(waza, power);
+     fightSeq_NextWazaSeq(1);
+ }
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+index c7fc36a..9a66bdc 100644
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -2162,12 +2162,28 @@ void fightTrainerAllInitFightActionBuff(FightTrainer* trainer) {
+     fightOutPokemonInitFightActionBuff(fightTrainer_GetFightoutPokemonBuffPtr(trainer));
+ }
+ 
++#ifdef COLO_XD
++/* online battles (host/xd/online.c): the other player's choices come from their game */
++extern "C" s32 colo_online_irekae_remote(FightTrainer* trainer);
++extern "C" void colo_online_irekae_local(FightTrainer* trainer, s32 result);
++extern "C" u32 colo_online_action_remote(FightTrainer* trainer, u32 side);
++extern "C" void colo_online_action_local(FightTrainer* trainer);
++#endif
++
+ s16 fightTrainerSelectIrekaeFightPokemon(FightTrainer* trainer, u32 a, u32 b, GCuptr c) {
+     u16 aiId;
+     u16 id;
+     s16 result;
+     int controllerId;
+ 
++#ifdef COLO_XD
++    {
++        s32 online = colo_online_irekae_remote(trainer);
++        if (online != -2) {
++            return online;
++        }
++    }
++#endif
+     result = -1;
+     id = fightTrainer_GetFightTrainerDataId(trainer);
+     aiId = fightTrainerDB_GetAiDataId(id);
+@@ -2183,6 +2199,9 @@ s16 fightTrainerSelectIrekaeFightPokemon(FightTrainer* trainer, u32 a, u32 b, GC
+             result = fightMenuFightTrainerAgbHeroSelectIrekaeFightPokemon(trainer, a, b, c);
+         }
+     }
++#ifdef COLO_XD
++    colo_online_irekae_local(trainer, result);
++#endif
+     return result;
+ }
+ 
+@@ -2210,14 +2229,23 @@ u8 fightTrainerSelectFightAction(FightTrainer* trainer, u32 side) {
+     controllerId = fightTrainer_GetControllerId(trainer);
+     if (aiId != 0 && controllerId == 0) {
+         fightTrainerAiSelectFightAction(trainer, side);
+-    } else if (_fightTrainerGetHeroKind(id) == 0) {
+-        fightMenuFightTrainerGcHeroOpenMenu(trainer, side, 0);
+     } else if (_fightTrainerGetHeroKind(id) == 1) {
+         if (!fightMenuFightTrainerAgbHeroOpenMenu(trainer, side)) {
+             return 0;
+         }
+     } else {
++#ifdef COLO_XD
++        u32 online = colo_online_action_remote(trainer, side);
++        if (online == 2) {
++            return 0;
++        }
++        if (online == 0) {
++            fightMenuFightTrainerGcHeroOpenMenu(trainer, side, 0);
++            colo_online_action_local(trainer);
++        }
++#else
+         fightMenuFightTrainerGcHeroOpenMenu(trainer, side, 0);
++#endif
+     }
+     return 1;
+ }

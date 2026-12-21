@@ -1,0 +1,58 @@
+# XD's file loader reads an archive's table of contents into a heap of its own (GSfsysCreateLocalHeap), and when no
+# block was big enough, _fsysReadRequest tried again in a loop that never ends: the game froze and its music slowed as
+# a trainer sent out a Pokemon with the packs' bigger poke_face (player reports, Nov 29). series-xd/560 gives the heap
+# room for what the packs add. This is the safety net behind it: a table that still doesn't fit (the heap cut up, or
+# more archives open at once than 560 counts) goes to the floor heap (g_hFloorHeap, where the models go), and _fsysFree
+# gives it back there by its address. The host logs the first few (colo_xd_fsys_table_moved, host/sdk.c). A table
+# that fits is where it was.
+--- a/src/game/pxdvs/GSAPI/GSfsys/fsysAlloc.cpp
++++ b/src/game/pxdvs/GSAPI/GSfsys/fsysAlloc.cpp
+@@ -38,6 +38,12 @@
+ static void* _fsysAllocCache(Fsys* fsys, u32 id, u32 size, u32 arg);
+ 
+ static s32 _fsysLocalHeap;
++/* port: the tables' heap's bounds, so _fsysFree knows a table that went to the floor heap (_fsysAlloc) */
++static u8* _fsysLocalLo;
++static u8* _fsysLocalHi;
++void* OSAllocFromHeap(s32 heap, u32 size);
++void colo_xd_fsys_table_moved(s32 heap, u32 size);   /* port: host/sdk.c */
++extern s32 g_hFloorHeap;
+ 
+ void* _fsysGetResource(u32 group, u32 id, u32 size) {
+     return GSresAllocResourceAlign(group, 0x20, id, size, 0);
+@@ -184,17 +190,34 @@
+     if (_fsysLocalHeap == -1) {
+         return false;
+     }
++    _fsysLocalLo = lo;
++    _fsysLocalHi = hi;
+     OSSetArenaLo(hi);
+     return true;
+ }
+ 
+ BOOL _fsysFree(void* ptr) {
++    if (ptr != NULL && ((u8*)ptr < _fsysLocalLo || (u8*)ptr >= _fsysLocalHi)) {
++        GSmemFreeHeap(g_hFloorHeap, ptr);   /* port: a table _fsysAlloc put in the floor heap */
++        return TRUE;
++    }
+     GSmemFreeHeap(_fsysLocalHeap, ptr);
+     return TRUE;
+ }
+ 
++/* port: when a table didn't fit this heap, _fsysReadRequest tried again in a loop that never ends, and the game froze
++ * (as a trainer sent out a Pokemon with the packs' bigger poke_face, Nov 29). The heap now has room for what the packs
++ * add (series-xd/560); a table that still doesn't fit, as the heap is cut up or more archives are open at once than
++ * that counts, goes to the floor heap, where the models go, instead of freezing the game. */
+ void* _fsysAlloc(u32 size) {
+-    return GSmemAllocHeap(_fsysLocalHeap, size);
++    void* p = OSAllocFromHeap(_fsysLocalHeap, size);
++    if (p == NULL && size != 0) {
++        p = GSmemAllocHeap(g_hFloorHeap, size);
++        if (p != NULL) {
++            colo_xd_fsys_table_moved(_fsysLocalHeap, size);
++        }
++    }
++    return p;
+ }
+ 
+ }

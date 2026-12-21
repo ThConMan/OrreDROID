@@ -1,0 +1,15 @@
+# Colosseum's coupon exchange lists the Ability Capsule and Patch in its PRIZE LIST too: the travel-dialog form of
+# shopOpenItemList (shopOpenTravelList, under fn_8002C284) reads the same goods, so it asks colo_ability_goods as the
+# EXCHANGE does (host/abilityitems.c, patches/series/701-ability-items.patch).
+diff --git a/src/game/menuShop.c b/src/game/menuShop.c
+index 821f098..503bd7c 100644
+--- a/src/game/menuShop.c
++++ b/src/game/menuShop.c
+@@ -2258,6 +2258,7 @@ static inline void shopOpenTravelList(ShopListMenu* params, u32 loc, u8 mode)
+     params->selection = &lbl_8047A3F8;
+     map = (ShopMapEntry*)lbl_80478E54;
+     list = (u16*)lbl_80478E44 + map[loc].itemList;
++    list = colo_ability_goods(mode, list);   /* port: the coupon exchange's added goods, in its PRIZE LIST too (host/abilityitems.c) */
+     p = list;
+     while (*p != 0) {
+         p++;

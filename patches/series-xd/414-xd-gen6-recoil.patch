@@ -1,0 +1,30 @@
+# Generation 5 and 6's recoil where XD's own code works it out, as patches/series/81 for Colosseum: rounded, as
+# Showdown's (host/gen6_moves.inc colo_gen6_recoil).
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 4c1d496..ece0dbf 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -1,4 +1,5 @@
+ /* port: Generation 4 (host/gen4.c) */
++extern "C" int colo_gen6_recoil(int dealt, unsigned int part);   /* port: generation 5 and 6's recoil (host/gen6_moves.inc) */
+ extern "C" {
+ void colo_gen4_move_ends(void);
+ unsigned int colo_gen4_pp_range(unsigned int move, unsigned int range);
+@@ -2998,7 +2999,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+                     damage = 0;
+                 }
+             } else {
+-                damage = fightWaza_GetHitDamage(fw) / 4;
++                damage = colo_gen6_recoil(fightWaza_GetHitDamage(fw), 4);   /* port: generation 5 and 6's, rounded */
+             }
+             if (waza != 0x167 && damage == 0) {
+                 damage = 1;
+@@ -3117,7 +3118,7 @@ static void _fightSeqTuikaActSub(u8 direct, u8 flag, u8* out) {
+             fightSeq_CallWazaSeq(WAZA_Bakadikara);
+             break;
+         case 0x26: {
+-            s32 damage = fightWaza_GetHitDamage(fw) / 3;
++            s32 damage = colo_gen6_recoil(fightWaza_GetHitDamage(fw), 3);   /* port: generation 5 and 6's, rounded */
+             if (damage == 0) {
+                 damage = 1;
+             }

@@ -1,0 +1,28 @@
+# XD froze for good on Windows when a floor's TV movie started or stopped: the HQ lab's door to Michael's home and its
+# elevator (floors that play the PC screensaver 0x9C6), the lab TV's news, and the Cipher raid at ONBS once NETT hands
+# over the DATA ROM (the office TV switches from 0x9C6 to 0x8F1). The music looped its last seconds and F9 did not open: the game thread
+# spun in GSgfxRender's waitForDrawComplete for an XFB copy it believed was still pending. A player's Task Manager dump
+# showed the whole render list had run, yet GSgfxState said the list was back at an earlier block, its last-ProcessBlock
+# fields naming a FIFO freed with the previous floor: a stale copy of the whole record had been written over the live one.
+# Only the scratch hand-off copies it. GSgfxRelocToScratch moves GSgfxState into the locked cache at start-up; a movie's
+# start (GSscratchSetInvalid, so THP can decode there) copies it back to _gfxMemoryState and repoints gsgfxState, and the
+# last movie's stop (GSscratchSetValid) copies it into the scratch again. Anything that writes the record during a copy,
+# or through a gsgfxState read before the switch, is lost or later undone. The port has no locked cache to free (THP and
+# GSthread never use the scratch here), so the record stays in _gfxMemoryState: nothing registers with GSscratch, both
+# hand-offs have nothing to copy, and gsgfxState never moves.
+diff --git a/src/game/pxdvs/GSAPI/GSgfxM/GSgfx.cpp b/src/game/pxdvs/GSAPI/GSgfxM/GSgfx.cpp
+index be83d4c..585c04a 100644
+--- a/src/game/pxdvs/GSAPI/GSgfxM/GSgfx.cpp
++++ b/src/game/pxdvs/GSAPI/GSgfxM/GSgfx.cpp
+@@ -80,9 +80,11 @@ GSgfxState* gsgfxState;
+ static void _gfxScratchNotify(GfxScratchNotifyArg notify, void* mem, unsigned char);
+ 
+ extern "C" void GSgfxRelocToScratch(void) {
++#ifndef COLO_XD
+     GSgfxState* state = (GSgfxState*)GSscratchAlloc(0xC, _gfxScratchNotify);
+     memcpy(state, gsgfxState, sizeof(GSgfxState));
+     gsgfxState = state;
++#endif
+ }
+ 
+ void GSgfxShutdown() {

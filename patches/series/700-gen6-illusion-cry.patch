@@ -1,0 +1,76 @@
+# Illusion: a Pokemon in disguise cries as the Pokemon it looks like, as in generations 5 and 6 (the player's report:
+# Zorua and Zoroark copy the cry too).
+# 
+# host/gen6_abilities.inc already knows the disguise (colo_gen6_illusion_pokemon, 0 once seen through), so each place
+# the battle plays a Pokemon's own cry asks it:
+# 
+# - fightOutPokemonGetVoiceSndId (wsCmd56: the battle scripts' cry command).
+# - fightOutPokemonDasuEffect (coming out of its ball) and fn_802080A8, which read the species' cry themselves.
+# 
+# A move's damage sees through it before it can faint from it, so a KO by a move plays its own cry.
+diff --git a/src/game/fight_out_pokemon_exact_8020355C.c b/src/game/fight_out_pokemon_exact_8020355C.c
+index 067fc7a..5e5d611 100644
+--- a/src/game/fight_out_pokemon_exact_8020355C.c
++++ b/src/game/fight_out_pokemon_exact_8020355C.c
+@@ -100,6 +100,14 @@ void fightPokemonGrowBasisStatus(void* context, u32 value) {
+ u32 fightOutPokemonGetVoiceSndId(void* ctx) {
+     void* resolved;
+     u16 species;
++    {   /* port: Illusion: one in disguise cries as the Pokemon it looks like (host/gen6_abilities.inc) */
++        extern void* colo_gen6_illusion_pokemon(void* pokemon);
++        void* shown = colo_gen6_illusion_pokemon(ctx);
++        if (shown != NULL) {
++            species = (u16)(u32)pokemonGetStatus(shown, 0, 0x6E, 0);
++            return (u16)(u32)pokemonGetStatus(NULL, species, 0x61, 0);
++        }
++    }
+     if (ctx == NULL) {
+         resolved = NULL;
+     } else {
+diff --git a/src/game/fight_out_pokemon_suffix_80207C6C.c b/src/game/fight_out_pokemon_suffix_80207C6C.c
+index 6c28f31..e95aeeb 100644
+--- a/src/game/fight_out_pokemon_suffix_80207C6C.c
++++ b/src/game/fight_out_pokemon_suffix_80207C6C.c
+@@ -88,6 +88,15 @@ static inline void* fightOutPokemonGetPokemonPtrInline(void* fo)
+     return p;
+ }
+ 
++/* port: Illusion: the Pokemon whose cry one coming out (or shown) plays: the one it looks like while in disguise
++ * (host/gen6_abilities.inc) */
++static void* colo_cry_pokemon(void* fo)
++{
++    extern void* colo_gen6_illusion_pokemon(void* pokemon);
++    void* shown = colo_gen6_illusion_pokemon(fo);
++    return shown != NULL ? shown : fightOutPokemonGetPokemonPtrInline(fo);
++}
++
+ static inline u8 fightPokemonCheckJoutaiInline(void* fp, u16 id)
+ {
+     extern u16 joutaiDataBiosGetStatusKind__c26();
+@@ -295,7 +304,7 @@ void fn_802080A8(void* r3, u8 r4, u8 r5, u32 r6, u8 r7)
+     else if (r7 == 1) {
+       if (r4 == 1) {
+         wazaSequenceSysStartWaza(iVar1,0xa3,4);
+-        uVar2 = (u32)fightOutPokemonGetPokemonPtrInline(r3);
++        uVar2 = (u32)colo_cry_pokemon(r3);   /* port: (Illusion) */
+         uVar5 = (int)pokemonGetStatus(uVar2,0,0x6e,0);
+         uVar5 = (int)pokemonGetStatus(0,uVar5,0x61,0);
+         soundStart(uVar5,0,0xff,0);
+@@ -314,7 +323,7 @@ void fn_802080A8(void* r3, u8 r4, u8 r5, u32 r6, u8 r7)
+         }
+         wazaSequenceSysStartWaza(iVar1,0x9f,4);
+         if (r4 == 0) {
+-          uVar2 = (u32)fightOutPokemonGetPokemonPtrInline(r3);
++          uVar2 = (u32)colo_cry_pokemon(r3);   /* port: (Illusion) */
+           uVar5 = (int)pokemonGetStatus(uVar2,0,0x6e,0);
+           uVar5 = (int)pokemonGetStatus(0,uVar5,0x61,0);
+           soundStart(uVar5,0,0xff,0);
+@@ -730,7 +739,7 @@ void fightOutPokemonDasuEffect(void* r3, u8 r4)
+         if (cVar7 == 1) break;
+         _threadSwitch();
+       }
+-      uVar2 = (u32)fightOutPokemonGetPokemonPtrInline(r3);
++      uVar2 = (u32)colo_cry_pokemon(r3);   /* port: (Illusion) */
+       uVar9 = (int)pokemonGetStatus(uVar2,0,0x6e,0);
+       uVar9 = (int)pokemonGetStatus(0,uVar9,0x61,0);
+       soundStart(uVar9,0,0xff,0);

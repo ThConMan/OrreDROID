@@ -1,0 +1,114 @@
+# Online battles' screens (host/xd/online.c), as Colosseum's (series 66-online-screens): VS MODE's own around the battle,
+# both trainers (VS), each player choosing which Pokemon to bring (menuCB_PokemonEntry, with the room's rules pick=1)
+# and how it ended. The game has them for players at one console, the first choosing with its Control Pad.
+# - Each game shows its own player first: menuToolBattleMain asks colo_online_screens before its first screen (0), once
+# the Pokemon are chosen (1) and after the battle (2), where a joiner's two players change places (the battle itself has
+# the host first in both games; after it, before the results take each player's HP), and the results show this player's
+# result (colo_online_result).
+# - On the choosing screen the second player's choices are the other player's, from their game: its controller isn't
+# read online, and colo_online_pick_frame, each frame, says when the second player is done (their picks shown once
+# this player's are made) and when this player's time to choose is up.
+diff --git a/src/game/menuCB_PokemonEntry.cpp b/src/game/menuCB_PokemonEntry.cpp
+index 945d037..bc0941f 100644
+--- a/src/game/menuCB_PokemonEntry.cpp
++++ b/src/game/menuCB_PokemonEntry.cpp
+@@ -278,11 +278,14 @@ static u8 _menuCB_pokemonGetDeoxysSel(u16 player, bool flag) {
+ extern "C" {
+ #ifdef COLO_XD
+ extern "C" s32 colo_online_pick(void);
++extern "C" s32 colo_online_pick_frame(s32 ready);
++extern "C" int colo_online_enabled(void);
+ #endif
+ s32 menuCB_PokemonEntry() {
+ #ifdef COLO_XD
+     {
+-        /* online (host/xd/online.c): each player's Pokemon as the room has them, without this screen */
++        /* online (host/xd/online.c): each player's Pokemon as the room has them, without this screen, unless the room
++         * has the players pick theirs here */
+         s32 online = colo_online_pick();
+         if (online >= 0) {
+             return online;
+@@ -337,6 +340,19 @@ s32 menuCB_PokemonEntry() {
+         if (_CB.unkB1A0 == 1) {
+             _menuCBPokemonWork.connected = 0;
+         }
++#ifdef COLO_XD
++        {
++            /* online (host/xd/online.c): the second player's picks are the other player's, from their game, and this
++             * player's own end when their time is up */
++            s32 online = colo_online_pick_frame(_menuCBPokemonEntryGetEntryFlag(0));
++            if (online & 2) {
++                _menuCBPokemonEntrySetEntryFlag(0, true);
++            }
++            if (online & 1) {
++                _menuCBPokemonEntrySetEntryFlag(1, true);
++            }
++        }
++#endif
+         if (_menuCBPokemonEntryAllPlayer() != 0) {
+             _CB.unkB108 = 0x7FFFFFFF;
+         }
+@@ -424,6 +440,12 @@ void menuCBPokemonEntryButtonTask_20041006() {
+     toolentryTaisenGetHomePlace(2);
+     toolentryTaisenGetHomePlace(3);
+     for (i = 0; i < num; i++) {
++#ifdef COLO_XD
++        /* online (host/xd/online.c): only this player chooses here, the others' choices come from their game */
++        if (i != 0 && colo_online_enabled()) {
++            continue;
++        }
++#endif
+         if (toolentryTaisenGetBattleVersus() == 4) {
+             int player = i;
+             if (_menuCBPokemonEntryGetEntryFlag(player) != 0) {
+diff --git a/src/game/menuToolBattle.cpp b/src/game/menuToolBattle.cpp
+index 8a755aa..5713fa5 100644
+--- a/src/game/menuToolBattle.cpp
++++ b/src/game/menuToolBattle.cpp
+@@ -60,8 +60,18 @@ static void _menuCB_FlashEnd_WINLOSE() {
+     }
+ }
+ 
++#ifdef COLO_XD
++/* online (host/xd/online.c): the screens around the battle show each game's own player first; the result is theirs */
++extern "C" void colo_online_screens(s32 stage);
++extern "C" s32 colo_online_result(s32 result);
++#endif
++
+ static void _menuCB_FlashStart_WINLOSE() {
++#ifdef COLO_XD
++    switch (colo_online_result(fightGetFightResultId())) {
++#else
+     switch (fightGetFightResultId()) {
++#endif
+     case 5:
+     case 2:
+         FlashSystemSetPlayFrameLabel(0x21543000, "winlose_start", "winlose_stop");
+@@ -162,6 +172,9 @@ void menuToolBattleMain(void) {
+     saved = status[0x959];
+     status[0x959] = 0;
+     while (loop) {
++#ifdef COLO_XD
++        colo_online_screens(0);
++#endif
+         menuCBBios_CurrentlyWorkingToolBattleSet(1);
+         menuCBBattleStartInit(&_CB, 0);
+         _CB.disconnected = 0;
+@@ -222,11 +235,17 @@ void menuToolBattleMain(void) {
+         }
+         GSfsysFree(0x14);
+         GSresFreeGroup(0x14);
++#ifdef COLO_XD
++        colo_online_screens(1);
++#endif
+         _CB.battleActive = 1;
+         _CB.result = menuCB_Battle(&_CB);
+         _CB.battleActive = 0;
+         _menuCB_FlashStart(false);
++#ifdef COLO_XD
++        colo_online_screens(2);
++#endif
+         menuCBBattleEndSetPokemonHP();
+         menuCBBattleStartInit(&_CB, 1);
+         _CB.disconnected = 0;
+         _CB.waitTimer = 0xB4;

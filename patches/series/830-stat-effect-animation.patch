@@ -1,0 +1,42 @@
+# A stat change from a move's added effect (seteffect, fightSeqSetTsuikaKouka) plays its animation (wsPlayAnimation's
+# stat change, _wsPlayAnimationSelectId) by the stat change byte, which only the scripts' own stat commands set: the
+# added effect left it as the last change before it (Growl's Attack, so an Acid Spray showed Attack falling) or, with none
+# yet in the battle, as nothing at all, and the animation was then another effect (a status condition's). The one-stage
+# changes went past it (their effect byte picks the animation), the two-stage ones (Acid Spray, Seed Flare) did not.
+# The added effect sets the byte to its change, as a script does before its stat command.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 968168c..c17c8ed 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -6008,6 +6008,7 @@ void fightSeqSetTsuikaKouka(u32 param1, u32 param2) { u32 colo_r3_1 = 0;
+             return;
+         }
+         lbl_80379F58[0x160A4] = lbl_80478D78[3] & 0x3F;
++        lbl_80379F58[0x1601E] = (u8)(start.kind | start.state);   /* port: the change, for its animation (series 830) */
+         lbl_80379F58[0x160A5] = 0;
+         wsRunScript__c1195(lbl_8047B62C, &lbl_8037631E, 0);
+         lbl_8047B610 += 1;
+@@ -6028,6 +6029,7 @@ void fightSeqSetTsuikaKouka(u32 param1, u32 param2) { u32 colo_r3_1 = 0;
+             return;
+         }
+         lbl_80379F58[0x160A4] = lbl_80478D78[3] & 0x3F;
++        lbl_80379F58[0x1601E] = (u8)(start.kind | start.state);   /* port: the change, for its animation (series 830) */
+         lbl_80379F58[0x160A5] = 0;
+         wsRunScript__c1195(lbl_8047B62C, &lbl_803763CE, 0);
+         lbl_8047B610 += 1;
+@@ -6048,6 +6050,7 @@ void fightSeqSetTsuikaKouka(u32 param1, u32 param2) { u32 colo_r3_1 = 0;
+             return;
+         }
+         lbl_80379F58[0x160A4] = lbl_80478D78[3] & 0x3F;
++        lbl_80379F58[0x1601E] = (u8)(start.kind | start.state);   /* port: the change, for its animation (series 830) */
+         lbl_80379F58[0x160A5] = 0;
+         wsRunScript__c1195(lbl_8047B62C, &lbl_8037631E, 0);
+         lbl_8047B610 += 1;
+@@ -6068,6 +6071,7 @@ void fightSeqSetTsuikaKouka(u32 param1, u32 param2) { u32 colo_r3_1 = 0;
+             return;
+         }
+         lbl_80379F58[0x160A4] = lbl_80478D78[3] & 0x3F;
++        lbl_80379F58[0x1601E] = (u8)(start.kind | start.state);   /* port: the change, for its animation (series 830) */
+         lbl_80379F58[0x160A5] = 0;
+         wsRunScript__c1195(lbl_8047B62C, &lbl_803763CE, 0);
+         lbl_8047B610 += 1;

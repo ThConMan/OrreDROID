@@ -1,0 +1,263 @@
+# Generation 4's battle rules in XD, done by the port (host/gen4.c, host/mechanics.c) where XD does Ruby and Sapphire's,
+# as patches/series/60-generation-mechanics.patch and 62-gen4-engine.patch do for Colosseum:
+# - WS_DAMAGE_CALC asks colo_gen4_cmd05 first, which works out Platinum's damage; the type check (fightSeqTypeCheck) then
+# leaves STAB to it and takes its damage after its own immunity and message work (colo_gen4_after_type), and the
+# random roll (fightSeqDamageLoss) is skipped, as it is in that damage already;
+# - the critical hit (WS_CRITICAL_CHECK), the hit rate (WS_HITCHECK), No Guard (fightSeqWazaFloorJoutaiCheck, where
+# Lock-On hits) and who moves first (fightFloorCmpfightOutPokemonNimbleness) are Platinum's;
+# - a move's category, wherever XD asked its type's (damage, the AI's damage estimate, Counter and Mirror Coat, Hustle),
+# comes from colo_move_category, which is the move's own under a later generation's split; a Rock type's Special
+# Defense in a sandstorm from colo_mechanics_special_defense;
+# - an ability past the game's 77 (pokemonTokuseiDataBiosGetPtr) is Generation 4's, its name and description the port's
+# (colo_gen4_ability_row; none without the rules, as before);
+# - the battle's start (fightActionFlowKaisiPost), each move's (fightSeqWazaExec) and each turn's end (fightSeqTurnCheck)
+# tell the port, for the state Generation 4 keeps that XD has no room for.
+# An added effect's chance needs nothing: XD's roll is rand % 100 < chance, as Platinum's is. XD's Shadow moves keep
+# XD's own damage, critical hits and hit rate. Without a later generation's rules each of these answers as XD would.
+# - test aid: fightSeqDamageLoss logs each hit's damage and what it came from (colo_xd_damage_log, COLO_MECHANICS_LOG=1).
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+index e47413a..8490a99 100644
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -1,3 +1,8 @@
++/* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
++extern "C" {
++int colo_gen4_rules(void);
++void colo_gen4_battle_start(void);
++}
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ #include <game/gcptr.h>
+@@ -1120,6 +1125,7 @@ extern "C" {
+ 
+ u32 fightActionFlowKaisiPost(FightAction* action) {
+     u8 flag;
++    colo_gen4_battle_start();   /* port: a battle's Generation 4 state (host/gen4.c) */
+     fightFloorCreateFightOutPokemonPtrAry(0);
+     fightFloorSortFightOutPokemonPtrAry(0, 0);
+     fightSeqInit();
+diff --git a/src/game/pxdvs/app/fight/fightFloor.cpp b/src/game/pxdvs/app/fight/fightFloor.cpp
+index 446a049..2b0b6cd 100644
+--- a/src/game/pxdvs/app/fight/fightFloor.cpp
++++ b/src/game/pxdvs/app/fight/fightFloor.cpp
+@@ -1,3 +1,8 @@
++/* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
++extern "C" {
++int colo_gen4_rules(void);
++int colo_gen4_compare_speed(void* p1, void* p2, unsigned int use_priority);
++}
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <game/pcret.h>
+@@ -1298,6 +1303,10 @@ u8 fightFloorCmpfightOutPokemonNimbleness(FIGHT_FLOOR* floor, FightOutPokemon* a
+     HeroPtr* hero;
+     u8 result;
+ 
++    {
++        int gen4 = colo_gen4_compare_speed(a, b, useAction);   /* port: Generation 4's turn order (host/gen4.c) */
++        if (gen4 >= 0) return (u8)gen4;
++    }
+     if (a == 0 || b == 0) {
+         return 1;
+     }
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+index e75df7b..292a254 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeq.cpp
+@@ -1,3 +1,9 @@
++/* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
++extern "C" {
++int colo_gen4_rules(void);
++unsigned int colo_move_category(unsigned int move, unsigned int type);
++unsigned int colo_mechanics_special_defense(void* defender, unsigned int weather, unsigned int value);
++}
+ #include <dolphin/types.h>
+ #include <game/gcdata.h>
+ #include <game/pcret.h>
+@@ -3007,7 +3013,7 @@ s32 fightSeqWazaDamageCalcHikaePokemon(FightOutPokemon* attacker, FightPokemon*
+     if (wazaCheckDarkWaza(waza) == 1) {
+         kind = waza_GetZokuseiKindData(waza);
+     } else {
+-        kind = zokuseiBiosGetWazaKind(type);
++        kind = colo_move_category(waza, type);   /* port: a later generation's split (host/mechanics.c) */
+     }
+     range = wazaDB_GetRangeId(waza);
+     critical = fightWaza_GetCritical(fightOutPokemon_GetFightWazaPtr(attacker));
+@@ -3290,7 +3296,7 @@ s32 fightSeqWazaDamageCalc(FightOutPokemon* attacker, FightOutPokemon* defender,
+     if (wazaCheckDarkWaza(waza) == 1) {
+         kind = waza_GetZokuseiKindData(waza);
+     } else {
+-        kind = zokuseiBiosGetWazaKind(type);
++        kind = colo_move_category(waza, type);   /* port: a later generation's split (host/mechanics.c) */
+     }
+     range = wazaDB_GetRangeId(waza);
+     critical = fightWaza_GetCritical(fightOutPokemon_GetFightWazaPtr(attacker));
+@@ -3314,6 +3320,7 @@ s32 fightSeqWazaDamageCalc(FightOutPokemon* attacker, FightOutPokemon* defender,
+     defenderPokemon = fightOutPokemonGetPokemonPtr(defender);
+     defense = pokemon_GetPhyDef(defenderPokemon);
+     specialDefense = pokemon_GetSpeDef(defenderPokemon);
++    specialDefense = colo_mechanics_special_defense(defender, tenkou, specialDefense);   /* port: Rock types in a sandstorm (host/mechanics.c) */
+     defenderHero = fightFloorGetFightOutPokemonPtrToHeroPtr(0, defender);
+     defenseBuff = fightOutPokemon_GetAbicntPhyDef(defender);
+     specialDefenseBuff = fightOutPokemon_GetAbicntSpeDef(defender);
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+index 20119fa..6e30b71 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
+@@ -1,3 +1,16 @@
++/* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
++extern "C" {
++int colo_gen4_rules(void);
++int colo_gen4_cmd05(void);
++int colo_gen4_skip_stab(void);
++void colo_gen4_after_type(void* waza);
++int colo_gen4_skip_roll(void);
++int colo_gen4_crit_check(void);
++unsigned int colo_gen4_accuracy(void* attacker, void* defender, unsigned int move, unsigned int type);
++int colo_gen4_special_accuracy(void* attacker, void* defender, unsigned int move);
++unsigned int colo_move_category(unsigned int move, unsigned int type);
++void colo_xd_damage_log(unsigned int randomize);
++}
+ #include <game/ppcops.h>
+ #include <game/gcptr.h>
+ #include <dolphin/types.h>
+@@ -3249,7 +3262,7 @@ void WS_HP_DEC(void) {
+     if (wazaCheckDarkWaza(waza) == 1) {
+         kind = waza_GetZokuseiKindData(waza);
+     } else {
+-        kind = zokuseiBiosGetWazaKind(zokusei);
++        kind = colo_move_category(waza, zokusei);   /* port: a later generation's split (host/mechanics.c) */
+         if (waza == 0xED) {
+             kind = 1;
+         }
+@@ -3472,7 +3485,7 @@ void fightSeqDamageLoss(u8 kind, u8 randomize) {
+     itemSoubi = fightOutPokemonGetSoubiItemSoubiDataId(defender);
+     buff = figthOutPokemonGetSoubiItemBuff(defender);
+     hp = pokemon_GetHp(fightOutPokemonGetPokemonPtr(defender));
+-    if (randomize == 1) {
++    if (randomize == 1 && !colo_gen4_skip_roll()) {   /* port: Generation 4's roll is in its damage (host/gen4.c) */
+         u16 r = HSD_Rand();
+         u16 mult = 100 - r % 16;
+         if (damage != 0) {
+@@ -3484,6 +3497,7 @@ void fightSeqDamageLoss(u8 kind, u8 randomize) {
+             fightWaza_SetDamage(waza, damage);
+         }
+     }
++    colo_xd_damage_log(randomize);   /* port, test aid: COLO_MECHANICS_LOG=1 (host/gen4.c) */
+     if ((u16)itemSoubi == 0x27 && (s32)(HSD_Rand() % 100) < buff) {
+         fightOutPokemon_SetItemKoraetaFlag(defender, 1);
+     }
+@@ -3610,7 +3624,7 @@ void fightSeqTypeCheck(u8 apply, u8 next, u8 setFlags, u8 needPower, u8 size) {
+     }
+     if (waza != 0xA5 && wazaCheckDarkWaza(waza) != 1 && (waza != 0x137 || fightFloorGetNowTenkouDataId(0, 1) != 5) &&
+         (needPower != 1 || iryoku != 0)) {
+-        if (apply == 1 && (atkType1 == wazaType || atkType2 == wazaType)) {
++        if (apply == 1 && !colo_gen4_skip_stab() && (atkType1 == wazaType || atkType2 == wazaType)) {   /* port: Generation 4's damage has it */
+             fightWaza_SetDamage(fw, (fightWaza_GetDamage(fw) * 15) / 10);
+         }
+         if ((u16)tokusei == 0x1A && wazaType == 4) {
+@@ -3641,6 +3655,9 @@ void fightSeqTypeCheck(u8 apply, u8 next, u8 setFlags, u8 needPower, u8 size) {
+             fightOutPokemon_SetOutWazaKoukanaiFlag(attacker, 1);
+         }
+     }
++    if (apply == 1) {
++        colo_gen4_after_type(fw);   /* port: Generation 4's damage, worked out by colo_gen4_cmd05 (host/gen4.c) */
++    }
+     if (apply == 0) {
+         if (fightWazaIsJoutaiDataId(fw, 0x40) == 1) {
+             noHit = 1;
+@@ -3725,6 +3742,7 @@ void WS_DAMAGE_CALC(void) {
+     u16 power;
+     u16 type;
+     s32 damage;
++    if (colo_gen4_cmd05()) return;   /* port: Generation 4's damage formula (host/gen4.c) */
+     fightFloorBiosGetFightFloorPtr();
+     fightSeq_GetWazaSeq();
+     attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
+@@ -3781,6 +3799,7 @@ void WS_CRITICAL_CHECK(void) {
+     void* waza;
+     u16 move;
+ 
++    if (colo_gen4_crit_check()) return;   /* port: Generation 4's critical hit (host/gen4.c) */
+     fightSeq_GetWazaSeq();
+     attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
+     fightOutPokemonGetTokuseiDataId(attacker);
+@@ -4023,7 +4042,7 @@ void WS_HITCHECK(void) {
+         if (wazaCheckDarkWaza(waza) == 1) {
+             kind = waza_GetZokuseiKindData(waza);
+         } else {
+-            kind = zokuseiBiosGetWazaKind(zokusei);
++            kind = colo_move_category(waza, zokusei);   /* port: a later generation's split (host/mechanics.c) */
+         }
+         range = wazaDB_GetRangeId(waza);
+         if (fightSeqRegulationCheck(waza, (u32)attacker, (u32)defender) == 1) {
+@@ -4059,6 +4078,9 @@ void WS_HITCHECK(void) {
+             if ((u16)soubi == 0x16) {
+                 hit = (hit * (100 - buff)) / 100;
+             }
++            if (colo_gen4_rules() && wazaCheckDarkWaza(waza) != 1) {   /* port: Generation 4's hit rate (host/gen4.c) */
++                hit = colo_gen4_accuracy(attacker, defender, waza, zokusei);
++            }
+             if ((s32)((u16)HSD_Rand() % 100 + 1) > (s32)hit) {
+                 u8 prev;
+                 if (fightWazaCheckWriteJoutaiDataId(fw, 0x40) == 2) {
+@@ -4103,6 +4125,10 @@ u8 fightSeqWazaFloorJoutaiCheck(void* side, FightOutPokemon* target, u16 waza) {
+             return 1;
+         }
+     }
++    if (colo_gen4_special_accuracy(side, target, waza) == 1) {   /* port: No Guard, on either side, hits as Lock-On does (host/gen4.c) */
++        fightSeqWazaSeqSet(7, waza);
++        return 1;
++    }
+     if (!(ServerStatusFlag & 0x10000) && fightOutPokemonIsJoutaiDataId(target, 0x1F) == 1) {
+         fightFloor_SetAttackPokemonFightWazaJoutaiDataId(0, 0x40);
+         fightSeqWazaSeqSet(7, waza);
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+index 1f5ea6d..383f94b 100644
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+@@ -1,3 +1,9 @@
++/* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
++extern "C" {
++int colo_gen4_rules(void);
++void colo_gen4_move_starts(void* unused, unsigned int move);
++void colo_gen4_turn_over(void);
++}
+ #include <game/ppcops.h>
+ #include <game/gcptr.h>
+ #include <dolphin/types.h>
+@@ -1300,6 +1306,7 @@ void fightSeqWazaExec(void* floor, u16 wazaId) {
+     u16 seq;
+ 
+     fightType = fightFloor_GetFightType(0);
++    colo_gen4_move_starts(0, wazaId);   /* port: Generation 4's state for the move (host/gen4.c) */
+     seqId = wazaDB_GetSeqId(wazaId);
+     attack = fightTargetGetPtrAsNowFightType(0x11, 0);
+     attackSide = fightTargetGetPtrAsNowFightType(2, attack);
+@@ -1636,6 +1643,7 @@ void fightSeqTurnCheck(void) {
+             turn = 0xFF;
+         }
+         fightFloor_SetTurnCount(0, turn);
++        colo_gen4_turn_over();   /* port: what lasts a turn ends (host/gen4.c) */
+         fightFloor_SetFisstAttackRnd(0, HSD_Rand());
+         wazaSequenceSysFreeAllWaza();
+         fightMenuAllFightTrainerCloseStatusMenu(0);
+diff --git a/src/game/pxdvs/app/pokemon/pokemonBios.cpp b/src/game/pxdvs/app/pokemon/pokemonBios.cpp
+index b629745..f92a93c 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonBios.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonBios.cpp
+@@ -1,3 +1,5 @@
++/* port: Generation 4's abilities' rows past the game's (host/gen4.c) */
++extern "C" unsigned int colo_gen4_ability_row(unsigned int ability);
+ #include <game/pcret.h>
+ #include <game/pxdvs/app/pokemon/pokemon.hpp>
+ #include <game/pxdvs/app/pokemon/pokemonBios.hpp>
+@@ -98,7 +100,7 @@ non_null:
+ 
+ u32 pokemonTokuseiDataBiosGetPtr(u16 index) {
+     if (index < pokemon_tokusei_data_number) goto in_range;
+-    return 0;
++    return colo_gen4_ability_row(index);   /* port: Generation 4's abilities, 78 on, under its rules (host/gen4.c) */
+ in_range:
+     return (u32)((u8*)pokemon_tokusei_data + index * 0xC);
+ }

@@ -1,0 +1,20 @@
+# XD: Illusion: a Pokemon in disguise cries as the Pokemon it looks like, as in Colosseum
+# (patches/series/700-gen6-illusion-cry.patch). Every battle cry in XD goes through fightOutPokemonGetVoiceSndId
+# (coming out at the battle's start and from its ball, wsCmd56), which gives the disguise's cry while
+# colo_gen6_illusion_pokemon has one.
+diff --git a/src/game/pxdvs/app/fight/fightPokemon.cpp b/src/game/pxdvs/app/fight/fightPokemon.cpp
+index 5ab1635..80f5d38 100644
+--- a/src/game/pxdvs/app/fight/fightPokemon.cpp
++++ b/src/game/pxdvs/app/fight/fightPokemon.cpp
+@@ -2278,6 +2278,11 @@ GSchar* fightOutPokemonGetNamePtr(FightOutPokemon* fop) {
+ }
+ 
+ u32 fightOutPokemonGetVoiceSndId(FightOutPokemon* fop) {
++    /* port: Illusion: one in disguise cries as the Pokemon it looks like (host/gen6_abilities.inc) */
++    unsigned int shown = colo_gen6_illusion_pokemon(fop);
++    if (shown != 0) {
++        return (u32)pokemonDB_GetVoice(pokemon_GetPokemonDataId(PC_PTR(Pokemon*, shown)));
++    }
+     return (u32)pokemonDB_GetVoice(pokemon_GetPokemonDataId(fightOutPokemonGetPokemonPtr(fop)));
+ }
+ 

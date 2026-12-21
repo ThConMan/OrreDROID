@@ -1,0 +1,48 @@
+# Shiny Pokemon in XD (host/shiny.c), as patches/series has none for Colosseum (its hooks are function wraps there):
+# - pokemonCheckRare, which every shiny question in XD asks (the send-out model through pokemonCreateSequence, the
+# sparkle, the battle face, pokemonGetStatus's 0xC1, the summary), lets the port answer for a Shadow Pokemon that
+# is not the player's yet: as it will be once snagged, against the player's id (COLO_SHINY_SHADOW). Inside pokemon.cpp
+# no call can be wrapped, so the hook is here.
+# - a Shadow Pokemon's personality, rolled the first time it is met (fightTrainerCreateFightTrainerPokemonDataIdToPokemon,
+# then kept in its DarkPokemon record), takes its lock from the port: retail's 0 (never shiny for the player), or -1,
+# no lock, the usual 1 in 8192 (COLO_SHINY_SHADOW). Both take the first roll unless retail would have rolled again,
+# so the random numbers drawn are the same but in that case.
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+index 9a66bdc..679dc36 100644
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -1,3 +1,5 @@
++/* port: the lock on a Shadow Pokemon's first roll (host/shiny.c, COLO_SHINY_SHADOW) */
++extern "C" signed char colo_xd_shadow_rare(void);
+ #include <dolphin/types.h>
+ #include <game/fightfloor.h>
+ #include <game/gcptr.h>
+@@ -1343,7 +1345,7 @@ u8 fightTrainerCreateFightTrainerPokemonDataIdToPokemon(u16 id, Pokemon* pokemon
+     if (darkId != 0) {
+         pokemonSetDarkPokemonStatus(pokemon, darkId);
+         if (darkFlag == 0) {
+-            rnd = pokemonCreateRndFit(pokemon, -1, -1, 0, heroRnd);
++            rnd = pokemonCreateRndFit(pokemon, -1, -1, colo_xd_shadow_rare(), heroRnd);   /* port: 0, or -1 for no lock */
+             darkPokemonBiosSetRnd(darkId, rnd);
+             pokemon_SetRnd(pokemon, rnd);
+             if (dark != 0) {
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index 4c1d0ad..88a1838 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -1,3 +1,5 @@
++/* port: shininess as the player will see it (host/shiny.c) */
++extern "C" unsigned int colo_xd_shiny_check(unsigned int dark, unsigned int trainer, unsigned int personality, unsigned int rare);
+ #include <game/pcret.h>
+ #include <global.h>
+ #include <game/gcptr.h>
+@@ -2353,7 +2355,8 @@ u32 pokemonCheckRare(Pokemon* pokemon)
+     }
+     trainerRnd = pokemon_GetCatchTrainerRnd(pokemon);
+     rnd = pokemon_GetRnd(pokemon);
+-    return _pokemonCheckRare(trainerRnd, rnd);
++    /* port: a Shadow Pokemon not yet snagged answers as it will once it is (host/shiny.c, COLO_SHINY_SHADOW) */
++    return colo_xd_shiny_check(pokemon_GetDarkpokemonDataId(pokemon), trainerRnd, rnd, _pokemonCheckRare(trainerRnd, rnd));
+ }
+ 
+ void pokemonWazaInit(Pokemon* pokemon, u16 wazaNum)

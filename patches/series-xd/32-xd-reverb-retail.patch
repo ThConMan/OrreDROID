@@ -1,0 +1,84 @@
+# XD's reverb (MusyX's ReverbHI on aux A, as GSsnd sets it up) and its crosstalk, as the retail asm runs them.
+# The decomp's C branch of HandleReverb and DoCrossTalk is empty, so in the port every reverb send came back dry: the
+# aux bus was mixed into the output untouched, with no reverb. Their asm is the same, instruction for instruction, as
+# Colosseum's, so this is the C reading of patches/series/69-reverb-retail.patch on XD's MusyX structures: the pre-delay
+# pointer that never moves (one sample of pre-delay), all-passes that output the sample read the time before, the low-pass
+# between the second all-pass and the third, the output truncated toward zero; crosstalk rounded to nearest.
+diff --git a/src/musyx/runtime/StdReverb/reverb.c b/src/musyx/runtime/StdReverb/reverb.c
+index 634c791..5632c88 100644
+--- a/src/musyx/runtime/StdReverb/reverb.c
++++ b/src/musyx/runtime/StdReverb/reverb.c
+@@ -233,7 +233,17 @@ L_00000710:
+   blr  
+ }
+ #else
++/* port: MusyX reverb crosstalk as the retail asm above computes it with paired singles (the same code as
++   Colosseum's, patches/series/69-reverb-retail.patch): a = a*end + b*start, and b = 0.6 * (a*start + b*end),
++   rounded to nearest (fctiw). Empty before, so a preset with crosstalk mixed nothing across. */
+ static void DoCrossTalk(s32* a, s32* b, f32 start, f32 end) {
++  s32 i;
++  f32 s6 = start * 0.6f, e6 = end * 0.6f;
++  for (i = 0; i < 160; i++) {
++    f32 l = (f32)a[i], r = (f32)b[i];
++    a[i] = (s32)__builtin_lrintf(l * end + r * start);
++    b[i] = (s32)__builtin_lrintf(l * s6 + r * e6);
++  }
+ }
+ #endif
+ 
+@@ -594,7 +604,54 @@ L_00000C6C:
+   blr
+ }
+ #else
+-static void HandleReverb(s32* sptr, SND_AUX_REVERBHI* rv, s32 k) {
++/* port: MusyX's high-quality reverb for one channel of a 160-sample aux block, as the retail asm above computes it
++   (the same instructions as Colosseum's, whose C reading is patches/series/69-reverb-retail.patch). It was empty, so
++   the aux bus came back untouched: every reverb send was mixed back dry, with no reverb at all. As in retail:
++   - the pre-delay pointer never moves (the asm stores the advanced pointer into the delay line instead), so the
++     pre-delay is one sample whatever preDelay asks for;
++   - an all-pass's output uses the delay line's output read the sample before, and the low-pass sits between the
++     second all-pass and the third;
++   - the output is truncated toward zero (fctiwz). */
++static void HandleReverb(s32* samples, SND_AUX_REVERBHI* rev, s32 channel) {
++  _SND_REVHI_WORK* w = &rev->rv;
++  _SND_REVHI_DELAYLINE* comb = &w->C[channel * 3];
++  _SND_REVHI_DELAYLINE* ap = &w->AP[channel * 3];
++  f32 wet = w->level * 0.6f, dry = 0.6f - wet;
++  f32 g = w->allPassCoeff;
++  f32 lp = w->lpLastout[channel];
++  s32 i, k;
++  for (i = 0; i < 160; i++) {
++    f32 in = (f32)samples[i], d = in, mixed = 0.f;
++    if (w->preDelayTime != 0) {
++      f32* p = w->preDelayPtr[channel];
++      d = *p;
++      *p = in;
++    }
++    for (k = 0; k < 3; k++) {
++      _SND_REVHI_DELAYLINE* l = &comb[k];
++      f32 v = w->combCoef[channel * 3 + k] * l->lastOutput + d;
++      *(f32*)((u8*)l->inputs + l->inPoint) = v;
++      l->lastOutput = *(f32*)((u8*)l->inputs + l->outPoint);
++      l->inPoint += 4; if (l->inPoint == l->length) l->inPoint = 0;
++      l->outPoint += 4; if (l->outPoint == l->length) l->outPoint = 0;
++      mixed += l->lastOutput;
++    }
++    for (k = 0; k < 3; k++) {
++      _SND_REVHI_DELAYLINE* l = &ap[k];
++      f32 v = g * l->lastOutput + mixed;
++      *(f32*)((u8*)l->inputs + l->inPoint) = v;
++      mixed = l->lastOutput - g * v;
++      l->lastOutput = *(f32*)((u8*)l->inputs + l->outPoint);
++      l->inPoint += 4; if (l->inPoint == l->length) l->inPoint = 0;
++      l->outPoint += 4; if (l->outPoint == l->length) l->outPoint = 0;
++      if (k == 1) {
++        lp = w->damping * lp + mixed * 0.3f;
++        mixed = lp;
++      }
++    }
++    samples[i] = (s32)(wet * mixed + dry * in);
++  }
++  w->lpLastout[channel] = lp;
+ }
+ #endif
+ 

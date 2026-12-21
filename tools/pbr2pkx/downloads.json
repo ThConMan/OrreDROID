@@ -1,0 +1,17 @@
+{
+  "about": "What the launcher downloads to run pbr2pkx: nodtool (encounter/nod, Apache-2.0) to read the player's Battle Revolution disc, and StarsMmd's Blender-Addon-Gamecube-Models (GPL-3.0), whose phases write the models. Each pinned, with its SHA-256.",
+  "nodtool": {
+    "version": "v2.0.0-alpha.12",
+    "linux-x64": { "url": "https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/nodtool-linux-x86_64", "sha256": "ee8345c004248eb82a86dd0c6068e0fcf3dc75baf68d18fe949bf4589822f5a5" },
+    "linux-arm64": { "url": "https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/nodtool-linux-aarch64", "sha256": "33e801c0e4aee7e714ad84e89521f50e2f79005571b9d4779b695e44ea21ff99" },
+    "darwin-arm64": { "url": "https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/nodtool-macos-arm64", "sha256": "524c0b27c0c4289e435df4474d288ea7e63d6a34814cc7c650231688dd1e53b4" },
+    "darwin-x64": { "url": "https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/nodtool-macos-x86_64", "sha256": "d1e7ba904c2e557fafbd3bf2d9b75a7901a2bf1568c0fb3a505fca0f30b0a833" },
+    "win32-x64": { "url": "https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/nodtool-windows-x86_64.exe", "sha256": "f65de62c44f0ad5d179eff85bd1e92099713ffacbf717f651fb761129a25c7bc" }
+  },
+  "addon": {
+    "repository": "https://github.com/StarsMmd/Blender-Addon-Gamecube-Models",
+    "commit": "dc71de837978a6a2fe8c5082f2840cfafb135235",
+    "url": "https://codeload.github.com/StarsMmd/Blender-Addon-Gamecube-Models/tar.gz/dc71de837978a6a2fe8c5082f2840cfafb135235",
+    "sha256": "db046589b6dd7eb3517d485d38bc1412e800f410e32e4369350ee8ac4a7bcee6"
+  }
+}

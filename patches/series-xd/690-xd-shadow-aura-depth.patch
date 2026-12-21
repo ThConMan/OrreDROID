@@ -1,0 +1,114 @@
+# A Shadow Pokemon's always-on aura (COLO_SHADOW_AURA, 530) puts the Pokemon on render layer 4, as the Snag Machine's sighting does, so it is drawn in front of its aura. But the fight's layer 4 clears the depth of everything drawn before it (floorLayerConfig.cpp), so the Pokemon was drawn over everything for the whole battle, a trainer standing in front of it too. While only the aura has Pokemon on layer 4 (no sequence of the game's plays and no other model is on it), the layer keeps the depth instead (wazaSequence.cpp colo_xd_aura_keep_depth, called by port_src/xd/shadowaura.c each battle frame): what stands in front of the Pokemon hides it, and it is still drawn after its aura's particles. WazaSequence::Start puts the clear back at once for a sequence of the game's. GSmodel.cpp: colo_xd_layer_has_other_models.
+diff --git a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+index d3ad863..5513fa3 100644
+--- a/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
++++ b/src/game/pxdvs/GSAPI/GSmodel/GSmodel.cpp
+@@ -721,6 +721,29 @@ void GSmodelSetRenderLayer(_GSmodel* model, s32 count, s32* layers) {
+     }
+ }
+ 
++/* Port: for the Shadow aura (wazaSequence.cpp): whether a model that is drawn, other than the `count` in `except`, is on
++ * this render layer */
++s32 colo_xd_layer_has_other_models(s32 layerID, _GSmodel** except, s32 count) {
++    _GSmodel* model;
++    for (model = _modelTopPtr; model != 0; model = model->next) {
++        s32 i;
++        if (!(model->flags & 0x4000000)) {
++            continue;
++        }
++        for (i = 0; i < count && except[i] != model; i++) {
++        }
++        if (i < count) {
++            continue;
++        }
++        for (i = 0; i < 8; i++) {
++            if (model->layers[i] == layerID) {
++                return 1;
++            }
++        }
++    }
++    return 0;
++}
++
+ }
+ 
+ static void _modelPostUpdate60fps() {
+diff --git a/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp b/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
+index f89a519..3e022f1 100644
+--- a/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
++++ b/src/game/pxdvs/app/wazaSequence/wazaSequence.cpp
+@@ -520,6 +520,9 @@ void WazaSequence::SetRenderCamera(_GScamera* camera) {
+     }
+ }
+ 
++/* Port: the Shadow aura's hold on layer 4's depth clear ends when a sequence of the game's starts (below) */
++extern "C" void colo_xd_aura_keep_depth(s32 keep);
++
+ void WazaSequence::Start(bool camera) {
+     ModelSequence* ms;
+     SequenceEntry* e;
+@@ -548,6 +551,7 @@ void WazaSequence::Start(bool camera) {
+         if ((m_flags & 2) && g_EnableModelLayerChange) {
+             s32 layers[1] = {4};
+             GSmodelSetRenderLayer(model, 1, layers);
++            colo_xd_aura_keep_depth(0);   /* Port: layer 4 drawn over everything again, as the game draws it */
+         }
+         if (camera) {
+             battleCameraStartWaza(this);
+@@ -922,6 +926,8 @@ void colo_xd_aura_restart(WazaSequence* seq) {
+  * earlier layers, so it is only while no sequence of the game's plays on any owner (wazaSequenceSys.cpp): while one does,
+  * the layer is the game's, and a move's effects on or around the Pokemon draw as they always have */
+ s32 colo_xd_aura_any_playing(WazaSequence* except);
++static _GSmodel* colo_xd_aura_on_layer4[8];   /* the Pokemon the auras put on layer 4 this frame */
++static s32 colo_xd_aura_on_layer4_count;
+ static void colo_xd_aura_layer(WazaSequence* seq, bool on) {
+     ModelSequence* ms = AsModel(seq->m_owner);
+     if (ms == 0 || ms->m_model == 0 || !g_EnableModelLayerChange || !(seq->m_flags & 2)) {
+@@ -934,6 +940,47 @@ static void colo_xd_aura_layer(WazaSequence* seq, bool on) {
+     }
+     s32 layers[1] = {on && !colo_xd_aura_any_playing(seq) ? 4 : 2};
+     GSmodelSetRenderLayer(ms->m_model, 1, layers);
++    if (layers[0] == 4 && colo_xd_aura_on_layer4_count < 8) {
++        colo_xd_aura_on_layer4[colo_xd_aura_on_layer4_count++] = ms->m_model;
++    }
++}
++
++/* Layer 4 clears the depth of everything drawn before it (the fight's layers, floorLayerConfig.cpp), so what is on it is
++ * drawn over all else, a trainer standing in front of it too: right for the sighting's moment, with the screen dark
++ * around the Pokemon and the camera on it, but not for the whole battle. While only the aura has a Pokemon on it (no
++ * sequence of the game's plays), the layer keeps the depth instead: what stands in front of the Pokemon still hides it,
++ * and the Pokemon is still drawn after its aura's particles. A sequence of the game's that starts puts the clear back at
++ * once (WazaSequence::Start), and so does the frame the aura no longer has a Pokemon there, or another model is drawn on
++ * the layer (a floor's own, say: floor.cpp's secondary renders). */
++s32 colo_xd_layer_has_other_models(s32 layerID, _GSmodel** except, s32 count);   /* GSmodel.cpp */
++static GSgfxLayer* colo_xd_aura_kept_layer;
++void colo_xd_aura_keep_depth(s32 keep) {
++    GSgfxLayer* layer;
++    for (layer = GSgfxLayerGetLayerList(); layer != 0; layer = (*(GSgfxLayer**)&layer->next)) {
++        if ((s32)layer->id == 4) {
++            break;
++        }
++    }
++    if (keep) {
++        if (layer != 0 && (layer->flags & 0x100)) {
++            layer->flags &= ~0x100;
++            colo_xd_aura_kept_layer = layer;
++        }
++    } else if (colo_xd_aura_kept_layer != 0) {
++        if (layer == colo_xd_aura_kept_layer) {
++            layer->flags |= 0x100;
++        }
++        colo_xd_aura_kept_layer = 0;
++    }
++}
++
++/* each battle frame, around the steps of the auras (port_src/xd/shadowaura.c) */
++void colo_xd_aura_frame_begin(void) {
++    colo_xd_aura_on_layer4_count = 0;
++}
++void colo_xd_aura_frame_end(void) {
++    colo_xd_aura_keep_depth(colo_xd_aura_on_layer4_count != 0 &&
++                            !colo_xd_layer_has_other_models(4, colo_xd_aura_on_layer4, colo_xd_aura_on_layer4_count));
+ }
+ 
+ /* stopped, its generators gone: the Pokemon is hidden or doesn't show it now */

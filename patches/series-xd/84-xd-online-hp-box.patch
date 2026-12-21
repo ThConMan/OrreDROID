@@ -1,0 +1,30 @@
+# Online battles' HP rule in the HP box (host/xd/online.c), as Colosseum's (series 54-online-rules, the HUD's numbers):
+# with the room's rules hp=1, menuFightDrawParam draws no HP numbers on the other player's Pokemon's box, as it does when
+# the battle's kind hides them (floor field 0x32), so each player sees the other's HP as a bar only.
+diff --git a/src/game/menuFightStatus.cpp b/src/game/menuFightStatus.cpp
+index f046ef9..35e5731 100644
+--- a/src/game/menuFightStatus.cpp
++++ b/src/game/menuFightStatus.cpp
+@@ -281,6 +281,9 @@ static s32 menuFightDrawDarkPanel(tagWINDOW_WORK*, tagSPRITE_WORK*, Pokemon*, ME
+ 
+ extern "C" {
+ void menuFightDrawCheckDark(tagWINDOW_WORK*, tagSPRITE_WORK*);
++#ifdef COLO_XD
++extern "C" int colo_online_hides_hp(void);
++#endif
+ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
+     static f32 cFlash = 0.0f;
+     MenuFightStatusState* state = windowGetAllocPtr(window);
+@@ -344,7 +347,12 @@ void menuFightDrawParam(tagWINDOW_WORK* window, tagSPRITE_WORK* sprite) {
+     case 0xF4:
+         flag = 1;
+     case 0xE8: {
++#ifdef COLO_XD
++        /* online with the HP rule (host/xd/online.c): the other player's Pokemon show no HP numbers, as Colosseum's */
++        if ((fightFloorGetStatus(0, 0, 0x32, 0) != 0 || colo_online_hides_hp()) && flag != 0) {
++#else
+         if (fightFloorGetStatus(0, 0, 0x32, 0) != 0 && flag != 0) {
++#endif
+             break;
+         }
+         if (anim->hpFrames != 0) {

@@ -1,0 +1,66 @@
+# Generation 6's Stench and Mental Herb (host/gen4.c, the M_ABILITIES and M_ITEMS mechanics), after 76-gen6-rules.patch:
+# _wsSoubiItemAfterDamage asks the port whether the attacker's Stench makes the hit flinch as King's Rock does (one time
+# in ten, not on top of King's Rock or Razor Fang), and the item check's Mental Herb lets the port cure Taunt, Encore,
+# Torment and Disable as well as infatuation, naming the condition it cured when there was no infatuation.
+diff --git a/src/game/fight_range_8022BE2C.c b/src/game/fight_range_8022BE2C.c
+index 90174dc..2c8aa71 100644
+--- a/src/game/fight_range_8022BE2C.c
++++ b/src/game/fight_range_8022BE2C.c
+@@ -652,22 +652,35 @@ u32 fightOutPokemonDoSoubiItemCheck(u32 ctx, u8 mode) { u32 colo_r3_18 = 0; u32
+         result = 1;
+         msg = lbl_80379AE8;
+         break;
+-    case 0x1C:
++    case 0x1C: {
++        /* port: generation 6's Mental Herb cures Taunt, Encore, Torment and Disable too, named when there's no
++         * infatuation (host/gen4.c) */
++        extern u32 colo_gen6_mental_herb(u32 pokemon);
++        u32 cured = colo_gen6_mental_herb(ctx), named = 0xA;
+         t1 = 0;
+         if (fightOutPokemonIsPokemonJoutaiDataId(ctx, 0xA) == 1) {
+             fightOutPokemonWriteJoutaiDataId(ctx, 0xA);
+             t1 = (u32)lbl_80379AE8;
++        } else if (cured) {
++            t1 = (u32)lbl_80379AE8;
++            named = cured;
+         }
+         msg = (u8*)t1;
+         if (t1 == 0) {
+             break;
+         }
+-        (colo_r3_18 = (u32)fn_80119F50(0xA));
++        if (named != 0xA) {
++            extern u32 colo_gen6_condition_name(u32 joutai);   /* port: its name (host/gen4.c) */
++            msgctrlSetValue(0xD, colo_gen6_condition_name(named));
++        } else {
++        (colo_r3_18 = (u32)fn_80119F50(named));
+         msgctrlSetValue(0xD, GSmsgGetGSchar(colo_r3_18));
++        }
+         lbl_80478D78[5] = 0;
+         result = 2;
+         break;
+     }
++    }
+ 
+     if ((u8)result != 0) {
+         fightFloorSetStatus(0, 0, 0x4B, 0, ctx);
+diff --git a/src/game/fight_range_exact_8022BB84.c b/src/game/fight_range_exact_8022BB84.c
+index adab9a4..8aabc33 100644
+--- a/src/game/fight_range_exact_8022BB84.c
++++ b/src/game/fight_range_exact_8022BB84.c
+@@ -62,6 +62,15 @@ u32 _wsSoubiItemAfterDamage(u32 attacker, u32 target)
+     damage = pokemonGetStatus(target, 0, 0x11B, 0);
+ 
+     { extern u32 colo_gen4_game_hold(u32 hold); itemType = colo_gen4_game_hold((u16)itemType); }   /* port: Razor Fang (host/gen4.c) */
++    {
++        /* port: generation 6's Stench flinches as King's Rock does, one time in ten (host/gen4.c) */
++        extern u32 colo_gen6_stench(u32 attacker, u32 hold);
++        u32 hold = colo_gen6_stench(attacker, (u16)itemType);
++        if (hold != (u16)itemType) {
++            itemBuff = 10;
++        }
++        itemType = hold;
++    }
+     switch ((u16)itemType) {
+     case 0x1E:
+         if (hit == 1 && (value11C != 0 || value11E != 0) && moveFlag == 1 &&

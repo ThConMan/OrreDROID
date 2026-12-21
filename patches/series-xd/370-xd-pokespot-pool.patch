@@ -1,0 +1,98 @@
+# More Poke Spot Pokemon (host/xd/pokespot.c, the launcher's switch): when a Pokemon comes to eat at a Poke Spot,
+# _esabaAppearPokemonSub and Sub2 ask colo_pokespot_pick for its species before the disc's draw from the spot's three
+# (after the draws for Munchlax and Bonsly, which keep their chances). It returns 0 with the switch off, without taking
+# an HSD_Rand, so the game draws as the console does.
+# The wild battle (_fightTrainerCreateDeckWildPoke) takes the Pokemon's levels from the spot's row for it, looked for
+# among the spot's three only, and left slot unset for anything else: for Munchlax and Bonsly too, whose rows are
+# esabapokemondata_EX's. Those now take their own rows' levels, and any other species the spot's range (its three's
+# lowest to highest level).
+diff --git a/src/game/pxdvs/app/esaba/esaba.cpp b/src/game/pxdvs/app/esaba/esaba.cpp
+index 5d3e8a1..6936436 100644
+--- a/src/game/pxdvs/app/esaba/esaba.cpp
++++ b/src/game/pxdvs/app/esaba/esaba.cpp
+@@ -56,6 +56,7 @@ s32 heroMoveAddStepCallback(void (*callback)(s32, FootStepCounter, s32), s32);
+ void underTakerCallBackFunc(s32, FootStepCounter, s32);
+ u32 underTakerGetMiraboPlace(void);
+ u32 HSD_Rand(void);
++u16 colo_pokespot_pick(u16 place);   /* port: more Poke Spot Pokemon (host/xd/pokespot.c), 0 for the disc's draw */
+ }
+ 
+ static void _esabaCallBackFunc(s32, FootStepCounter, s32);
+@@ -489,6 +490,13 @@ static void _esabaAppearPokemonSub2(u16 place) {
+             return;
+         }
+     }
++    {   /* port: more Poke Spot Pokemon */
++        u16 pick = colo_pokespot_pick(id);
++        if (pick != 0) {
++            setPokemon(id, pick);
++            return;
++        }
++    }
+     roll = (u16)HSD_Rand() % 100;
+     for (k = 0; k < count; k++) {
+         EsaTable* t = getTable(id);
+@@ -522,6 +530,13 @@ static void _esabaAppearPokemonSub(u16 place) {
+     } else if (roll < (probA == 0 ? probB : (u16)(probA + probB))) {
+         setPokemon(id, esabapokemondata_EX[1].id);
+     } else {
++        {   /* port: more Poke Spot Pokemon */
++            u16 pick = colo_pokespot_pick(id);
++            if (pick != 0) {
++                setPokemon(id, pick);
++                return;
++            }
++        }
+         roll = (u16)HSD_Rand() % 100;
+         for (k = 0; k < count; k++) {
+             EsaTable* t = getTable(id);
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+index 585490d..7ae5bcf 100644
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -291,6 +291,7 @@ void pokemonCreate(Pokemon* pokemon, u16 id, u8 level, u32 trainer);
+ u16 pokemonDB_GetItemDataId(u16 id, u32 index);
+ extern EsaData* esabadata;
+ extern u32* esabadata_number;
++extern EsaEntry* esabapokemondata_EX;   /* port: Munchlax's and Bonsly's levels */
+ void fightTrainerDB_SetAiDataId(u16 id, u16 value);
+ void fightTrainerDB_SetName(u16 id, u16 value);
+ void fightTrainerDB_SetKindDataId(u16 id, u8 value);
+@@ -1727,14 +1728,35 @@ static void _fightTrainerCreateDeckWildPoke(u16 id, Hero* hero) {
+             break;
+         }
+     }
++    slot = 0xFF;   /* port: none of the three */
+     for (k = 0; k < 3; k++) {
+         if (pokemonId == _esabaGetPokemonId(esabaIndex, k)) {
+             slot = k;
+             break;
+         }
+     }
+-    maxLevel = _esabaGetMaxLevel(esabaIndex, slot);
+-    minLevel = _esabaGetMinLevel(esabaIndex, slot);
++    if (slot != 0xFF) {
++        maxLevel = _esabaGetMaxLevel(esabaIndex, slot);
++        minLevel = _esabaGetMinLevel(esabaIndex, slot);
++    } else {
++        /* port: Munchlax or Bonsly (esabapokemondata_EX, whose rows have their levels), or one of the port's more Poke
++         * Spot Pokemon (host/xd/pokespot.c), for which the disc's code never set slot */
++        minLevel = 0xFF;
++        maxLevel = 0;
++        for (k = 0; k < 2; k++) {
++            if (pokemonId == esabapokemondata_EX[k].id) {
++                minLevel = esabapokemondata_EX[k].minLevel;
++                maxLevel = esabapokemondata_EX[k].maxLevel;
++            }
++        }
++        if (minLevel == 0xFF) {   /* the spot's range: its three's lowest and highest levels */
++            for (k = 0; k < 3; k++) {
++                if (_esabaGetMinLevel(esabaIndex, k) < minLevel) minLevel = _esabaGetMinLevel(esabaIndex, k);
++                if (_esabaGetMaxLevel(esabaIndex, k) > maxLevel) maxLevel = _esabaGetMaxLevel(esabaIndex, k);
++            }
++        }
++        if (maxLevel < minLevel) maxLevel = minLevel;
++    }
+     levelRnd = HSD_Rand();
+     trainerPokemonId = fightTrainerDB_GetTemotiPokemonId(id, 0);
+     DeckTrainer::getDeckTrainerObj(id)->getDarkPokemonDataID(0);

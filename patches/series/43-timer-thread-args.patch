@@ -1,0 +1,25 @@
+# The battle timers' threads get their state as an argument, which the decomp leaves to a register: retail passes the timer's
+# own state (lbl_80478800 for a turn's, lbl_80478810 for the battle's), and here the thread faulted on its first read. Only a
+# versus battle with a time limit starts them, so nothing played reached it before.
+diff --git a/src/game/fight_timer.c b/src/game/fight_timer.c
+index 363c3a8..d52587c 100644
+--- a/src/game/fight_timer.c
++++ b/src/game/fight_timer.c
+@@ -182,7 +182,7 @@ void fightTimerCommandStart(void)
+         thread = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 0, (u32)fightTimerThreadFunc__c48);
+         if (thread != 0) {
+             lbl_80478800.thread = thread;
+-            GSthreadSetArgs(thread, 1);
++            GSthreadSetArgs(thread, 1, &lbl_80478800);
+         }
+     }
+ }
+@@ -287,7 +287,7 @@ void fightTimerAllStart(void)
+         thread = GSthreadCreate(1, floorGetCurrentContext(), 0x4000, 1, 0, (u32)fightTimerThreadFunc__c168);
+         if (thread != 0) {
+             lbl_80478810.thread = thread;
+-            GSthreadSetArgs(thread, 1);
++            GSthreadSetArgs(thread, 1, &lbl_80478810);
+         }
+     }
+ }

@@ -1,0 +1,27 @@
+# An online game goes past the health warning by itself (host/xd/online.c), as Colosseum's online game shows no title
+# (series 51-online-no-title): menuNintendoWarningButton closes it as soon as a press would, when the launcher started
+# an online battle (COLO_ONLINE), so the game reaches colo_online_title with nobody at the controller.
+diff --git a/src/game/menuLogoDemo.cpp b/src/game/menuLogoDemo.cpp
+index f718663..8826ef9 100644
+--- a/src/game/menuLogoDemo.cpp
++++ b/src/game/menuLogoDemo.cpp
+@@ -653,9 +653,19 @@ static void _menuNintendoWarningButtonNormal(tagWINDOW_WORK* w)
+ }
+ 
+ extern "C" {
++#ifdef COLO_XD
++extern "C" int colo_online_wanted(void);
++#endif
+ void menuNintendoWarningButton(tagWINDOW_WORK* w)
+ {
+     if (_warningSeq == 2) {
++#ifdef COLO_XD
++        /* an online game (host/xd/online.c) goes on by itself, as soon as a press would: nobody may be at it yet */
++        if (colo_online_wanted()) {
++            w->done = 1;
++            return;
++        }
++#endif
+         _menuNintendoWarningButtonNormal(w);
+     } else if (_warningSeq == 3) {
+         w->done = 1;

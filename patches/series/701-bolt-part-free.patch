@@ -1,0 +1,24 @@
+# Thunder's lightning bolt (_boltRender, 0x80139934) asks for its target's part every frame it draws and frees it only when
+# fn_800EE7E0 says the part's joint has no mesh: retail's own branch (beq past both GSpartGetTransform and GSpartFree).
+# The disc's Pokemon name bones there, so retail never lost a part. A 3DS model's part table can name a joint that carries
+# a mesh (3DS Squirtle's, Wartortle's, Blastoise's, Kakuna's, Jigglypuff's part 2), and then each frame of the bolt kept
+# one of the game's 8 GSparts (GSpartInit(8)). Within 8 frames none were left, and the next GSmodelGetPart that wasn't
+# checked crashed: GSpartGetTransform from gsParticleUpdate here, modelInitMaterialList (Thunder's screen filter,
+# filterStart -> GSmodelEnableModulation) in player report d4a4c756. The part is freed either way now; where it carries a
+# mesh the bolt still starts from the model's position, as retail's does.
+diff --git a/src/game/effect/effect_visual.c b/src/game/effect/effect_visual.c
+index 5bbc9df..834b18b 100644
+--- a/src/game/effect/effect_visual.c
++++ b/src/game/effect/effect_visual.c
+@@ -1520,8 +1520,10 @@ u32 _boltRender(void* ptr) {
+                 if (part != NULL) {
+                     if ((u8)fn_800EE7E0(part) != 0) {
+                         GSpartGetTransform(part, pos, NULL, NULL);
+-                        GSpartFree(part);
+                     }
++                    /* Port: retail frees the part only inside the test, so a part that carries a mesh is never
++                     * freed: one of the 8 GSparts lost each frame the bolt draws (see patches/series) */
++                    GSpartFree(part);
+                 }
+             }
+         } else {

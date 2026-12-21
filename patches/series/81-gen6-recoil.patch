@@ -1,0 +1,27 @@
+# Generation 5 and 6's recoil where the game's own code works it out (fightSeqSetTsuikaKouka's MOVE_EFFECT_RECOIL_25
+# and _33): rounded, as Showdown's Math.round(damage * 1 / 4) and (damage * 33 / 100), where the game rounds down
+# (host/gen6_moves.inc colo_gen6_recoil; the game's own without the mechanic).
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+index 7610077..e73aa9d 100644
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -5980,7 +5980,8 @@ void fightSeqSetTsuikaKouka(u32 param1, u32 param2) { u32 colo_r3_1 = 0;
+             lvl = fn_80203B5C(ctx, 0x10) & 0xFFFF;
+             lvl += (u16)GSrand__c1224() % 3 - 1;
+         } else {
+-            lvl = (s32)fn_8011BEB4(hD9, 0, 0x2E, 0) / 4;
++            extern s32 colo_gen6_recoil(s32 dealt, u32 part);   /* port: generation 5 and 6's, rounded (host/gen6_moves.inc) */
++            lvl = colo_gen6_recoil((s32)fn_8011BEB4(hD9, 0, 0x2E, 0), 4);
+         }
+         if (lvl == 0) {
+             lvl = 1;
+@@ -6168,7 +6169,8 @@ chk31:
+         lbl_8047B610 += 1;
+         return;
+     case 38:
+-        lvl = (s32)fn_8011BEB4(hD9, 0, 0x2E, 0) / 3;
++        { extern s32 colo_gen6_recoil(s32 dealt, u32 part);   /* port: generation 5 and 6's, rounded (host/gen6_moves.inc) */
++        lvl = colo_gen6_recoil((s32)fn_8011BEB4(hD9, 0, 0x2E, 0), 3); }
+         if (lvl == 0) {
+             lvl = 1;
+         }
