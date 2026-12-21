@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Folders with a license file of their own keep that license instead: ext/mgba
-(MPL 2.0), ext/inter (SIL Open Font License), ext/dolphin_sdk (CC0),
-ext/port_headers (MIT) and tools/pbr2pkx (GPL 3.0). No game code or data is
-included.

@@ -55,6 +55,10 @@ This repository is OrreDROID's full source: the game port, the renderer, the lau
 
 No game code or data is in here. The build uses the [pkmn-colosseum](https://github.com/dougchansan/pkmn-colosseum) decompilation, and the app reads everything else from your own discs.
 
+## License
+
+MIT (see [LICENSE](LICENSE)). Folders with a license file of their own keep that license instead: ext/mgba (MPL 2.0), ext/inter (SIL Open Font License), ext/dolphin_sdk (CC0), ext/port_headers (MIT) and tools/pbr2pkx (GPL 3.0). No game code or data is included.
+
 ## Credits
 
 The games' PC port and Orre Launcher are by the [Orre Launcher](https://github.com/chasem-dev/orre-launcher) developers: chasem-dev, Chrestopher, ikevik, Count-Sheep and everyone else in the history. OrreDROID is built on their work and on OrreiOS, and its source is published at their developer's request.
