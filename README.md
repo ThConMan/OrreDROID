@@ -40,11 +40,11 @@ If your phone can't load the launcher, OrreDROID opens a plain one instead, with
 
 ## If something breaks
 
-Use Export game log in the launcher and attach the file to an issue, with what you were doing when it happened.
+Tap Report in the launcher's bottom bar and attach the file it saves to an issue, with what you were doing when it happened. It has the game logs, crash reports and your device's details, and none of your saves.
 
 ## Good to know
 
-- OrreDROID is new. If something doesn't work on your phone, an issue with the game log helps a lot.
+- OrreDROID is new. If something doesn't work on your phone, an issue with a report from the Report button helps a lot.
 - If you move your games to an SD card, keep the card in. Without it, OrreDROID waits for you to put it back (or lets you switch to phone storage).
 - Unlimited frame rate makes the phone warm and drains the battery faster.
 - Uninstalling the app deletes your saves.
