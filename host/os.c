@@ -1155,6 +1155,122 @@ static void* stuck_thread(void* p)
     return NULL;
 }
 
+#if COLO_ANDROID
+/* ---------------------------------------------------------------- the freeze check */
+/* A player's phone is the only place some freezes happen (an AYN Thor at doors and menus, Dec 21), so its log says where
+ * they come from: when a picture stays longer than FREEZE seconds, what the game's thread and the GL thread are doing
+ * then, once it is over how long it took; and twice a minute, how fast the game ran. COLO_FREEZE_MS changes the length,
+ * 0 turns it off. */
+enum { DEEP = 10 };
+typedef struct { u64 pc[DEEP]; int n; } Calls;
+static Calls* volatile calls_to;
+static volatile int calls_done;
+static void calls_signal(int sig, siginfo_t* si, void* uc)
+{
+    (void)sig; (void)si;
+    Calls* c = calls_to;
+    if (!c) return;
+    const mcontext_t* m = &((const ucontext_t*)uc)->uc_mcontext;
+    u64 fp = m->regs[29], low = m->sp;
+    c->pc[0] = m->pc; c->pc[1] = m->regs[30]; c->n = 2;
+    /* each frame's record is above the one before, on the same stack */
+    while (c->n < DEEP && fp >= low && fp < m->sp + (1u << 18) && !(fp & 7)) {
+        const u64* record = (const u64*)(uintptr_t)fp;
+        const u64 next = record[0], ra = record[1];
+        if (!ra) break;
+        if (ra != c->pc[c->n - 1]) c->pc[c->n++] = ra;
+        low = fp + 16; fp = next;
+    }
+    __atomic_store_n(&calls_done, 1, __ATOMIC_RELEASE);
+}
+static int calls_of(pthread_t t, Calls* c)
+{
+    memset(c, 0, sizeof *c);
+    calls_done = 0;
+    __atomic_store_n(&calls_to, c, __ATOMIC_RELEASE);
+    if (pthread_kill(t, SIGRTMIN + 6)) return 0;
+    for (int i = 0; i < 100 && !__atomic_load_n(&calls_done, __ATOMIC_ACQUIRE); i++) { struct timespec w = {0, 1000000}; nanosleep(&w, NULL); }
+    calls_to = NULL;
+    return calls_done;
+}
+static void calls_log(const char* who, const Calls* c)
+{
+    char line[1400]; size_t n = 0;
+    line[0] = 0;
+    for (int i = 0; i < c->n && n < sizeof line - 220; i++) {
+        char d[200];
+        colo_describe_code(c->pc[i], d, sizeof d);
+        n += (size_t)snprintf(line + n, sizeof line - n, "%s%s", i ? " < " : "", d);
+    }
+    colo_log("  %s: %s\n", who, line);
+}
+static void* freeze_thread(void* p)
+{
+    extern unsigned int GXPC_FrameCount(void);
+    extern int colo_fps(void);
+    extern const char* sms_gx_gl_busy(void);
+    const double freeze = (double)(intptr_t)p / 1000;
+    struct sigaction sa; memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = calls_signal; sa.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigaction(SIGRTMIN + 6, &sa, NULL);
+    extern long long sms_gx_spent(int kind);
+    static const char* const kinds[] = {"pipelines", "textures", "the driver", "keeping the pipelines", "the disc", "auto save"};
+    enum { KINDS = sizeof kinds / sizeof *kinds };
+    long long spent[KINDS] = {0};
+    double usual = 1.0 / 60;   /* how long a picture stays, of late: a phone that is slow all the time is not a freeze */
+    unsigned last = GXPC_FrameCount(), first = last;
+    double shown = stuck_now(), since = shown, worst = 0;
+    int slow = 0, told = 0, looked = 0;
+    static Calls game[2], gl[2]; const char* busy[2] = {0};
+    while (!colo_quit) {
+        struct timespec w = {0, 4000000}; nanosleep(&w, NULL);
+        const double now = stuck_now();
+        const unsigned f = GXPC_FrameCount();
+        if (colo_away) { last = first = f; shown = since = now; worst = 0; slow = looked = 0; continue; }
+        const double held = now - shown;
+        if (f == last) {
+            /* twice: as it is found, and again as long after */
+            if (told < 60 && last && looked < 2 && held > freeze * (looked + 1) && held > usual * 2.5) {
+                HThread* c = cur;
+                gl[looked].n = 0; busy[looked] = NULL;
+                if (sms_gx_gl_wait_now() > 0) {
+                    const uintptr_t t = sms_gx_gl_thread();
+                    busy[looked] = sms_gx_gl_busy();
+                    if (t) calls_of((pthread_t)t, &gl[looked]);
+                }
+                if (!c || !calls_of(c->pt, &game[looked])) game[looked].n = 0;
+                looked++;
+            }
+            continue;
+        }
+        if (held > worst) worst = held;
+        if (held > 0.05) slow++;
+        if (looked && held < 10) {
+            told++;
+            char parts[300]; size_t n = 0;
+            parts[0] = 0;
+            for (int i = 0; i < KINDS; i++) {
+                const double ms = (double)(sms_gx_spent(i) - spent[i]) / 1e6;
+                if (ms >= 1) n += (size_t)snprintf(parts + n, sizeof parts - n, "%s%s %.0f", n ? ", " : ": ", kinds[i], ms);
+            }
+            colo_log("freeze: the picture before frame %u stayed %.0f ms%s\n", f, held * 1000, parts);
+            for (int i = 0; i < looked; i++) {
+                if (game[i].n) calls_log(i ? "game, later" : "game", &game[i]);
+                if (gl[i].n) calls_log(busy[i] ? busy[i] : "GL thread", &gl[i]);
+            }
+        }
+        for (int i = 0; i < KINDS; i++) spent[i] = sms_gx_spent(i);
+        usual += (held - usual) / 30;
+        looked = 0; last = f; shown = stuck_now();
+        if (now - since >= 30) {
+            colo_log("speed: %.1f frames a second of %d, the longest %.0f ms, %d over 50 ms\n", (f - first) / (now - since), colo_fps(), worst * 1000, slow);
+            since = now; first = f; worst = 0; slow = 0;
+        }
+    }
+    return NULL;
+}
+#endif
+
 void colo_os_start(void (*entry)(void))
 {
     boot_thread_struct = colo_low_alloc(0x1000);
@@ -1172,6 +1288,11 @@ void colo_os_start(void (*entry)(void))
         const char* e = getenv("COLO_STUCK_SECONDS");
         const int stuck = e ? atoi(e) : 10;
         if (stuck > 0) { pthread_t st; pthread_create(&st, NULL, stuck_thread, (void*)(intptr_t)stuck); }
+#if COLO_ANDROID
+        const char* z = getenv("COLO_FREEZE_MS");
+        const int freeze = z ? atoi(z) : 90;
+        if (freeze > 0) { pthread_t ft; pthread_create(&ft, NULL, freeze_thread, (void*)(intptr_t)freeze); }
+#endif
     }
 #ifdef __APPLE__
     /* the main thread runs it: the window and its events belong to the main thread on macOS */

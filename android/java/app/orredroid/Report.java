@@ -14,6 +14,7 @@ import android.view.InputDevice;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -93,6 +94,9 @@ final class Report {
             out.println();
             out.println("== " + disc + " game.log (its end) ==");
             tail(out, new File(new File(context.getFilesDir(), disc), "game.log"), 400);
+            out.println();
+            out.println("== " + disc + " freezes and speed ==");
+            freezes(out, new File(new File(context.getFilesDir(), disc), "game.log"));
         }
 
         out.println();
@@ -119,6 +123,23 @@ final class Report {
             out.println("(couldn't read it: " + error.getMessage() + ")");
         }
         out.flush();
+    }
+
+    /* what the freeze check (host/os.c) wrote, from all of the log: a long game's are not in its last lines */
+    private static void freezes(PrintWriter out, File file) {
+        if (!file.isFile()) { out.println("(no file)"); return; }
+        try (BufferedReader lines = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            boolean inside = false;
+            int shown = 0;
+            for (String line; shown < 800 && (line = lines.readLine()) != null;) {
+                boolean starts = line.startsWith("freeze:");
+                inside = starts || inside && line.startsWith("  ");
+                if (inside || line.startsWith("speed:")) { out.println(line); shown++; }
+            }
+            if (shown == 0) out.println("(none)");
+        } catch (IOException error) {
+            out.println("(couldn't read it: " + error.getMessage() + ")");
+        }
     }
 
     /* the last lines of a file, at most 2 MB of it */

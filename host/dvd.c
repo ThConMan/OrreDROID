@@ -3,6 +3,7 @@
  * Reads complete immediately; asynchronous reads call back as an interrupt. */
 #define _GNU_SOURCE
 #include "colo.h"
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
@@ -301,7 +302,14 @@ static s32 do_read(gptr fi, gptr addr, s32 len, s32 offset)
     }
     if ((u32)offset >= flen) len = 0;
     else if ((u32)(offset + len) > flen) len = (s32)(flen - offset);
-    if (len > 0) colo_disc_read(G(addr), (u64)start + (u32)offset, (u64)len);
+    if (len > 0) {
+        extern void sms_gx_spend(int kind, double seconds);
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        colo_disc_read(G(addr), (u64)start + (u32)offset, (u64)len);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        sms_gx_spend(4, (double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) / 1e9);   /* (SPENT_DISC) */
+    }
     colo_gx_invalidate(addr, (u32)len);
     wr32(fi + 0x0C, 0); wr32(fi + 0x10, (u32)offset); wr32(fi + 0x14, (u32)len);
     wr32(fi + 0x18, addr); wr32(fi + 0x20, (u32)len);

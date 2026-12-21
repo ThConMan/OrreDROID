@@ -228,6 +228,7 @@ static Texture* boundTexture() { return S.activeUnit < kMaxUnits ? g_textures.ge
 // command buffer when the main one has not used the image yet, else in order.
 static void uploadRegion(Image* img, uint32_t level, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const void* data,
                          size_t bytes) {
+    gx::glt::Spent spent(gx::glt::SPENT_TEXTURES);
     RingAlloc st = g_staging.alloc(VkDeviceSize(bytes), 16);
     memcpy(st.ptr, data, bytes);
     const bool hoist = img->lastMain < currentSerial();

@@ -16,6 +16,7 @@
 #ifndef SMS_GX_GLVK_IMPL_H
 #define SMS_GX_GLVK_IMPL_H
 
+#include "../gx_glthread.h"
 #include "volk.h"
 #include "vk_mem_alloc.h"
 #include <GL/glcorearb.h>
@@ -31,9 +32,6 @@
 namespace gx {
 void logmsg(const char* fmt, ...);
 [[noreturn]] void fatal(const char* fmt, ...);   // gx_fifo.cpp: the host's handler, then abort()
-namespace glt {
-const char* busy(const char* what);  // gx_glthread.h
-}
 }
 
 namespace glvk {
@@ -46,6 +44,7 @@ using gx::fatal;
 // GL thread names it in the log.
 struct Busy {
     const char* before;
+    gx::glt::Spent spent{gx::glt::SPENT_DRIVER};
     explicit Busy(const char* what) : before(gx::glt::busy(what)) {}
     ~Busy() { gx::glt::busy(before); }
     Busy(const Busy&) = delete;

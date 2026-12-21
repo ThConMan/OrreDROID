@@ -459,6 +459,7 @@ VkPipeline buildPipeline(const VkShaderModule modules[3], const VertexLayout* vl
 }
 
 VkPipeline createPipeline(Program* p, const VertexLayout* vl, const PipeKey& k) {
+    gx::glt::Spent spent(gx::glt::SPENT_PIPELINES);
     const double t0 = now();
     VkResult r;
     VkPipeline pipe = buildPipeline(p->modules, vl, k, &r);
@@ -828,6 +829,7 @@ bool takeMadePipeline(Program* p, uint64_t h, VkPipeline* pipe) {
     std::shared_ptr<PipeJob> j = std::move(it->second);
     p->pipeJobs.erase(it);
     if (j->state.load() != 2) {
+        gx::glt::Spent spent(gx::glt::SPENT_PIPELINES);
         const double t0 = now();
         j->run();
         j->wait();
@@ -1406,6 +1408,7 @@ void preparePipelines(const uint64_t* tags, size_t n, double ms) {
     if (D.gpl) return;
     loadRecipes();
     const double t0 = now(), until = t0 + ms / 1000.0;
+    gx::glt::Spent spent(gx::glt::SPENT_PIPELINES);
     std::vector<std::shared_ptr<PipeJob>> jobs;
     for (size_t i = 0; i < n; i++)
         if (Program* p = taggedProgram(tags[i])) {

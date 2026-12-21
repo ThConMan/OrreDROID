@@ -29,6 +29,18 @@ double waitedSeconds();  // how long the game's threads have waited for the GL t
 // long for the GL thread logs it. Returns the one before. The Vulkan backend
 // marks its calls (glvk Busy).
 const char* busy(const char* what);
+
+// Where time went, in nanoseconds since the start, for the host's freeze check (sms_gx_spent; host/os.c names them in
+// the same order).
+enum Spending { SPENT_PIPELINES, SPENT_TEXTURES, SPENT_DRIVER, SPENT_CACHE, SPENT_DISC, SPENT_SAVE, SPENT_KINDS };
+struct Spent {
+    int kind;
+    double t0;
+    explicit Spent(int k);
+    ~Spent();
+    Spent(const Spent&) = delete;
+    Spent& operator=(const Spent&) = delete;
+};
 // True on the GL thread, and on any thread while there is none: then GL may
 // be called directly.
 bool onGlThread();

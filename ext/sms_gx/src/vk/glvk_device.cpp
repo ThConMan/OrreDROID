@@ -336,6 +336,7 @@ std::mutex s_cacheSaveMu;
 
 void savePipelineCache(bool force) {
     std::lock_guard<std::mutex> lk(s_cacheSaveMu);
+    gx::glt::Spent spent(gx::glt::SPENT_CACHE);
     if (D.pipelineCachePath.empty() || !D.pipelineCache) return;
     const uint32_t built = s_pipelinesBuilt.load();
     if (!force && built == s_pipelinesSaved) return;
@@ -477,6 +478,10 @@ bool createSwapchain() {
 // for every frame waited for the GPU each time and halved the frame rate. So only when the window's size has changed.
 void suboptimal() {
 #ifdef __ANDROID__
+    // (the size is another process's to tell: asked four times a second, not twice a frame)
+    static double asked = 0;
+    if (now() - asked < 0.25) return;
+    asked = now();
     VkSurfaceCapabilitiesKHR caps;
     if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(D.phys, s_sc.surface, &caps) == VK_SUCCESS &&
         (caps.currentExtent.width == 0xFFFFFFFFu ||

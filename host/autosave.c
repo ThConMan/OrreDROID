@@ -367,7 +367,11 @@ static int moved(void)
 static void saved(void) { dirty = big = 0; saved_at = now(); placed = 0; }
 static void try_save(const char* why)
 {
-    if (save_now(why)) saved();
+    extern void sms_gx_spend(int kind, double seconds);
+    const double from = now();
+    const int ok = save_now(why);
+    sms_gx_spend(5, now() - from);   /* (SPENT_SAVE) */
+    if (ok) saved();
     else asked_at = now();
 }
 

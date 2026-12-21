@@ -274,6 +274,9 @@ bool active() { return s_running.load(std::memory_order_relaxed); }
 double waitedSeconds() { return s_waited; }
 const char* busy(const char* what) { return s_busy.exchange(what); }
 const char* busyNow() { return s_busy.load(); }
+static std::atomic<long long> s_spent[SPENT_KINDS];
+Spent::Spent(int k) : kind(k), t0(gx::monoSeconds()) {}
+Spent::~Spent() { s_spent[kind].fetch_add((long long)((gx::monoSeconds() - t0) * 1e9), std::memory_order_relaxed); }
 bool onGlThread() { return t_onGl || !s_running.load(std::memory_order_relaxed); }
 
 void* reserve(Thunk fn, size_t bytes) {
@@ -371,4 +374,7 @@ extern "C" double sms_gx_gl_wait_now(void) {
     const double since = gx::glt::s_waitingSince.load();
     return since > 0 ? gx::monoSeconds() - since : 0;
 }
+extern "C" long long sms_gx_spent(int kind) { return gx::glt::s_spent[kind].load(std::memory_order_relaxed); }
+extern "C" void sms_gx_spend(int kind, double seconds) { gx::glt::s_spent[kind].fetch_add((long long)(seconds * 1e9), std::memory_order_relaxed); }
+extern "C" const char* sms_gx_gl_busy(void) { return gx::glt::busyNow(); }
 extern "C" uintptr_t sms_gx_gl_thread(void) { return gx::glt::s_running.load() ? gx::glt::s_glNative.load() : 0; }
