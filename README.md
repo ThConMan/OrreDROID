@@ -1,0 +1,51 @@
+# OrreDROID
+
+Pokémon Colosseum and Pokémon XD: Gale of Darkness on Android, with everything Orre Launcher adds on the PC. It's the Android version of [OrreiOS](https://github.com/ThConMan/OrreiOS): the same launcher pages, the same touch controls and the same saves, in an APK.
+
+<p>
+  <img src="images/launcher.png" width="24%" alt="The launcher's Play page">
+  <img src="images/generations.png" width="24%" alt="Choosing which later generations to add">
+  <img src="images/title.png" width="24%" alt="Colosseum's title screen with the touch controls">
+  <img src="images/editor.png" width="24%" alt="The touch control editor">
+</p>
+
+## What's in it
+
+- The real Orre Launcher pages: Play, Settings, Saves, Pokédex, the randomizer, and the extra Pokémon from generations 4 through 7.
+- Touch controls you can rearrange however you like, including the size and place of the game screen. Upright and sideways each keep their own layout.
+- Auto saves in slots of their own that never write over yours.
+- MENU goes back to the launcher without quitting the game.
+- 30, 60 or 120 fps, or Unlimited.
+
+## What you need
+
+- Android 13 or newer on a 64-bit ARM phone.
+- Vulkan 1.1. Most phones from the last few years have it.
+- Your own copy of the games as `.iso` files: Colosseum (USA, GC6E01) and XD (USA, GXXE01). No game files come with the app.
+- About 1.4 GB of space for each game you import.
+
+## Installing
+
+1. Download the latest `OrreDROID-x.x.apk` from Releases.
+2. Open it on your phone and allow installs from that app when Android asks.
+3. Open OrreDROID, tap Play and pick your disc.
+
+Updates install over the old version and keep your saves.
+
+If your phone can't load the launcher, OrreDROID opens a plain one instead, with Play, Replace disc image and Export game log for each game. The games themselves are the same.
+
+## If something breaks
+
+Use Export game log in the launcher and attach the file to an issue, with what you were doing when it happened.
+
+## Good to know
+
+- This is the first Android release. If something doesn't work on your phone, an issue with the game log helps a lot.
+- Unlimited frame rate makes the phone warm and drains the battery faster.
+- Uninstalling the app deletes your saves.
+
+## Credits
+
+The games' PC port and Orre Launcher are by the [Orre Launcher](https://github.com/chasem-dev/orre-launcher) developers. OrreDROID is built on the OrreiOS work.
+
+Not affiliated with Nintendo, Game Freak, Creatures or The Pokémon Company.
