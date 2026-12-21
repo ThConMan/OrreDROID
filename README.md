@@ -48,4 +48,4 @@ Use Export game log in the launcher and attach the file to an issue, with what y
 
 The games' PC port and Orre Launcher are by the [Orre Launcher](https://github.com/chasem-dev/orre-launcher) developers. OrreDROID is built on the OrreiOS work.
 
-Not affiliated with Nintendo, Game Freak, Creatures or The Pokémon Company.
+OrreDROID is an unofficial port. It isn't made or endorsed by the Orre Launcher developers, so please report problems here, not to them. Not affiliated with Nintendo, Game Freak, Creatures or The Pokémon Company either.
