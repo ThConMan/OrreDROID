@@ -1,4 +1,4 @@
 {
-    global: SDL_main;
+    global: SDL_main; Java_app_orredroid_GameActivity_cutout;
     local: *;
 };

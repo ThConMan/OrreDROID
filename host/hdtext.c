@@ -22,6 +22,8 @@
 extern void GXPC_SetTextureLive(const void* data, int w, int h);
 extern void GXPC_UpdateTextureLive(const void* data, int x, int y, int rw, int rh, const u8* rgba);
 extern int colo_hdfont_glyph(u32 src, int w, int h, s8 pad[4], const u8** cov);
+extern void GXPC_PrepareTextureLive(const void* data);
+extern int colo_hdfont_ahead(double ms);
 
 #define SCALE 4
 #define CACHE 512
@@ -83,6 +85,42 @@ static const Glyph* find(u64 key, int w, int h)
     return NULL;
 }
 
+/* the renderer's picture for the game's glyph cache at img, the first time it is seen */
+static int show_cache(gptr img)
+{
+    for (int i = 0; i < 4; i++) if (caches[i] == img) return 0;
+    for (int i = 0; i < 4; i++) if (!caches[i]) { caches[i] = img; break; }
+    GXPC_SetTextureLive(G(img), CACHE * SCALE, CACHE * SCALE);
+    return 1;
+}
+
+/* Each frame (host/gx_glue.cpp): what the first text needs, made while the game starts. The two caches' pictures are
+ * 16 MB each and were made at the first draw of each, so the first menu or message stood still twice, its box already
+ * there and its text not. One a frame; then the letters, a little each frame. */
+#if COLO_XD
+#define MSG_POINTER 0x804E8348u   /* _pMw; its two textures from +8 */
+#define MSG_TEXTURES 8
+#else
+#define MSG_POINTER MSG_SYSTEM
+#define MSG_TEXTURES 0xC
+#endif
+void colo_hdtext_frame(void)
+{
+    if (state == 0) return;
+    gptr sys = rd32(MSG_POINTER);
+    if (!sys) return;
+    gptr img[2];
+    for (int i = 0; i < 2; i++) {
+        gptr tex = rd32(sys + MSG_TEXTURES + 4 * i);
+        if (!tex || !(img[i] = rd32(tex + 0x28))) return;   /* (GStextureHandle.mipData[0]) */
+    }
+    if (state < 0) load();
+    if (state <= 0) return;
+    for (int i = 0; i < 2; i++)
+        if (show_cache(img[i])) { GXPC_PrepareTextureLive(G(img[i])); return; }
+    if (drawn) colo_hdfont_ahead(1);
+}
+
 /* called by _msgMakeTexture (tools/manual_fixes.py; XD's: patches/series-xd/190) before it places the w x h glyph at src: the
  * texels to add to its cell on the left, top, right and bottom, a byte each (left is even) */
 u32 colo_msg_glyph_pad(u32 src, s32 w, s32 h)
@@ -109,12 +147,7 @@ void colo_msg_glyph_at(u32 src, s32 w, s32 h, s32 x, s32 y, u32 img)
     if (state < 0) load();
     if (state <= 0 || w <= 0 || h <= 0 || w > 255 || h > 255) return;
     if (!img) return;
-    int known = 0;
-    for (int i = 0; i < 4; i++) if (caches[i] == img) known = 1;
-    if (!known) {
-        for (int i = 0; i < 4; i++) if (!caches[i]) { caches[i] = img; break; }
-        GXPC_SetTextureLive(G(img), CACHE * SCALE, CACHE * SCALE);
-    }
+    if (show_cache(img)) colo_log("HD text: the glyph cache at %08x was not made ahead\n", img);
     int rb = ((w + 1) & ~1) / 2;
     const u8* bm = G(src);
     s8 pad[4] = { 0, 0, 0, 0 };

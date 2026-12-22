@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define STBTT_STATIC
 #define STB_TRUETYPE_IMPLEMENTATION
@@ -367,6 +368,23 @@ int colo_hdfont_glyph(u32 src, int w, int h, s8 pad[4], const u8** cov)
     memcpy(pad, g->pad, 4);
     *cov = g->cov;
     return 1;
+}
+
+static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
+/* Letters drawn before a text needs them, `ms` of them at a time: a first screen of text drew all of its own in one
+ * frame. 1 while there are more. */
+int colo_hdfont_ahead(double ms)
+{
+    static int at, of;
+    if (ready < 0) init();
+    if (ready <= 0) return 0;
+    if (of != nglyphs) { of = nglyphs; at = 0; }   /* (XD's fonts open and close with the floors) */
+    for (const double until = seconds() + ms / 1000; at < nglyphs; ) {
+        if (glyphs[at].state) { at++; continue; }
+        if (seconds() >= until) return 1;
+        draw(&glyphs[at++]);
+    }
+    return 0;
 }
 
 #if COLO_XD

@@ -72,6 +72,13 @@ void colo_log(const char* fmt, ...)
     if (log_tee != 2) {
         u64 began = mono_ms();
         __atomic_store_n(&log_since_ms, began, __ATOMIC_RELAXED);
+#if COLO_ANDROID   /* each line's time, for a report: how long a room or a menu took after the press that asked for it */
+        static u64 first;
+        static int inside;   /* the line has begun */
+        if (!first) first = began;
+        if (!inside) fprintf(stderr, "[%.2f] ", (double)(began - first) / 1000);
+        inside = b[0] && b[strlen(b) - 1] != '\n';
+#endif
         fputs(b, stderr); fflush(stderr);
         __atomic_compare_exchange_n(&log_since_ms, &began, 0, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
     }

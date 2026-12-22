@@ -1230,8 +1230,20 @@ void pacedPresented(double back, double waited) {
     if (waited > s_pace.period * 0.25) s_pace.next = std::max(s_pace.next, back + s_pace.period - 0.0005);
 }
 
+// Test aid: SMS_GX_SLOW_MS=n makes each frame of the game n ms longer, as a slower device's would be, from display copy
+// SMS_GX_SLOW_FROM on; and each copy's time goes to the log
+void slowFrame() {
+    static const int ms = getenv("SMS_GX_SLOW_MS") ? atoi(getenv("SMS_GX_SLOW_MS")) : -1;
+    if (ms < 0) return;
+    static const uint32_t from = getenv("SMS_GX_SLOW_FROM") ? uint32_t(atoi(getenv("SMS_GX_SLOW_FROM"))) : 0;
+    if (s_frame < from) return;
+    fprintf(stderr, "copy %u at %.1f ms\n", s_frame, nowSeconds() * 1000);
+    if (ms) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
 void onDisplayCopy(const void* xfb) {
     s_frame++;
+    slowFrame();
     s_lastXfb = xfb;
     GXPC_OverlayFrame();
     dumpFrame(xfb);

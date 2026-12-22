@@ -459,6 +459,7 @@ void GXPC_SetTexturePlain(const void* data, size_t bytes);
 // its picture then); the port writes into it with GXPC_UpdateTextureLive (a glyph cache drawn
 // at a higher resolution). Only changed rectangles are sent to the GPU.
 void GXPC_SetTextureLive(const void* data, int w, int h);
+void GXPC_PrepareTextureLive(const void* data);  // sends it now (the game's thread, between frames), not at its first draw
 void GXPC_UpdateTextureLive(const void* data, int x, int y, int rw, int rh, const uint8_t* rgba);
 // Whether the texture at `data` is still drawn plain (GXPC_SetTexturePlain): not
 // since dropped, or its data changed.

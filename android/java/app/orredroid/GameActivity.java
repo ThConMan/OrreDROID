@@ -21,7 +21,20 @@ public abstract class GameActivity extends SDLActivity {
             setRequestedOrientation(getIntent().getIntExtra(WebLauncherActivity.ORIENTATION, getRequestedOrientation()));
         }
         super.onCreate(state);
+        // The game has all of the screen, the camera's edge too; upright, the picture starts below the camera (host/touch.c)
+        android.view.WindowManager.LayoutParams look = getWindow().getAttributes();
+        look.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        getWindow().setAttributes(look);
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+            android.view.DisplayCutout camera = insets.getDisplayCutout();
+            try {
+                cutout(camera == null ? 0 : camera.getSafeInsetTop(), camera == null ? 0 : camera.getSafeInsetBottom());
+            } catch (UnsatisfiedLinkError ignored) { }   // the game's library did not load: SDL says so
+            return view.onApplyWindowInsets(insets);
+        });
     }
+
+    static native void cutout(int top, int bottom);
 
     @Override protected String[] getLibraries() {
         return new String[]{"SDL2", library()};
@@ -41,6 +54,12 @@ public abstract class GameActivity extends SDLActivity {
                 args.add(key);
                 args.add(options.getString(key));
             }
+        }
+        // Test aid: am start ... --es COLO_INPUT ... sets the game's options (adb only: this activity isn't exported)
+        for (String key : getIntent().getExtras() == null ? Collections.<String>emptySet() : getIntent().getExtras().keySet()) {
+            if (!key.startsWith("COLO_") && !key.startsWith("SMS_")) continue;
+            args.add(key);
+            args.add(getIntent().getStringExtra(key));
         }
         return args.toArray(new String[0]);
     }

@@ -342,6 +342,13 @@ VkPrimitiveTopology topology(GLenum mode) {
     }
 }
 
+// The settings that do nothing with the others as they are, always the same: one pipeline, not one for each (no shader here
+// asks which way a face points). tools/gx/pipe_recipes.py canon() is the same.
+void dropIdle(PipeKey& k) {
+    if (!k.cull) k.front = uint8_t(VK_FRONT_FACE_COUNTER_CLOCKWISE);
+    if (!k.depthTest) k.depthWrite = 0, k.depthCmp = uint8_t(VK_COMPARE_OP_NEVER);
+}
+
 PipeKey pipeKey(const VertexLayout* vl, VkPrimitiveTopology topo) {
     PipeKey k;
     memset(&k, 0, sizeof k);
@@ -369,6 +376,7 @@ PipeKey pipeKey(const VertexLayout* vl, VkPrimitiveTopology topo) {
         k.depthTest = S.depthTest;
         k.depthWrite = S.depthMask;
         k.depthCmp = uint8_t(compareOp(S.depthFunc));
+        dropIdle(k);
     }
     return k;
 }
@@ -739,6 +747,7 @@ bool readRecipe(const Program* p, const std::string& b, VertexLayout& vl, PipeKe
     if (k.logic && !D.features.logicOp) return false;
     k.depthClamp = k.depthClamp && D.features.depthClamp;
     if (D.eds) k.cull = k.front = k.depthTest = k.depthWrite = k.depthCmp = 0;
+    dropIdle(k);
     vl.hash = layoutHash(p, vl);
     k.layout = vl.hash;
     return true;

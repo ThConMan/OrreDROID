@@ -441,6 +441,9 @@ static void safe_room(int* top, int* bottom)
 #if COLO_IOS
     extern void colo_ios_safe(int* top, int* bottom);
     colo_ios_safe(top, bottom);
+#elif COLO_ANDROID
+    extern void colo_android_safe(int* top, int* bottom);
+    colo_android_safe(top, bottom);
 #else
     const char* e = getenv("COLO_TOUCH_SAFE");   /* test aid: top:bottom */
     if (e) sscanf(e, "%d:%d", top, bottom);

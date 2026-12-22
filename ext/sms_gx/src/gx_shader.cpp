@@ -1081,6 +1081,27 @@ static void recordKey(const ProgramKey& key) {
     fflush(out);
 }
 
+// SMS_GX_NEW_SHADERS=file: the same lines, only for programs a draw had to
+// wait for because the game's table lacks them (the picture stands still for
+// each). A device's problem report has them, so the table can learn them.
+static void recordUnknown(const ProgramKey& key) {
+    static const char* const path = getenv("SMS_GX_NEW_SHADERS");
+    if (!path || !*path || s_warmState < 0) return;
+    for (const ProgramKey& k : s_warmKeys)
+        if (k == key) return;
+    FILE* out = fopen(path, "a");
+    if (!out) return;
+    if (ftell(out) < (256 << 10)) {
+        uint32_t words[sizeof(ProgramKey) / 4];
+        memcpy(words, &key, sizeof key);
+        fprintf(out, "%d", s_stage);
+        for (size_t i = 0; i < sizeof(ProgramKey) / 4; i++)
+            if (words[i]) fprintf(out, " %zu=%x", i, words[i]);
+        fputc('\n', out);
+    }
+    fclose(out);
+}
+
 #ifdef SMS_GX_HAVE_VULKAN
 static uint64_t warmTag(size_t i) { return glvk::programTag(&s_warmKeys[i], sizeof s_warmKeys[i]); }
 #endif
@@ -1194,7 +1215,12 @@ void shaderSetKeys(uint32_t layout, uint32_t keySize, uint32_t format, const voi
     s_keyTableSize = size;
 }
 
+#if defined(__ANDROID__)
+// No row for it on phones: off, each new screen waits for its shaders (most phone drivers have no pipeline libraries).
+bool shaderWarmupAvailable() { return false; }
+#else
 bool shaderWarmupAvailable() { return s_warmState == 1; }
+#endif
 bool shaderWarmupWanted() { return s_warmWanted; }
 void shaderSetWarmup(bool on) { s_warmWanted = on; }
 
@@ -1300,6 +1326,7 @@ const ShaderProgram* shaderForCurrentState(bool depthOnly, bool lines) {
     }
 
     g_statShaderCompiles++;
+    recordUnknown(key);
     std::string vs = genVS(k), fs = genFS(k);
     ShaderProgram sp;
     // made on the GL thread in one go: each query below would otherwise

@@ -963,6 +963,13 @@ extern "C" void GXPC_SetTextureLive(const void* data, int w, int h) {
     gx::s_overrideCount = int(gx::s_overrides.size());
 }
 
+// A live picture's texture made now, not at its first draw: a glyph cache's 2048x2048 one is 16 MB and its levels.
+extern "C" void GXPC_PrepareTextureLive(const void* data) {
+    int scale = 0;
+    bool plain = false;
+    gx::overrideTexture(static_cast<const uint8_t*>(data), 0, 1, 0, &scale, &plain);
+}
+
 // Writes rw x rh RGBA pixels at x, y of a live picture (clipped to it); sent at the next bind,
 // unless they are what it already holds.
 extern "C" void GXPC_UpdateTextureLive(const void* data, int x, int y, int rw, int rh, const uint8_t* rgba) {

@@ -81,6 +81,20 @@ void colo_android_menu(int over)
     }
 }
 
+/* The camera's room at the top and bottom of the screen, in pixels (GameActivity tells it on every change) */
+static int safe[2];
+JNIEXPORT void JNICALL Java_app_orredroid_GameActivity_cutout(JNIEnv* env, jclass type, jint top, jint bottom)
+{
+    (void)env; (void)type;
+    __atomic_store_n(&safe[0], top, __ATOMIC_RELAXED);
+    __atomic_store_n(&safe[1], bottom, __ATOMIC_RELAXED);
+}
+void colo_android_safe(int* top, int* bottom)
+{
+    *top = __atomic_load_n(&safe[0], __ATOMIC_RELAXED);
+    *bottom = __atomic_load_n(&safe[1], __ATOMIC_RELAXED);
+}
+
 void colo_android_tap(void)
 {
     JNIEnv* env = SDL_AndroidGetJNIEnv();
@@ -132,6 +146,12 @@ int SDL_main(int argc, char** argv)
     setenv("XDG_STATE_HOME", argv[2], 1);
     setenv("XDG_CACHE_HOME", argv[3], 1);
     setenv("SMS_GX_BACKEND", "vulkan", 1);
+    setenv("SMS_FULLSCREEN", "1", 1);   /* no status bar over the picture, nor a strip kept for the camera */
+    setenv("SMS_FULLSCREEN_TYPE", "desktop", 1);
+    setenv("SMS_GX_SHADER_WARMUP", "1", 1);   /* (gx_shader.cpp shaderWarmupAvailable) */
+    char shaders[1024];
+    snprintf(shaders, sizeof shaders, "%s/new-shaders.txt", argv[4]);
+    setenv("SMS_GX_NEW_SHADERS", shaders, 0);
     setenv("COLO_AUTOSAVE", "1", 0);
     setenv("SMS_GX_SCALE", "2", 0);
     setenv("COLO_WIDESCREEN", "auto", 0);

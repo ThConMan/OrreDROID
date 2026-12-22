@@ -93,10 +93,14 @@ final class Report {
         for (String disc : new String[]{"GC6E01", "GXXE01"}) {
             out.println();
             out.println("== " + disc + " game.log (its end) ==");
-            tail(out, new File(new File(context.getFilesDir(), disc), "game.log"), 400);
+            tail(out, new File(new File(context.getFilesDir(), disc), "game.log"), 1500);
             out.println();
             out.println("== " + disc + " freezes and speed ==");
             freezes(out, new File(new File(context.getFilesDir(), disc), "game.log"));
+            out.println();
+            out.println("== " + disc + " new-shaders.txt (what the game had to make in the middle of a frame) ==");
+            tail(out, new File(new File(context.getFilesDir(), disc), "new-shaders.txt"), 400);
+            recipes(out, new File(context.getCacheDir(), "sms-port/vk-recipes-" + (disc.equals("GXXE01") ? "xd" : "colosseum") + ".bin"));
         }
 
         out.println();
@@ -132,11 +136,24 @@ final class Report {
             boolean inside = false;
             int shown = 0;
             for (String line; shown < 800 && (line = lines.readLine()) != null;) {
-                boolean starts = line.startsWith("freeze:");
-                inside = starts || inside && line.startsWith("  ");
-                if (inside || line.startsWith("speed:")) { out.println(line); shown++; }
+                String said = line.replaceFirst("^\\[[0-9.]+\\] ", "");   // (the line's time: host/main.c)
+                boolean starts = said.startsWith("freeze:");
+                inside = starts || inside && said.startsWith("  ");
+                if (inside || said.startsWith("speed:") || said.contains(" waited ")) { out.println(line); shown++; }
             }
             if (shown == 0) out.println("(none)");
+        } catch (IOException error) {
+            out.println("(couldn't read it: " + error.getMessage() + ")");
+        }
+    }
+
+    /* the pipelines this device had to make that the game's list lacks (glvk_draw.cpp, pipeline recipes): a small file of
+     * drawing states, as text */
+    private static void recipes(PrintWriter out, File file) {
+        if (!file.isFile() || file.length() == 0 || file.length() > (256 << 10)) return;
+        try {
+            out.println("-- " + file.getName() + ", base64");
+            out.println(android.util.Base64.encodeToString(java.nio.file.Files.readAllBytes(file.toPath()), android.util.Base64.NO_WRAP));
         } catch (IOException error) {
             out.println("(couldn't read it: " + error.getMessage() + ")");
         }

@@ -101,6 +101,8 @@ void colo_shader_warmup_frame(void)
     u32 floor = current_floor() & 0xFFFF;
     if (floor && floor != GXPC_STAGE_BOOT && floor != last) GXPC_PrepareShaders((int)floor);
     if (floor) last = floor;
+    extern void colo_hdtext_frame(void);   /* (host/hdtext.c) */
+    colo_hdtext_frame();
 }
 /* the battle status panels and the title's portraits at the screen edges (host/widescreen.c),
  * as the frame's recorded drawing reaches them */

@@ -22,6 +22,16 @@ def recipe_sum(b):
     return (h ^ h >> 16 ^ h >> 32 ^ h >> 48) & 0xFFFF
 
 
+def canon(b):
+    """The settings that do nothing left out, as glvk_draw.cpp dropIdle does (cull, front, depth test, write, compare)."""
+    b = bytearray(b)
+    if not b[24]:
+        b[25] = 0
+    if not b[26]:
+        b[27] = b[28] = 0
+    return bytes(b)
+
+
 def read(data, got, name):
     at = 0
     while at < len(data):
@@ -30,7 +40,7 @@ def read(data, got, name):
         if at + n + 3 > len(data) or int.from_bytes(data[at + 1 + n:at + 3 + n], 'little') != recipe_sum(b):
             print(f'{name}: stops being recipes at byte {at} of {len(data)}')
             break
-        got.setdefault(b, None)
+        got.setdefault(canon(b), None)
         at += n + 3
 
 

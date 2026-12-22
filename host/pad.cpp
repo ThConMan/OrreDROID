@@ -1101,6 +1101,12 @@ extern "C" u32 PADRead(gptr st)
         if (abs(s.sx) < kGameDeadzone && abs(s.sy) < kGameDeadzone && (abs(s.cx) >= kGameDeadzone || abs(s.cy) >= kGameDeadzone)
             && colo_cstick_as_stick()) { s.sx = s.cx; s.sy = s.cy; }
 #endif
+#if COLO_ANDROID   /* for a report, with the log's times (host/main.c) */
+        if (const unsigned now = s.b & ~g_last[port].b) {
+            static const char* const names[16] = {"Left", "Right", "Down", "Up", "Z", "R", "L", 0, "A", "B", "X", "Y", "Start", 0, 0, 0};
+            for (int i = 0; i < 16; i++) if ((now >> i & 1) && names[i]) colo_log("press: %s\n", names[i]);
+        }
+#endif
         if (g_debug && memcmp(&s, &g_last[port], sizeof s))
             colo_log("[pad] %d: buttons %04x stick %d,%d c %d,%d L %d R %d%s\n", port + 1, s.b, s.sx, s.sy, s.cx, s.cy, s.l, s.r, s.connected ? "" : " (none)");
         g_last[port] = s;
