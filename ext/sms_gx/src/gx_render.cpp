@@ -3603,6 +3603,25 @@ static bool nativeCopy(const void* dest, int tw, int th) {
     return it != s_nativeCopies.end() && it->second.first == tw && it->second.second == th;
 }
 
+// Keeps a copy from reading past what the draws it copies could paint. At a fractional internal
+// resolution the copy's rectangle (at, size: scaled by the EFB's own size) and the draws' scissor
+// (lo to hi: its edges scaled one by one) can round to different pixels, and a quad covers only the
+// pixels whose centres it reaches. Then the copy's first or last texels came from a row nothing had
+// drawn: black, in the character shadows Colosseum multiplies its floors by. Their edge texels
+// repeat over the whole floor, so all of it was black (2007 pixels high with FSR 1 Quality or
+// Balanced). n: the copy's texels across the rectangle.
+static void keepToPainted(float& at, float& size, int n, int lo, int hi) {
+    const float slack = 0.0625f;  // GPUs place a quad's edges on a grid as coarse as this
+    lo = std::max(lo, int(ceilf(at - 0.5f + slack)));
+    hi = std::min(hi, int(ceilf(at + size - 0.5f - slack)));
+    if (hi <= lo) return;
+    const float margin = 0.01f, texel = 0.5f / float(n);  // (texel: half of one)
+    float end = at + size;
+    if (end - size * texel > float(hi) - margin) end = float(hi);
+    if (at + (end - at) * texel < float(lo) + margin) at = float(lo);
+    size = end - at;
+}
+
 static void copyEfb(uint32_t ctrl) {
     GxTimer timer;
     GxTimer tc(&s_copySeconds);
@@ -3722,12 +3741,24 @@ static void copyEfb(uint32_t ctrl) {
         glBindTexture(GL_TEXTURE_2D, s_efbDepth);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, s_efbColor);
-        float rect[4] = {fx / float(s_efbW), fy / EFB_H, fw / float(s_efbW), fh / EFB_H};
-        glUniform4fv(s_copyURect, 1, rect);
         // the copy's rectangle in EFB pixels (the scaled EFB is scaled(s_efbW) x scaled(EFB_H) of them)
         const float pxX = float(scaled(s_efbW)) / float(s_efbW), pxY = float(scaled(EFB_H)) / EFB_H;
         const float left = fx * pxX, top = fy * pxY, across = fw * pxX, down = fh * pxY;
-        const float src[4] = {left, top, half ? 0.0f : across / float(ow), down / float(oh)};
+        float rl = left, rt = top, rw = across, rh = down;  // what the copy reads
+        if (!s_split.on) {
+            keepToPainted(rt, rh, oh, scaled(y), scaled(y + h));
+            if (!stretched) {
+                int l = gx, lw = gw;
+                XMap m;
+                m.b = pixelAligned(float(s_ox));  // where a centred draw lands (drawXMap)
+                scissorColumns(l, lw, m);
+                keepToPainted(rl, rw, ow, scaled(l), scaled(l + lw));
+            }
+        }
+        const float efbW = float(scaled(s_efbW)), efbH = float(scaled(EFB_H));
+        const float rect[4] = {rl / efbW, rt / efbH, rw / efbW, rh / efbH};
+        glUniform4fv(s_copyURect, 1, rect);
+        const float src[4] = {rl, rt, half ? 0.0f : rw / float(ow), rh / float(oh)};
         glUniform4fv(s_copyUSrc, 1, src);
         const CopyMap map{left - floorf(left), top - floorf(top), across / float(tw), down / float(th),
                           across / float(ow), down / float(oh)};
