@@ -89,6 +89,13 @@ JNIEXPORT void JNICALL Java_app_orredroid_GameActivity_cutout(JNIEnv* env, jclas
     __atomic_store_n(&safe[0], top, __ATOMIC_RELAXED);
     __atomic_store_n(&safe[1], bottom, __ATOMIC_RELAXED);
 }
+/* The game is off the screen, where SDL holds it still: not a hang (host/os.c) */
+JNIEXPORT void JNICALL Java_app_orredroid_GameActivity_background(JNIEnv* env, jclass type, jboolean on)
+{
+    (void)env; (void)type;
+    extern volatile int colo_background;
+    colo_background = on;
+}
 void colo_android_safe(int* top, int* bottom)
 {
     *top = __atomic_load_n(&safe[0], __ATOMIC_RELAXED);
@@ -115,6 +122,8 @@ static int end_code;
 
 static void record_game_exit(void)
 {
+    extern void sms_gx_driver_settled(void);
+    sms_gx_driver_settled();   /* closed in its first seconds, and not by a crash */
     if (end_code) return;
     FILE* state = fopen(COLO_XD ? ".xd-exit" : ".colosseum-exit", "w");
     if (state) fclose(state);

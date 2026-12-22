@@ -35,6 +35,22 @@ public abstract class GameActivity extends SDLActivity {
     }
 
     static native void cutout(int top, int bottom);
+    static native void background(boolean on);
+
+    /* SDL holds the game still while it isn't on screen */
+    @Override protected void onPause() {
+        tellBackground(true);
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        tellBackground(false);
+    }
+
+    private static void tellBackground(boolean on) {
+        try { background(on); } catch (UnsatisfiedLinkError ignored) { }   // (as above)
+    }
 
     @Override protected String[] getLibraries() {
         return new String[]{"SDL2", library()};
@@ -48,6 +64,7 @@ public abstract class GameActivity extends SDLActivity {
         ArrayList<String> args = new ArrayList<>();
         Collections.addAll(args, disc != null ? disc : new File(getFilesDir(), discId() + ".iso").getPath(),
                 work != null ? work : settings.getPath(), getCacheDir().getPath(), settings.getPath());
+        Collections.addAll(args, Driver.settings(this));
         Bundle options = getIntent().getBundleExtra(WebLauncherActivity.ENV);
         if (options != null) {
             for (String key : options.keySet()) {

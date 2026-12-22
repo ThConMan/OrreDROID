@@ -24,6 +24,10 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #endif
+#ifdef __ANDROID__
+#include <SDL_syswm.h>
+#include <vulkan/vulkan_android.h>
+#endif
 
 namespace gx {
 std::string userCacheDir();
@@ -148,6 +152,26 @@ VmaAllocationCreateInfo hostBufferAllocInfo(bool readback) {
     else aci.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     return aci;
 }
+
+#ifdef __ANDROID__
+// the app's own driver: see init()
+constexpr int kSettled = 300;
+bool s_ownDriver = false;     // this instance is on it
+bool s_ownStarting = false;
+int s_ownShown = 0;
+
+void driverState(const char* text) {
+    const char* path = getenv("SMS_VK_DRIVER_STATE");
+    if (!path || !*path) return;
+    if (FILE* f = fopen(path, "w")) {
+        fputs(text, f);
+        fflush(f);
+        fsync(fileno(f));  // it may be the phone that goes down
+        fclose(f);
+    }
+}
+
+#endif
 
 namespace {
 
@@ -386,9 +410,15 @@ uint32_t unshownLimit(uint32_t images) {
 #endif
 }
 
+// Android takes the window's surface away while the game is off the screen, and
+// gives it another when it is back: the old one never shows a frame again
+bool s_surfaceLost = false;
+
 bool createSwapchain() {
     VkSurfaceCapabilitiesKHR caps;
-    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(D.phys, s_sc.surface, &caps) != VK_SUCCESS) return false;
+    const VkResult asked = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(D.phys, s_sc.surface, &caps);
+    if (asked == VK_ERROR_SURFACE_LOST_KHR) s_surfaceLost = true;
+    if (asked != VK_SUCCESS) return false;
     VkExtent2D extent = caps.currentExtent;
     if (extent.width == 0xFFFFFFFFu) {
         extent.width = s_wantW ? s_wantW : 640;
@@ -449,6 +479,7 @@ bool createSwapchain() {
     s_sc.renderDone.clear();
     if (r != VK_SUCCESS) {
         logmsg("Vulkan: vkCreateSwapchainKHR failed (%d)", int(r));
+        if (r == VK_ERROR_SURFACE_LOST_KHR) s_surfaceLost = true;
         return false;
     }
     s_sc.handle = sc;
@@ -499,6 +530,24 @@ void recreateSwapchain() {
         vkQueueWaitIdle(D.queue);
     }
     createSwapchain();
+}
+
+bool createSurface(void* window);
+
+// false while there is no window to show frames in
+bool replaceSurface() {
+    submit();
+    waitSerial(D.submitted);
+    vkQueueWaitIdle(D.queue);
+    if (s_sc.handle) vkDestroySwapchainKHR(D.dev, s_sc.handle, nullptr);
+    s_sc.handle = VK_NULL_HANDLE;
+    if (s_sc.surface) vkDestroySurfaceKHR(D.instance, s_sc.surface, nullptr);
+    s_sc.surface = VK_NULL_HANDLE;
+    if (!createSurface(s_sc.window)) return false;
+    s_surfaceLost = false;
+    if (!createSwapchain()) return false;
+    logmsg("Vulkan: the window has a new surface");
+    return true;
 }
 
 }  // namespace
@@ -561,6 +610,12 @@ void deviceLost(const char* call) {
     static bool once = false;
     if (!once) {
         once = true;
+#ifdef __ANDROID__
+        if (s_ownDriver) {  // the next start is on the phone's own
+            s_ownStarting = false;
+            driverState("failed: the driver lost the graphics chip");
+        }
+#endif
         const double t = now();
         uint64_t done = D.completed, v = 0;  // a lost device may count on past the last serial
         if (D.getSemaphoreCounterValue(D.dev, D.timeline, &v) == VK_SUCCESS && v > done && v <= D.submitted) done = v;
@@ -1174,12 +1229,113 @@ static void chooseDepthFormat() {
     D.depthIsD24 = false;
 }
 
+#ifdef __ANDROID__
+// Vulkan on a driver the app brings, Mesa's Turnip, where the phone's own
+// draws wrongly (Driver.java decides, and sets these):
+//   SMS_VK_DRIVER        the driver's file
+//   SMS_VK_DRIVER_HOOKS  the folder of libadrenotools' libraries
+//   SMS_VK_DRIVER_STATE  "starting" while it may yet take the game down with
+//                        it, "fine" once it has shown kSettled frames,
+//                        "failed" when it can't be used
+// SMS_VK_DRIVER_TEST stands the system's loader in for it, to try the way
+// here on a phone without an Adreno: "ok" goes on as if it were Turnip,
+// "swapchain" fails at the last step, anything else at the driver's name.
+const char* driverTest() {
+    const char* e = getenv("SMS_VK_DRIVER_TEST");
+    return e && *e ? e : nullptr;
+}
+
+PFN_vkGetInstanceProcAddr openOwnDriver() {
+    void* h = nullptr;
+    if (driverTest()) {
+        h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    } else {
+        const std::string file = getenv("SMS_VK_DRIVER");
+        const char* hooks = getenv("SMS_VK_DRIVER_HOOKS");
+        const size_t slash = file.rfind('/');
+        void* lib = hooks && slash != std::string::npos ? dlopen("liborre_driver.so", RTLD_NOW | RTLD_LOCAL) : nullptr;
+        using Open = void* (*)(const char*, const char*, const char*);
+        const Open open = lib ? reinterpret_cast<Open>(dlsym(lib, "orre_open_driver")) : nullptr;
+        if (open) h = open(file.substr(0, slash + 1).c_str(), file.c_str() + slash + 1, hooks);
+    }
+    return h ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(h, "vkGetInstanceProcAddr")) : nullptr;
+}
+
+// SDL makes a surface with its own copy of the loader, which is not on our driver
+bool createOwnSurface(void* window) {
+    SDL_SysWMinfo wm;
+    SDL_VERSION(&wm.version);
+    const auto create = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(vkGetInstanceProcAddr(D.instance, "vkCreateAndroidSurfaceKHR"));
+    if (!create || !SDL_GetWindowWMInfo(static_cast<SDL_Window*>(window), &wm) || !wm.info.android.window) return false;
+    VkAndroidSurfaceCreateInfoKHR ci{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
+    ci.window = wm.info.android.window;
+    return create(D.instance, &ci, nullptr, &s_sc.surface) == VK_SUCCESS;
+}
+
+// a driver that couldn't be loaded leaves the phone's own in its place, without a word
+bool isOwnDriver() {
+    if (const char* test = driverTest()) return !strcmp(test, "ok") || !strcmp(test, "swapchain");
+    if (D.props.apiVersion < VK_API_VERSION_1_2) return false;
+    VkPhysicalDeviceDriverProperties drv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    p2.pNext = &drv;
+    vkGetPhysicalDeviceProperties2(D.phys, &p2);
+    return drv.driverID == VK_DRIVER_ID_MESA_TURNIP;
+}
+#endif
+
+namespace {
+bool createSurface(void* window) {
+#ifdef __ANDROID__
+    if (s_ownDriver) return createOwnSurface(window);
+#endif
+#ifdef SMS_GX_HAVE_SDL2
+    return SDL_Vulkan_CreateSurface(static_cast<SDL_Window*>(window), D.instance, &s_sc.surface);
+#else
+    return false;
+#endif
+}
+}  // namespace
+
+static bool initOnce(const InitInfo& info);
+
 bool init(const InitInfo& info) {
     if (s_active) return true;
+#ifdef __ANDROID__
+    const char* driver = getenv("SMS_VK_DRIVER");
+    if ((driver && *driver) || driverTest()) {
+        s_ownDriver = s_ownStarting = true;
+        driverState("starting");
+        if (initOnce(info)) {
+            logmsg("Vulkan: on the app's own driver");
+            return true;
+        }
+        logmsg("Vulkan: the app's own driver can't be used here (%s); back to the phone's", s_failure);
+        s_ownDriver = s_ownStarting = false;
+        s_sc.format = VK_FORMAT_UNDEFINED;
+        driverState((std::string("failed: ") + s_failure).c_str());
+    }
+#endif
+    return initOnce(info);
+}
+
+static bool initOnce(const InitInfo& info) {
     s_failure[0] = 0;
     VkResult vr = VK_ERROR_INITIALIZATION_FAILED;
+#ifdef __ANDROID__
+    if (s_ownDriver) {
+        const PFN_vkGetInstanceProcAddr gipa = openOwnDriver();
+        if (!gipa) {
+            const char* why = dlerror();
+            fail("it did not open: %s", why ? why : "no reason given");
+            return false;
+        }
+        volkInitializeCustom(gipa);
+        vr = VK_SUCCESS;
+    }
+#endif
 #ifndef _WIN32
-    if (const char* lib = libraryPath()) {
+    if (const char* lib = vr != VK_SUCCESS ? libraryPath() : nullptr) {
         // a bundled library (MoltenVK): its entry points stand in for the loader's
         void* h = dlopen(lib, RTLD_NOW | RTLD_LOCAL);
         auto gipa = h ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(h, "vkGetInstanceProcAddr")) : nullptr;
@@ -1271,7 +1427,7 @@ bool init(const InitInfo& info) {
     // surface
 #ifdef SMS_GX_HAVE_SDL2
     if (info.sdlWindow) {
-        if (!SDL_Vulkan_CreateSurface(static_cast<SDL_Window*>(info.sdlWindow), D.instance, &s_sc.surface)) {
+        if (!createSurface(info.sdlWindow)) {
             fail("SDL_Vulkan_CreateSurface failed: %s", SDL_GetError());
             shutdown();
             return false;
@@ -1283,6 +1439,13 @@ bool init(const InitInfo& info) {
         shutdown();
         return false;
     }
+#ifdef __ANDROID__
+    if (s_ownDriver && !isOwnDriver()) {
+        fail("the system gave %s's own driver", D.name);
+        shutdown();
+        return false;
+    }
+#endif
     D.apiVersion = std::min(D.props.apiVersion, app.apiVersion);
 
     // device extensions and features
@@ -1614,6 +1777,13 @@ bool init(const InitInfo& info) {
             shutdown();
             return false;
         }
+#ifdef __ANDROID__
+        if (s_ownDriver && driverTest() && !strcmp(driverTest(), "swapchain")) {
+            fail("SMS_VK_DRIVER_TEST");
+            shutdown();
+            return false;
+        }
+#endif
     }
     s_active = true;
     beginSegment();
@@ -1688,6 +1858,14 @@ void shutdown() {
 
 bool active() { return s_active; }
 
+#ifdef __ANDROID__
+extern "C" void sms_gx_driver_settled(void) {
+    if (!s_ownStarting) return;
+    s_ownStarting = false;
+    driverState("fine");
+}
+#endif
+
 const char* libraryPath() {
     if (!s_libPathSet) {
         s_libPathSet = true;
@@ -1754,6 +1932,7 @@ bool presentFrame() {
     pipelineFrameEnd(s_presents);
     if (s_saveSoon.exchange(false)) savePipelineCache(false);
     savePipelineCacheWhenQuiet();
+    if (s_surfaceLost && !replaceSurface()) return false;
     if (!s_sc.surface) {  // headless: submit, keeping as many frames in flight as with a window
         submit();
         s_headlessFrames[s_headlessFrame] = D.submitted;
@@ -1789,6 +1968,11 @@ bool presentFrame() {
         }
         Busy busy("vkAcquireNextImageKHR");
         r = vkAcquireNextImageKHR(D.dev, s_sc.handle, UINT64_MAX, s_sc.acquire[f], VK_NULL_HANDLE, &idx);
+    }
+    if (r == VK_ERROR_SURFACE_LOST_KHR) {
+        s_surfaceLost = true;
+        submit();
+        return false;
     }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
         logmsg("Vulkan: vkAcquireNextImageKHR failed (%d)", int(r));
@@ -1857,7 +2041,11 @@ bool presentFrame() {
     }
     s_sc.unshown++;
     s_sc.lastPresent = now();
+#ifdef __ANDROID__
+    if (s_ownStarting && r >= 0 && ++s_ownShown >= kSettled) sms_gx_driver_settled();
+#endif
     if (r == VK_ERROR_OUT_OF_DATE_KHR) s_sc.dirty = true;
+    else if (r == VK_ERROR_SURFACE_LOST_KHR) s_surfaceLost = true;
     else if (r == VK_SUBOPTIMAL_KHR) suboptimal();
     else if (r != VK_SUCCESS) logmsg("Vulkan: vkQueuePresentKHR failed (%d)", int(r));
     if (r == VK_ERROR_DEVICE_LOST) deviceLost("vkQueuePresentKHR");

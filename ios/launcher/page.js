@@ -348,6 +348,28 @@
       report.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8h7.2L15.5 6v11.2H5zM8 9h5M8 12h5M8 15h3"/></svg><span></span>';
       report.lastChild.textContent = 'Report';
       button.after(report);
+      // The graphics driver (Android, Qualcomm chips): Turnip, or the device's own
+      ipcRenderer.invoke('orre:driver').then(offered => {
+        if (!offered) return;
+        const pick = async () => {
+          const now = await ipcRenderer.invoke('orre:driver');
+          let shown;
+          const usual = now.usual === 'turnip' ? 'Turnip' : "your device's own";
+          const rows = [['auto', 'Automatic', `Best for this device: ${usual}.`], ['turnip', 'Turnip', 'Comes with OrreDROID. Try it if text or pictures are missing, or the game freezes.'],
+            ['own', "Your device's own", 'Try it if the game is slow or looks wrong with Turnip.']].map(([way, name, about]) => {
+            const row = make('button', { type: 'button', className: 'orre-file orre-choice', onclick: () => shown.close(() => ipcRenderer.invoke('orre:driver', way).catch(failed)) }, make('span', { textContent: name }), make('small', { textContent: about }));
+            row.setAttribute('aria-pressed', String(way === now.choice));
+            return row;
+          });
+          shown = sheet('Graphics driver', [make('div', { className: 'orre-files' }, ...rows), make('p', { className: 'orre-note', textContent: now.failed
+            ? "Turnip couldn't start last time, so the games use your device's own driver. Pick Turnip to try it again."
+            : 'A change counts from the next start of the game. Your saves are not affected.' })], [{ text: 'Close', act() {} }], () => {});
+        };
+        const driver = make('button', { type: 'button', className: 'nav-tab orre-extra', onclick: () => pick().catch(failed) });
+        driver.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5h9v9h-9zM8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/></svg><span></span>';
+        driver.lastChild.textContent = 'Driver';
+        button.after(driver);
+      }).catch(() => {});
     }).catch(() => {});
     // A game that waits under the launcher (MENU in it): the way back is where Play was, and at the rail's top
     const play = document.getElementById('play'), primary = play?.closest('.launch-primary');

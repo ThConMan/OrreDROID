@@ -1064,6 +1064,7 @@ static void hang_note(const char* fmt, ...)
     colo_hang_write(b);
 }
 extern volatile int colo_away;
+volatile int colo_background;   /* Android has the game off the screen, and SDL holds it still (host/android.c) */
 static double stuck_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + t.tv_nsec / 1e9; }
 /* a report asked for from outside (kill -USR2), of a game that runs but whose story has stopped: the same lines */
 static volatile sig_atomic_t report_asked;
@@ -1099,7 +1100,7 @@ static void* stuck_thread(void* p)
             colo_log("asked for a report (SIGUSR2), %u controller reads so far; the lines below say where the game is:\n", r);
             stuck_report(0, 1);
         }
-        if (colo_away) { changed = now; continue; }   /* (the phone's launcher is over it: touch.c) */
+        if (colo_away || colo_background) { changed = now; continue; }   /* (the phone's launcher is over it: touch.c) */
         if (r != last) {
             if (logged && last) colo_log("stuck check: the game read the controller again, after %.0f s\n", now - changed);
             else if (logged) colo_log("stuck check: the game read its controllers at last, %.0f s after it started\n", now - changed);
@@ -1226,7 +1227,7 @@ static void* freeze_thread(void* p)
         struct timespec w = {0, 4000000}; nanosleep(&w, NULL);
         const double now = stuck_now();
         const unsigned f = GXPC_FrameCount();
-        if (colo_away) { last = first = f; shown = since = now; worst = 0; slow = looked = 0; continue; }
+        if (colo_away || colo_background) { last = first = f; shown = since = now; worst = 0; slow = looked = 0; continue; }
         const double held = now - shown;
         if (f == last) {
             /* twice: as it is found, and again as long after */

@@ -18,6 +18,7 @@ Pokémon Colosseum and Pokémon XD: Gale of Darkness on Android, with everything
 - Controllers work. With one connected, or on a handheld with its own controls (AYN Thor and Odin, Retroid, AYANEO, Anbernic), the game starts without the touch controls. Touch the screen to bring them back.
 - Your discs and saves can live on an SD card. Pick where in the launcher's Storage page, and OrreDROID moves them for you.
 - 30, 60 or 120 fps, or Unlimited.
+- On Qualcomm chips, a choice of graphics driver: your device's own, or Mesa's Turnip, which comes with the app. The AYN Thor and Odin 2 use Turnip on their own. The launcher's Driver page changes it.
 
 ## What you need
 
@@ -57,7 +58,7 @@ No game code or data is in here. The build uses the [pkmn-colosseum](https://git
 
 ## License
 
-MIT (see [LICENSE](LICENSE)). Folders with a license file of their own keep that license instead: ext/mgba (MPL 2.0), ext/inter (SIL Open Font License), ext/dolphin_sdk (CC0), ext/port_headers (MIT) and tools/pbr2pkx (GPL 3.0). No game code or data is included.
+MIT (see [LICENSE](LICENSE)). Folders with a license file of their own keep that license instead: ext/mgba (MPL 2.0), ext/inter (SIL Open Font License), ext/dolphin_sdk (CC0), ext/port_headers (MIT) and ext/adrenotools (BSD 2-Clause) and tools/pbr2pkx (GPL 3.0). The APK also carries Mesa's Turnip driver (MIT), in the [build by K11MCH1](https://github.com/K11MCH1/AdrenoToolsDrivers); its notice is in [android/licenses](android/licenses). No game code or data is included.
 
 ## Credits
 

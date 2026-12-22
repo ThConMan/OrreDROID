@@ -1,6 +1,7 @@
 ﻿#!/usr/bin/env python3
 """Build a locally signed OrreDROID APK from the Android native libraries."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Mesa's Turnip driver as built by K11MCH1: https://github.com/K11MCH1/AdrenoToolsDrivers/releases/tag/v26.0.0-rc08
+TURNIP = ("vulkan.ad07xx.so", "e634db0f929e2205e95511c769071817d0390180ec72c8e690bc76375e813715")
 
 
 def run(tool, *args):
@@ -47,6 +50,7 @@ def main():
     parser.add_argument("--node", type=Path, required=True, help="Node Mobile's Android arm64 libnode.so")
     parser.add_argument("--libcxx", type=Path, required=True, help="NDK arm64 libc++_shared.so")
     parser.add_argument("--launcher-assets", type=Path, required=True, help="Output of tools/ios_launcher.py")
+    parser.add_argument("--turnip", type=Path, help="Turnip_v26.0.0_R8.zip, the graphics driver offered on Adreno devices")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     build_tools = args.sdk / "build-tools" / "35.0.0"
@@ -86,7 +90,7 @@ def main():
     aapt = executable(build_tools, "aapt2")
     run(aapt, "compile", "--dir", work / "res", "-o", resources)
     run(aapt, "link", "-I", android_jar, "--manifest", ROOT / "android/AndroidManifest.xml",
-        "--version-code", 10, "--version-name", "0.4.6", "-o", unsigned, "-R", resources)
+        "--version-code", 11, "--version-name", "0.4.7", "-o", unsigned, "-R", resources)
     launcher = work / "orre-launcher.zip"
     games = json.loads((args.launcher_assets / "games/games.json").read_text(encoding="utf-8"))
     for name, game in games["games"].items():
@@ -119,12 +123,20 @@ def main():
         apk.write(launcher, "assets/orre-launcher.zip")
         apk.write(args.node, "lib/arm64-v8a/libnode.so", compress_type=ZIP_DEFLATED)
         apk.write(args.libcxx, "lib/arm64-v8a/libc++_shared.so", compress_type=ZIP_DEFLATED)
-        for name in ("libSDL2.so", "liborre_colosseum.so", "liborre_xd.so", "liborre_launcher.so"):
+        for name in ("libSDL2.so", "liborre_colosseum.so", "liborre_xd.so", "liborre_launcher.so",
+                     "liborre_driver.so", "libhook_impl.so", "libmain_hook.so"):
             library = args.native / "jni" / name
             if args.strip:
                 run(args.strip, "--strip-debug", "-o", work / name, library)
                 library = work / name
             apk.write(library, f"lib/arm64-v8a/{name}")
+        if args.turnip:
+            if hashlib.sha256(args.turnip.read_bytes()).hexdigest() != TURNIP[1]:
+                raise SystemExit(f"{args.turnip} is not the Turnip build this was made for")
+            with ZipFile(args.turnip) as driver:
+                apk.writestr("lib/arm64-v8a/libvulkan_turnip.so", driver.read(TURNIP[0]), compress_type=ZIP_DEFLATED)
+        for notice in sorted((ROOT / "android/licenses").glob("*.txt")):
+            apk.write(notice, f"assets/licenses/{notice.name}")
 
     aligned = work / "aligned.apk"
     zipalign = executable(build_tools, "zipalign")

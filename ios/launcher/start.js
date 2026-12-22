@@ -321,6 +321,18 @@ ipcMain.handle('orre:storage', () => {
     return { id, name, here, free };
   }) };
 });
+// --- Which graphics driver the games use, on an Android device with a Qualcomm chip (Driver.java has the files' meaning)
+ipcMain.handle('orre:driver', (_event, pick) => {
+  const { ORRE_DRIVER: folder, ORRE_DRIVER_USUAL: usual } = process.env;
+  if (!android || !folder) return null;
+  const read = name => { try { return fs.readFileSync(path.join(folder, name), 'utf8').trim(); } catch (_) { return ''; } };
+  if (['auto', 'turnip', 'own'].includes(pick)) {
+    fs.writeFileSync(path.join(folder, 'choice'), pick);
+    if (!gameChild || gameChild.done) for (const name of ['state', 'closed']) fs.rmSync(path.join(folder, name), { force: true });   // picked again: try it again
+  }
+  const said = read('choice');
+  return { choice: ['turnip', 'own'].includes(said) ? said : 'auto', usual, failed: read('state').startsWith('failed') };
+});
 // --- A new version of the app on its GitHub releases page: a quiet Update tab on the page (page.js). On Android the
 // app downloads it and Android's installer asks to confirm (Updater.java); on an iPhone the page opens the release.
 const APP_VERSION = process.env.ORRE_APP_VERSION || '';

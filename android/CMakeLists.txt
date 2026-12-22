@@ -92,6 +92,13 @@ endfunction()
 add_game(colosseum "${ORRE_COLOSSEUM_OBJECTS}")
 add_game(xd "${ORRE_XD_OBJECTS}")
 
+# Mesa's Turnip driver, for Adreno (Driver.java): the driver itself is a download (tools/android_apk.py --turnip)
+add_subdirectory("${EXT}/adrenotools" adrenotools)
+add_library(orre_driver SHARED driver.cpp)
+target_link_libraries(orre_driver PRIVATE adrenotools)
+target_link_options(orre_driver PRIVATE -Wl,-z,defs -Wl,--exclude-libs,ALL)
+add_dependencies(orre_driver main_hook hook_impl)
+
 if(ORRE_NODE_LIBRARY)
     add_library(orre_node SHARED IMPORTED)
     set_target_properties(orre_node PROPERTIES IMPORTED_LOCATION "${ORRE_NODE_LIBRARY}")

@@ -25,8 +25,11 @@ cmake --build build/android-native
 python tools/android_apk.py --sdk /path/to/android-sdk --sdl /path/to/SDL2 \
   --node /path/to/arm64-v8a/libnode.so --libcxx /path/to/arm64/libc++_shared.so \
   --launcher-assets /path/to/launcher-app \
+  --turnip /path/to/Turnip_v26.0.0_R8.zip \
   --native build/android-native --out build/OrreDROID.apk
 ```
+
+`--turnip` takes the graphics driver offered on Adreno devices, from [K11MCH1's release v26.0.0-rc08](https://github.com/K11MCH1/AdrenoToolsDrivers/releases/tag/v26.0.0-rc08) (the script checks it is that file). Leave it out to build an app without it.
 
 The packaging script verifies the signature and alignment. Keep `build/android-package/orredroid-development.p12` for local updates, since Android uses the same signing key to recognize an update. Build and install locally using your own discs.
 

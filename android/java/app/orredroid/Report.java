@@ -62,6 +62,7 @@ final class Report {
             if (feature.name != null && feature.name.startsWith("android.hardware.vulkan"))
                 out.println(feature.name + " " + Integer.toHexString(feature.version));
         }
+        out.println("graphics driver " + Driver.describe(context));
         DisplayManager displays = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         if (displays != null) {
             for (Display display : displays.getDisplays()) {

@@ -183,6 +183,12 @@ public final class WebLauncherActivity extends Activity {
             env.put("ORRE_BINARIES", getApplicationInfo().nativeLibraryDir);
             env.put("ORRE_FILES", documents.getPath());
             env.put("ORRE_PLACES", storage.placesJson());
+            if (Driver.offered(this)) {
+                Driver.folder(this).mkdirs();
+                Driver.settle(this);
+                env.put("ORRE_DRIVER", Driver.folder(this).getPath());
+                env.put("ORRE_DRIVER_USUAL", Driver.usual() ? "turnip" : "own");
+            }
             File data = new File(getFilesDir(), "launcher-state");
             data.mkdirs();
             data = data.getCanonicalFile();
@@ -401,6 +407,7 @@ public final class WebLauncherActivity extends Activity {
             callback.onReceiveValue(files);
         } else if (request == GAME) {
             playing = false;
+            if (Driver.offered(this)) Driver.settle(this);
             sendEnded(gameStatus != null && gameStatus.isFile() ? 0 : 1);
         } else if (request == EXPORT && reporting) {
             reporting = false;
