@@ -1,10 +1,14 @@
 #include "colo.h"
 #if COLO_ANDROID
 #include <SDL.h>
+#include <android/choreographer.h>
 #include <android/log.h>
+#include <android/looper.h>
+#include <dlfcn.h>
 #include <elf.h>
 #include <errno.h>
 #include <jni.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -139,6 +143,39 @@ static void last(void)
     _exit(end_code);
 }
 
+/* The screen's refreshes, for the clock that follows them (host/displayclock.h). Android 13 and later say when a frame
+ * must be ready to be shown at the next one, which is what matters; before that, the refresh itself. */
+extern void colo_display_refresh(int64_t t);
+static void (*post_vsync)(AChoreographer*, void (*)(const AChoreographerFrameCallbackData*, void*), void*);
+static int64_t (*vsync_deadline)(const AChoreographerFrameCallbackData*, size_t);
+static void (*post_frame)(AChoreographer*, void (*)(int64_t, void*), void*);
+static void on_vsync(const AChoreographerFrameCallbackData* d, void* c)
+{
+    colo_display_refresh(vsync_deadline(d, 0));
+    post_vsync(c, on_vsync, c);
+}
+static void on_frame(int64_t t, void* c)
+{
+    colo_display_refresh(t);
+    post_frame(c, on_frame, c);
+}
+static void* screen_clock(void* p)
+{
+    (void)p;
+    ALooper_prepare(0);
+    AChoreographer* c = AChoreographer_getInstance();
+    if (!c) return NULL;
+    void* lib = dlopen("libandroid.so", RTLD_NOW);
+    if (!lib) return NULL;
+    post_vsync = (void (*)(AChoreographer*, void (*)(const AChoreographerFrameCallbackData*, void*), void*))dlsym(lib, "AChoreographer_postVsyncCallback");
+    vsync_deadline = (int64_t (*)(const AChoreographerFrameCallbackData*, size_t))dlsym(lib, "AChoreographerFrameCallbackData_getFrameTimelineDeadlineNanos");
+    post_frame = (void (*)(AChoreographer*, void (*)(int64_t, void*), void*))dlsym(lib, "AChoreographer_postFrameCallback64");
+    if (post_vsync && vsync_deadline) post_vsync(c, on_vsync, c);
+    else if (post_frame) post_frame(c, on_frame, c);
+    else return NULL;   /* (before Android 10: the clock runs by itself) */
+    for (;;) ALooper_pollOnce(-1, NULL, NULL, NULL);
+}
+
 int SDL_main(int argc, char** argv)
 {
     atexit(last);
@@ -168,6 +205,8 @@ int SDL_main(int argc, char** argv)
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
     atexit(record_game_exit);
+    pthread_t clock;
+    if (pthread_create(&clock, NULL, screen_clock, NULL) == 0) pthread_detach(clock);
     end_code = colo_main(2, argv);
     record_game_exit();
     return end_code;

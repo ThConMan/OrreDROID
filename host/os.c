@@ -873,6 +873,8 @@ int colo_clock_tenths(void)
     return colo_replay_clock(!colo_det && colo_fast_forward && battle < ff ? ff : battle);
 }
 
+#include "displayclock.h"   /* the clock follows a phone's screen */
+
 static void* retrace_thread(void* p)
 {
     (void)p;
@@ -886,6 +888,11 @@ static void* retrace_thread(void* p)
         const long period = base / ticks, late = 4 * (base / (ticks > 2 ? 2 : ticks));
         int tenths = colo_clock_tenths();
         long p = period * 10 / tenths;
+#if COLO_IOS || COLO_ANDROID
+        if (tenths == 10 && speed == 1.0 && !colo_det) p = dc_tick((int64_t)next.tv_sec * 1000000000 + next.tv_nsec, base, ticks);
+        static int told;
+        if (dc_count((int64_t)next.tv_sec * 1000000000 + next.tv_nsec, told < 20)) told++;
+#endif
         next.tv_nsec += p; while (next.tv_nsec >= 1000000000) { next.tv_nsec -= 1000000000; next.tv_sec++; }
 #if defined(_WIN32) || defined(__APPLE__)
         colo_sleep_until(&next);

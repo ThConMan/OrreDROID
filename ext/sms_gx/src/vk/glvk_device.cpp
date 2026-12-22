@@ -601,6 +601,56 @@ void waitSerial(uint64_t serial) {
     pollCompleted();
 }
 
+#ifdef __ANDROID__
+// The game's clock follows the screen (host/displayclock.h), and hears when the GPU is done with each frame: a thread
+// of its own waits for that, as the GL thread waits only for the frame before
+extern "C" void colo_display_frame_done(int64_t t, double want);
+struct FrameWatch {
+    std::thread thread;
+    std::mutex mu;
+    std::condition_variable cv;
+    uint64_t serial = 0;  // the last frame presented, 0 once it is seen to
+    bool quit = false;
+    void frame(uint64_t s) {
+        std::lock_guard<std::mutex> lk(mu);
+        serial = s;
+        if (!thread.joinable()) thread = std::thread([this] { run(); });
+        cv.notify_one();
+    }
+    void run() {
+        std::unique_lock<std::mutex> lk(mu);
+        for (;;) {
+            cv.wait(lk, [this] { return quit || serial; });
+            if (quit) return;
+            uint64_t s = serial;
+            serial = 0;
+            lk.unlock();
+            VkSemaphoreWaitInfo wi{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+            wi.semaphoreCount = 1;
+            wi.pSemaphores = &D.timeline;
+            wi.pValues = &s;
+            if (D.waitSemaphores(D.dev, &wi, 200ull * 1000 * 1000) == VK_SUCCESS) {
+                timespec t;
+                clock_gettime(CLOCK_MONOTONIC, &t);
+                colo_display_frame_done(int64_t(t.tv_sec) * 1000000000 + t.tv_nsec, 0.45);
+            }
+            lk.lock();
+        }
+    }
+    void stop() {
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            quit = true;
+            cv.notify_one();
+        }
+        if (thread.joinable()) thread.join();
+        quit = false;
+        serial = 0;
+    }
+};
+FrameWatch s_frameWatch;
+#endif
+
 // The driver reset the graphics card (Windows does when it stops answering,
 // often under a heavy load such as streaming or recording beside the game):
 // nothing it held can be used again. Work the GPU was on for seconds is work
@@ -1825,6 +1875,9 @@ static bool initOnce(const InitInfo& info) {
 }
 
 void shutdown() {
+#ifdef __ANDROID__
+    s_frameWatch.stop();
+#endif
     if (D.dev) {
         if (s_active) {
             if (s_cur) submit();
@@ -2064,6 +2117,7 @@ bool presentFrame() {
     s_sc.unshown++;
     s_sc.lastPresent = now();
 #ifdef __ANDROID__
+    s_frameWatch.frame(D.submitted);
     if (s_ownStarting && r >= 0 && ++s_ownShown >= kSettled) sms_gx_driver_settled();
 #endif
     if (r == VK_ERROR_OUT_OF_DATE_KHR) s_sc.dirty = true;

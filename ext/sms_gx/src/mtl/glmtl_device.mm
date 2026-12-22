@@ -20,6 +20,58 @@
 extern "C" void* objc_autoreleasePoolPush(void);
 extern "C" void objc_autoreleasePoolPop(void*);
 
+#if TARGET_OS_IPHONE
+// The game's clock follows the screen (host/displayclock.h): it hears of each refresh, and of each frame drawn.
+#import <QuartzCore/QuartzCore.h>
+#include <time.h>
+extern "C" void colo_display_refresh(int64_t t);
+extern "C" void colo_display_frame_done(int64_t t, double want);
+extern "C" int colo_display_following(void);
+extern "C" int colo_fps(void);
+
+// CACurrentMediaTime's seconds in CLOCK_MONOTONIC's nanoseconds, which count the device's sleep too
+static int64_t monotonicAt(double media) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return int64_t(t.tv_sec) * 1000000000 + t.tv_nsec - int64_t((CACurrentMediaTime() - media) * 1e9);
+}
+
+@interface OrreScreenClock : NSObject
+@end
+@implementation OrreScreenClock {
+    int _rate;
+}
+- (void)refresh:(CADisplayLink*)link {
+    colo_display_refresh(monotonicAt(link.timestamp));
+    [self ask:link];
+}
+// a 120 Hz screen's rate goes by what is asked of it
+- (void)ask:(CADisplayLink*)link {
+    const int rate = colo_fps() >= 120 ? 120 : 60;
+    if (rate == _rate) return;
+    _rate = rate;
+    link.preferredFrameRateRange = CAFrameRateRangeMake(60, rate, rate);
+}
+- (void)run {
+    @autoreleasepool {
+        CADisplayLink* link = [CADisplayLink displayLinkWithTarget:self selector:@selector(refresh:)];
+        [self ask:link];
+        [link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSDefaultRunLoopMode];
+        [NSRunLoop.currentRunLoop run];
+    }
+}
++ (void)start {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSThread* t = [[NSThread alloc] initWithTarget:[OrreScreenClock new] selector:@selector(run) object:nil];
+        t.name = @"Orre screen clock";
+        t.qualityOfService = NSQualityOfServiceUserInteractive;
+        [t start];
+    });
+}
+@end
+#endif
+
 namespace glmtl {
 
 Device D;
@@ -297,6 +349,9 @@ bool init(const InitInfo& info) {
             s_layer.colorspace = srgb;
             CGColorSpaceRelease(srgb);
             applyVsync();
+#if TARGET_OS_IPHONE
+            [OrreScreenClock start];
+#endif
         }
 #endif
         s_active = true;
@@ -367,7 +422,12 @@ void present() {
         const bool off = s_vsync == 0;
         static double lastPresent = 0;
         const double now = CACurrentMediaTime();
-        if (off && s_unshown.load() >= kUnshownMax && now - lastPresent < 0.05) {
+#if TARGET_OS_IPHONE  // (a frame that has a refresh of its own is not left out)
+        const int unshownMax = colo_display_following() ? kUnshownMax + 1 : kUnshownMax;
+#else
+        const int unshownMax = kUnshownMax;
+#endif
+        if (off && s_unshown.load() >= unshownMax && now - lastPresent < 0.05) {
             g_stats.dropped++;
             s_droppedFrames++;
         } else {
@@ -384,6 +444,11 @@ void present() {
                 [drawable addPresentedHandler:^(id<MTLDrawable>) { s_unshown--; }];
 #endif
                 [mainCmd() presentDrawable:drawable];
+#if TARGET_OS_IPHONE
+                [mainCmd() addCompletedHandler:^(id<MTLCommandBuffer> cb) {
+                    if (cb.GPUEndTime > 0) colo_display_frame_done(monotonicAt(cb.GPUEndTime), 0.45);
+                }];
+#endif
                 lastPresent = now;
             }
         }
