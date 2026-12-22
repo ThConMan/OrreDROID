@@ -1239,9 +1239,13 @@ static void chooseDepthFormat() {
 //   SMS_VK_DRIVER_STATE  "starting" while it may yet take the game down with
 //                        it, "fine" once it has shown kSettled frames,
 //                        "failed" when it can't be used
+//   SMS_VK_DRIVER_SPARE  in place of SMS_VK_DRIVER: only for when the phone's
+//                        own can't run the game at all (Adreno 650s with a
+//                        Vulkan 1.1 driver have no dynamic rendering)
 // SMS_VK_DRIVER_TEST stands the system's loader in for it, to try the way
 // here on a phone without an Adreno: "ok" goes on as if it were Turnip,
 // "swapchain" fails at the last step, anything else at the driver's name.
+// With SMS_VK_DRIVER_SPARE set, the phone's own is refused first.
 const char* driverTest() {
     const char* e = getenv("SMS_VK_DRIVER_TEST");
     return e && *e ? e : nullptr;
@@ -1252,7 +1256,8 @@ PFN_vkGetInstanceProcAddr openOwnDriver() {
     if (driverTest()) {
         h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     } else {
-        const std::string file = getenv("SMS_VK_DRIVER");
+        const char* spare = getenv("SMS_VK_DRIVER_SPARE");
+        const std::string file = spare && *spare ? spare : getenv("SMS_VK_DRIVER");
         const char* hooks = getenv("SMS_VK_DRIVER_HOOKS");
         const size_t slash = file.rfind('/');
         void* lib = hooks && slash != std::string::npos ? dlopen("liborre_driver.so", RTLD_NOW | RTLD_LOCAL) : nullptr;
@@ -1307,7 +1312,16 @@ bool init(const InitInfo& info) {
     if (s_active) return true;
 #ifdef __ANDROID__
     const char* driver = getenv("SMS_VK_DRIVER");
-    if ((driver && *driver) || driverTest()) {
+    const char* spare = getenv("SMS_VK_DRIVER_SPARE");
+    const bool hasSpare = spare && *spare;
+    std::string phones;  // why the phone's own can't be used
+    if (hasSpare) {
+        if (!driverTest() && initOnce(info)) return true;
+        phones = driverTest() ? "SMS_VK_DRIVER_TEST" : s_failure;
+        logmsg("Vulkan: the phone's driver can't run the game (%s); trying the app's own", phones.c_str());
+        s_sc.format = VK_FORMAT_UNDEFINED;
+    }
+    if (hasSpare || (driver && *driver) || driverTest()) {
         s_ownDriver = s_ownStarting = true;
         driverState("starting");
         if (initOnce(info)) {
@@ -1318,6 +1332,10 @@ bool init(const InitInfo& info) {
         s_ownDriver = s_ownStarting = false;
         s_sc.format = VK_FORMAT_UNDEFINED;
         driverState((std::string("failed: ") + s_failure).c_str());
+        if (hasSpare && !driverTest()) {
+            snprintf(s_failure, sizeof s_failure, "%s", phones.c_str());
+            return false;
+        }
     }
 #endif
     return initOnce(info);

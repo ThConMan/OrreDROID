@@ -1264,7 +1264,8 @@ static void* freeze_thread(void* p)
         usual += (held - usual) / 30;
         looked = 0; last = f; shown = stuck_now();
         if (now - since >= 30) {
-            colo_log("speed: %.1f frames a second of %d, the longest %.0f ms, %d over 50 ms\n", (f - first) / (now - since), colo_fps(), worst * 1000, slow);
+            extern unsigned colo_audio_gaps(void);   /* audio.c */
+            colo_log("speed: %.1f frames a second of %d, the longest %.0f ms, %d over 50 ms, %u gaps in the sound\n", (f - first) / (now - since), colo_fps(), worst * 1000, slow, colo_audio_gaps());
             since = now; first = f; worst = 0; slow = 0;
         }
     }

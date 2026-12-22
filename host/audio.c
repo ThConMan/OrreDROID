@@ -47,6 +47,10 @@ static pthread_t ai_thread;
 static SDL_AudioDeviceID dev;
 static int dev_rate = RATE;           /* the device's rate */
 static u32 dev_queue_max;             /* bytes queued at most: 30 ms at dev_rate */
+static unsigned gaps;                 /* since the last asked (os.c's speed line) */
+unsigned colo_audio_gaps(void) { return __atomic_exchange_n(&gaps, 0, __ATOMIC_RELAXED); }
+static u64 short_gap_at, started_at;  /* the last gap under 100 ms, and when the sound started */
+static u32 dev_queue_more, dev_queue_most;   /* how it grows on a device that keeps running dry (ai_block) */
 static u32 dev_low;                   /* bytes: less queued than the device takes at a time, so its next read runs dry */
 static int gap;                       /* the game was late: a fade out was queued, and the next block fades in */
 static u64 gap_at;                    /* when that fade out was queued */
@@ -160,6 +164,16 @@ static void ai_block(s16* buf)
         gap = 0;
         const u64 ms = (now_ns() - gap_at) / 1000000ull;
         if (ms >= 100) colo_log("audio: a %u ms gap: the game's thread was held up\n", (unsigned)ms);
+        else if (gap_at - started_at < 2000000000ull) {}   /* (as the sound starts, the first blocks are late) */
+        else if (gap_at - short_gap_at > 5000000000ull) short_gap_at = gap_at;   /* one now and then is a room loading */
+        else if (dev_queue_max < dev_queue_most) {
+            /* short ones, one after another: this device's frames, or a movie's, take longer than the sound kept ready
+             * for them, and it crackles. 10 ms more from here on, up to 100: other devices keep the short wait */
+            short_gap_at = gap_at;
+            dev_queue_max += dev_queue_more;
+            colo_log("audio: a %u ms gap: %u ms of sound kept ready now\n", (unsigned)ms,
+                     (unsigned)((u64)dev_queue_max * 1000 / 4 / (u64)dev_rate));
+        }
     }
     dev_block(buf);
     cb_pending = 1;
@@ -180,6 +194,7 @@ static void fade_out(void)
     }
     dev_block(t);
     gap = 1;
+    __atomic_add_fetch(&gaps, 1, __ATOMIC_RELAXED);
     gap_at = now_ns();
 }
 
@@ -297,6 +312,9 @@ void AIStartDMA(void)
     /* a device that takes more at a time (512 frames: a low rate, as a headset's 16 kHz) ran dry at every read */
     const u32 block_bytes = (u32)((u64)BLOCK_FRAMES * (u64)dev_rate / RATE) * 4;
     if (dev_queue_max < dev_low + 2 * block_bytes) dev_queue_max = dev_low + 2 * block_bytes;
+    started_at = now_ns();
+    dev_queue_more = 2 * block_bytes;
+    dev_queue_most = getenv("COLO_AUDIO_STEADY") ? 0 : 20 * block_bytes;   /* (COLO_AUDIO_STEADY: it never grows) */
     for (u32 i = 0; i < BLOCK_FRAMES; i++) fade[i] = (s16)lrint(32767.0 * (0.5 - 0.5 * cos(3.14159265358979323846 * (i + 0.5) / BLOCK_FRAMES)));
     const char* w = getenv("COLO_AUDIO_WAV");
     if (w && (wav = fopen(w, "wb"))) wav_header();

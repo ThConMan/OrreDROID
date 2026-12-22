@@ -90,7 +90,7 @@ def main():
     aapt = executable(build_tools, "aapt2")
     run(aapt, "compile", "--dir", work / "res", "-o", resources)
     run(aapt, "link", "-I", android_jar, "--manifest", ROOT / "android/AndroidManifest.xml",
-        "--version-code", 12, "--version-name", "0.4.8", "-o", unsigned, "-R", resources)
+        "--version-code", 13, "--version-name", "0.4.9", "-o", unsigned, "-R", resources)
     launcher = work / "orre-launcher.zip"
     games = json.loads((args.launcher_assets / "games/games.json").read_text(encoding="utf-8"))
     for name, game in games["games"].items():

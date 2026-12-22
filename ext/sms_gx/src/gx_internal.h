@@ -221,6 +221,8 @@ void platformRequestRawMouse(bool on);
 // now (0 without a window).
 int platformFsrModeAtStart();
 float platformFsrScale(int mode);
+// The mode in use (the launcher's or the menu's), or -1 without FSR 1 or NIS (gx_settings.cpp).
+int settingsFsrMode();
 // adds a primitive; vertices already decoded
 // Packed vertex formats: a vertex holds only the attributes its GX vertex
 // descriptor enables (position always); see vtxFmtLayout in gx_fifo.cpp.

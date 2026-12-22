@@ -93,8 +93,12 @@ final class Driver {
         if (!offered(context)) return new String[0];
         folder(context).mkdirs();
         settle(context);
-        if (!used(context)) return new String[0];
         String libraries = context.getApplicationInfo().nativeLibraryDir + "/";
+        if (!used(context)) {   // Turnip, only if the device's own can't run the games at all (Snapdragon 865, for one)
+            if (failed(context)) return new String[0];
+            return new String[]{"SMS_VK_DRIVER_SPARE", libraries + TURNIP, "SMS_VK_DRIVER_HOOKS", libraries,
+                    "SMS_VK_DRIVER_STATE", new File(folder(context), "state").getPath()};
+        }
         String choice = choice(context), driver = libraries + TURNIP, turnip = "1";
         if (choice.startsWith("added:")) {
             driver = DriverPackage.library(context, choice.substring(6)).getPath();
@@ -108,7 +112,8 @@ final class Driver {
         if (!offered(context)) return "the device's own (no other to pick)";
         String choice = choice(context);
         String added = choice.startsWith("added:") ? DriverPackage.name(context, choice.substring(6)) : null;
-        return (!used(context) ? "the device's own" : added != null ? "added" : "Turnip, the app's") + ", picked: " + (added != null ? added : choice) + ", state: "
+        boolean instead = !used(context) && read(new File(folder(context), "state")).equals("fine");
+        return (instead ? "Turnip, as the device's own can't run the games" : !used(context) ? "the device's own" : added != null ? "added" : "Turnip, the app's") + ", picked: " + (added != null ? added : choice) + ", state: "
                 + (new File(folder(context), "state").isFile() ? read(new File(folder(context), "state")) : "not tried");
     }
 

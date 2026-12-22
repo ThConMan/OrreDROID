@@ -4,6 +4,12 @@
  * place (its addresses are host addresses). The audio decoder writes host-order samples:
  * they are swapped to the game's byte order. Pressing A skips a movie; COLO_SKIP_MOVIES=1 skips
  * every movie. On a wider screen the two logo movies fill it with their background colour. */
+#include <stdlib.h>
+#include <errno.h>
+#include <pthread.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
 #include "colo.h"
 #include <stdlib.h>
 
@@ -13,9 +19,77 @@ extern u32 sms_THPAudioDecode(s16* audioBuffer, u8* audioFrame, s32 flag);
 
 int THPInit(void) { return sms_THPInit(); }
 
+/* A picture is decoded on a thread of its own while the game's waits for it. A console takes the sound's interrupts in
+ * the middle of the decoder; the port's game thread takes none there, and on a phone that needs 20 ms or more for a
+ * picture the sound ran dry between two of them, a crackle all through the movie. The wait takes them, as the one for the
+ * GL thread does (colo_audio_gl_wait). */
+static struct { gptr file, y, u, v, work; s32 result; int asked, done; } job;
+static pthread_mutex_t job_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t job_asked = PTHREAD_COND_INITIALIZER, job_done = PTHREAD_COND_INITIALIZER;
+
+static s32 decode_here(gptr file, gptr y, gptr u, gptr v, gptr work)
+{
+    s32 r = sms_THPVideoDecode(G(file), G(y), G(u), G(v), G(work));
+    static int slow = -1;   /* COLO_MOVIE_SLOW_MS: a movie's pictures as slow as on a slow phone, to try its sound */
+    if (slow < 0) slow = getenv("COLO_MOVIE_SLOW_MS") ? atoi(getenv("COLO_MOVIE_SLOW_MS")) : 0;
+    if (slow > 0) usleep((useconds_t)slow * 1000);
+    return r;
+}
+
+static void* decoder(void* p)
+{
+    (void)p;
+    pthread_mutex_lock(&job_lock);
+    for (;;) {
+        while (!job.asked) pthread_cond_wait(&job_asked, &job_lock);
+        job.asked = 0;
+        pthread_mutex_unlock(&job_lock);
+        const s32 r = decode_here(job.file, job.y, job.u, job.v, job.work);
+        pthread_mutex_lock(&job_lock);
+        job.result = r;
+        job.done = 1;
+        pthread_cond_signal(&job_done);
+    }
+    return NULL;
+}
+
+static s32 decode(gptr file, gptr y, gptr u, gptr v, gptr work)
+{
+    extern void colo_audio_gl_wait(int ended);   /* audio.c */
+    static int threaded = -1;   /* (COLO_MOVIE_THREAD=0: on the game's own thread, as before) */
+    if (threaded < 0) {
+        const char* e = getenv("COLO_MOVIE_THREAD");
+        pthread_t t;
+        threaded = !colo_det && !(e && !strcmp(e, "0")) && !pthread_create(&t, NULL, decoder, NULL);
+        if (threaded) pthread_detach(t);
+    }
+    if (!threaded) return decode_here(file, y, u, v, work);
+    pthread_mutex_lock(&job_lock);
+    job.file = file; job.y = y; job.u = u; job.v = v; job.work = work;
+    job.done = 0;
+    job.asked = 1;
+    pthread_cond_signal(&job_asked);
+    int long_wait = 0;
+    for (int ms = 5; !job.done; ms = 2) {
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_nsec += ms * 1000000L;
+        if (until.tv_nsec >= 1000000000L) { until.tv_nsec -= 1000000000L; until.tv_sec++; }
+        if (pthread_cond_timedwait(&job_done, &job_lock, &until) != ETIMEDOUT || job.done) continue;
+        pthread_mutex_unlock(&job_lock);
+        colo_audio_gl_wait(0);
+        long_wait = 1;
+        pthread_mutex_lock(&job_lock);
+    }
+    const s32 r = job.result;
+    pthread_mutex_unlock(&job_lock);
+    if (long_wait) colo_audio_gl_wait(1);
+    return r;
+}
+
 s32 THPVideoDecode(gptr file, gptr tileY, gptr tileU, gptr tileV, gptr work)
 {
-    s32 r = sms_THPVideoDecode(G(file), G(tileY), G(tileU), G(tileV), G(work));
+    s32 r = decode(file, tileY, tileU, tileV, work);
     if (r) {
         static int n;
         if (n++ < 20) {

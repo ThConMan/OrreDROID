@@ -848,9 +848,20 @@ bool openWindow(float scale, bool vulkan, bool metal = false) {
         windowDrawableSize(&drawW, &drawH);
         float outW = float(drawW), outH = float(drawH);
         if (envTrue("SMS_FULLSCREEN")) {
+#ifdef __ANDROID__
+            // the display is measured in pixels here, and the window was never layout's size: its shape made a
+            // 1920 wide screen 3200 (native then drew 2.8 times the pixels there are)
+            const float dpi = 1.0f;
+#else
             const float dpi = layout.w > 0 ? float(drawW) / float(layout.w) : 1.0f;
+#endif
             SDL_Rect bounds;
-            if (SDL_GetDisplayBounds(display, &bounds) == 0) {
+            bool whole = SDL_GetDisplayBounds(display, &bounds) == 0;
+#ifdef __ANDROID__
+            // a phone the game has just turned sideways: SDL may still have its display upright
+            whole = whole && (bounds.w > bounds.h) == (drawW > drawH);
+#endif
+            if (whole) {
                 outW = float(bounds.w) * dpi;
                 outH = float(bounds.h) * dpi;
             }
@@ -1597,7 +1608,11 @@ int GXPC_InitAuto(float efbScale) {
                      s_title.c_str(), s_windowError);
             logmsg("no window could be opened on this display (%s); exiting", s_windowError);
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, s_title.c_str(), msg, nullptr);
+#ifdef __ANDROID__
+            _exit(1);  // (exit takes the libraries down under Android's drawing thread, which then crashes)
+#else
             exit(1);
+#endif
         }
         logmsg("no display (%s), continuing headless", s_windowError);
     }
@@ -1642,6 +1657,32 @@ void GXPC_SetWidescreenAuto(int on) { s_wideAuto = on != 0; }
 #ifdef SMS_GX_HAVE_SDL2
 // GXPC_SetWidescreenAuto: on the game thread, between frames. A shape is taken once the window has
 // kept it for a few frames, so dragging an edge does not rebuild the frame at every step.
+#ifdef __ANDROID__
+// FSR 1's and NIS's modes follow the window too: a phone opens it upright and turns it sideways after, and
+// the player can turn the phone in the middle of a game.
+static void followFsrScale() {
+    static float seen = 0.0f;
+    static int steady = 0;
+    const int mode = settingsFsrMode();
+    if (mode < 0 || !rendererReady() || (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MINIMIZED)) return;
+    const float want = platformFsrScale(mode);
+    if (want <= 0.0f) return;
+    if (fabsf(want - seen) > 0.005f) {
+        seen = want;
+        steady = 0;
+        return;
+    }
+    if (++steady != 10) return;
+    bool ok = true;
+    glt::sync([&] {
+        if (fabsf(want - efbScale()) < 0.005f) return;
+        ok = rendererResize(want, rendererMsaa());
+        if (ok) textureResetSamplers(textureAniso());
+        logmsg("the window's size: internal resolution scale %.2f%s", double(want), ok ? "" : ": failed");
+    });
+}
+#endif
+
 static void followWindowShape() {
     static int lastW = 0, lastH = 0, steady = 0;
     if (!s_wideAuto || !rendererReady() || (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MINIMIZED)) return;
@@ -1765,6 +1806,9 @@ void GXPC_Present(const void* xfb) {
         GXPC_EndPresent();
         sms_gx_pump_events();
         followWindowShape();
+#ifdef __ANDROID__
+        followFsrScale();
+#endif
     }
 #else
     (void)xfb;

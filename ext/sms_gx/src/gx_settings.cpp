@@ -55,6 +55,7 @@ struct Choice {
 std::vector<Choice> s_choices[OPTION_COUNT];
 bool s_built;
 float s_maxAniso;
+bool s_fsrPicked;         // in the menu
 int s_fsrPreferred;       // the FSR mode picked last (or the launcher's, Quality when it gave none)
 float s_scaleOutsideFsr;  // the resolution without FSR 1 or NIS, which the upscaling mode replaces while one is on
 int s_sizesDisplay = -1;  // the display the exclusive sizes were listed for
@@ -320,7 +321,7 @@ int set(int id, int value) {
             ok = rendererResize(scale, rendererMsaa());
             if (ok) textureResetSamplers(textureAniso());  // an effect's LOD bias follows the resolution
         });
-        if (ok) s_fsrPreferred = value;
+        if (ok) s_fsrPreferred = value, s_fsrPicked = true;
         return ok;
     }
     }
@@ -345,6 +346,7 @@ int set(int id, int value) {
             const int filter = int(v + 0.5f);
             if (upscaling(filter) != upscaling(post.filter)) {
                 const float scale = upscaling(filter) ? fsrScale : s_scaleOutsideFsr;
+                if (upscaling(filter)) s_fsrPicked = true;
                 if (upscaling(filter)) s_scaleOutsideFsr = efbScale();
                 if (scale > 0.0f && fabsf(scale - efbScale()) >= 0.005f) {
                     ok = rendererResize(scale, rendererMsaa());
@@ -391,6 +393,12 @@ PortSetting row(const char* id, int page, int order, const char* name, const cha
 }
 
 }  // namespace
+
+// A mode the menu shows but nobody asked for (FSR 1 at the start with a resolution of its own) doesn't count.
+int gx::settingsFsrMode() {
+    if (!upscaling(postSettings().filter)) return -1;
+    return s_built && (s_fsrPicked || platformFsrModeAtStart() >= 0) ? s_fsrPreferred : platformFsrModeAtStart();
+}
 
 extern "C" {
 
