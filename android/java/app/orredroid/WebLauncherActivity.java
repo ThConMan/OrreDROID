@@ -44,6 +44,7 @@ public final class WebLauncherActivity extends Activity {
     private static final int FILE = 210;
     private static final int GAME = 211;
     private static final int EXPORT = 212;
+    private static final int DRIVER = 213;
     private WebView web;
     private TextView note;
     private Uri origin;
@@ -321,6 +322,7 @@ public final class WebLauncherActivity extends Activity {
         if (message.has("play")) play(message.optString("play"), message.optJSONObject("env"));
         if (message.has("storage")) moveTo(message.optString("storage"));
         if (message.has("report")) chooseReport();
+        if (message.has("driver") && !playing) chooseDriver();
         if (message.has("install") && !playing) updater.start(message.optString("install"));
     }
 
@@ -360,6 +362,28 @@ public final class WebLauncherActivity extends Activity {
         // Android may have ended the launcher while the game was in front: a new one, with no game to end, may not be
         // listening yet
         send("{\"event\":\"ended\",\"code\":" + code + "}");
+    }
+
+    /* a driver zip the player downloaded (DriverPackage.java) */
+    private void chooseDriver() {
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(Intent.CATEGORY_OPENABLE);
+        open.setType("*/*");   // (some file apps don't know a zip's type)
+        try { startActivityForResult(open, DRIVER); }
+        catch (android.content.ActivityNotFoundException error) { sendDriver(null, "Could not open Android's file picker."); }
+    }
+
+    private void addDriver(Uri from) {
+        new Thread(() -> {
+            try { sendDriver(DriverPackage.add(this, from), null); }
+            catch (DriverPackage.Refused refused) { sendDriver(null, refused.getMessage()); }
+            catch (IOException | RuntimeException error) { sendDriver(null, "The driver could not be added. " + error.getMessage()); }
+        }, "OrreDROID driver").start();
+    }
+
+    private void sendDriver(String added, String failed) {
+        try { send(new JSONObject().put("event", "driver").put("added", added).put("failed", failed).toString()); }
+        catch (JSONException ignored) { }
     }
 
     private boolean reporting;
@@ -405,6 +429,8 @@ public final class WebLauncherActivity extends Activity {
                 for (int i = 0; i < files.length; ++i) files[i] = clip.getItemAt(i).getUri();
             }
             callback.onReceiveValue(files);
+        } else if (request == DRIVER) {
+            if (code == RESULT_OK && data != null && data.getData() != null) addDriver(data.getData());
         } else if (request == GAME) {
             playing = false;
             if (Driver.offered(this)) Driver.settle(this);

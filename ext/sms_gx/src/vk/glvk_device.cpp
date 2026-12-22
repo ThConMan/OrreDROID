@@ -1233,6 +1233,8 @@ static void chooseDepthFormat() {
 // Vulkan on a driver the app brings, Mesa's Turnip, where the phone's own
 // draws wrongly (Driver.java decides, and sets these):
 //   SMS_VK_DRIVER        the driver's file
+//   SMS_VK_DRIVER_TURNIP 0 for a driver the player added that isn't Turnip:
+//                        its name can't show that it is the one in use
 //   SMS_VK_DRIVER_HOOKS  the folder of libadrenotools' libraries
 //   SMS_VK_DRIVER_STATE  "starting" while it may yet take the game down with
 //                        it, "fine" once it has shown kSettled frames,
@@ -1275,6 +1277,8 @@ bool createOwnSurface(void* window) {
 // a driver that couldn't be loaded leaves the phone's own in its place, without a word
 bool isOwnDriver() {
     if (const char* test = driverTest()) return !strcmp(test, "ok") || !strcmp(test, "swapchain");
+    const char* turnip = getenv("SMS_VK_DRIVER_TURNIP");
+    if (turnip && !strcmp(turnip, "0")) return true;
     if (D.props.apiVersion < VK_API_VERSION_1_2) return false;
     VkPhysicalDeviceDriverProperties drv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
     VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};

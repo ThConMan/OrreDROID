@@ -356,15 +356,27 @@
           let shown;
           const usual = now.usual === 'turnip' ? 'Turnip' : "your device's own";
           const rows = [['auto', 'Automatic', `Best for this device: ${usual}.`], ['turnip', 'Turnip', 'Comes with OrreDROID. Try it if text or pictures are missing, or the game freezes.'],
+            ...now.added.map(({ id, name }) => [`added:${id}`, name, 'A driver you added.']),
             ['own', "Your device's own", 'Try it if the game is slow or looks wrong with Turnip.']].map(([way, name, about]) => {
             const row = make('button', { type: 'button', className: 'orre-file orre-choice', onclick: () => shown.close(() => ipcRenderer.invoke('orre:driver', way).catch(failed)) }, make('span', { textContent: name }), make('small', { textContent: about }));
             row.setAttribute('aria-pressed', String(way === now.choice));
-            return row;
+            if (!way.startsWith('added:')) return row;
+            const remove = make('button', { type: 'button', className: 'orre-file orre-remove', textContent: 'Remove', onclick: () => shown.close(() => sheet(`Remove ${name}?`,
+              [make('p', { textContent: 'To use it again you would add its zip again.' })], [{ text: 'Cancel', act: again }, { text: 'Remove', main: true, act: () => ipcRenderer.invoke('orre:driver-remove', way.slice(6)).then(again, failed) }], again)) });
+            remove.setAttribute('aria-label', `Remove ${name}`);
+            return make('div', { className: 'orre-added' }, row, remove);
           });
+          const chosen = now.choice === 'auto' || now.choice === 'turnip' ? 'Turnip' : (now.added.find(({ id }) => now.choice === `added:${id}`) || { name: 'That driver' }).name;
           shown = sheet('Graphics driver', [make('div', { className: 'orre-files' }, ...rows), make('p', { className: 'orre-note', textContent: now.failed
-            ? "Turnip couldn't start last time, so the games use your device's own driver. Pick Turnip to try it again."
-            : 'A change counts from the next start of the game. Your saves are not affected.' })], [{ text: 'Close', act() {} }], () => {});
+            ? `${chosen} couldn't start last time, so the games use your device's own driver. Pick another, or pick it again to retry.`
+            : 'A change counts from the next start of the game. Your saves are not affected. To add a Turnip driver of your own, pick its zip. Only add drivers from someone you trust.' })],
+            [{ text: 'Add a driver', act: () => ipcRenderer.invoke('orre:driver-add').catch(error => sheet("Couldn't add a driver", [make('p', { textContent: said(error) })], [{ text: 'OK', main: true, act() {} }], () => {})) }, { text: 'Close', act() {} }], () => {});
         };
+        const again = () => pick().catch(failed);
+        const failed = error => sheet("That didn't work", [make('p', { textContent: said(error) })], [{ text: 'OK', main: true, act() {} }], () => {});
+        const said = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+        ipcRenderer.on('orre:driver-added', (_event, message) => message.added ? again()
+          : sheet("Couldn't add that driver", [make('p', { textContent: message.failed })], [{ text: 'OK', main: true, act: again }], again));
         const driver = make('button', { type: 'button', className: 'nav-tab orre-extra', onclick: () => pick().catch(failed) });
         driver.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5h9v9h-9zM8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/></svg><span></span>';
         driver.lastChild.textContent = 'Driver';

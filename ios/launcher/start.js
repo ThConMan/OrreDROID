@@ -326,13 +326,34 @@ ipcMain.handle('orre:driver', (_event, pick) => {
   const { ORRE_DRIVER: folder, ORRE_DRIVER_USUAL: usual } = process.env;
   if (!android || !folder) return null;
   const read = name => { try { return fs.readFileSync(path.join(folder, name), 'utf8').trim(); } catch (_) { return ''; } };
-  if (['auto', 'turnip', 'own'].includes(pick)) {
+  const added = [];
+  for (const id of fs.existsSync(path.join(folder, 'added')) ? fs.readdirSync(path.join(folder, 'added')) : []) {
+    try { added.push({ id, name: String(JSON.parse(read(path.join('added', id, 'meta.json'))).name) }); } catch (_) { /* not whole */ }
+  }
+  const known = way => ['auto', 'turnip', 'own'].includes(way) || added.some(({ id }) => way === `added:${id}`);
+  if (known(pick)) {
     fs.writeFileSync(path.join(folder, 'choice'), pick);
     if (!gameChild || gameChild.done) for (const name of ['state', 'closed']) fs.rmSync(path.join(folder, name), { force: true });   // picked again: try it again
   }
   const said = read('choice');
-  return { choice: ['turnip', 'own'].includes(said) ? said : 'auto', usual, failed: read('state').startsWith('failed') };
+  return { choice: known(said) ? said : 'auto', usual, added, failed: read('state').startsWith('failed') };
 });
+ipcMain.handle('orre:driver-add', () => {
+  if (!android || !process.env.ORRE_DRIVER) throw new Error('This device has no other driver to use.');
+  if (gameChild && !gameChild.done) throw new Error('End the game first, then add a driver.');
+  host.say({ driver: true });
+  return true;
+});
+ipcMain.handle('orre:driver-remove', (_event, id) => {
+  const folder = process.env.ORRE_DRIVER;
+  if (!android || !folder || !/^[0-9a-f]{16}$/.test(String(id))) throw new Error("That driver isn't there now.");
+  if (gameChild && !gameChild.done) throw new Error('End the game first, then remove it.');
+  const choice = path.join(folder, 'choice');
+  if (fs.existsSync(choice) && fs.readFileSync(choice, 'utf8').trim() === `added:${id}`) for (const name of ['choice', 'state', 'closed']) fs.rmSync(path.join(folder, name), { force: true });
+  fs.rmSync(path.join(folder, 'added', id), { recursive: true, force: true });
+  return true;
+});
+host.on('driver', message => { try { require('./electron').send('orre:driver-added', [message]); } catch (_) { /* not started */ } });
 // --- A new version of the app on its GitHub releases page: a quiet Update tab on the page (page.js). On Android the
 // app downloads it and Android's installer asks to confirm (Updater.java); on an iPhone the page opens the release.
 const APP_VERSION = process.env.ORRE_APP_VERSION || '';

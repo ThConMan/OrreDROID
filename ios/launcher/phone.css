@@ -256,3 +256,5 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
 .orre-update { position: relative; }
 .orre-update .orre-dot { position: absolute; top: 6px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: #ffcf4a; box-shadow: 0 0 0 2px #2b0a1d; }
 .orre-update-notes { max-height: 40vh; overflow: auto; margin: 10px 0 0; white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.45; opacity: .85; }
+.orre-added { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.orre-added > .orre-remove { font-size: 14px; }

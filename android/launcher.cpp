@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <string>
 #include <vector>
+#include "../host/android_log.h"
 
 namespace node { int Start(int argc, char** argv); }
 
@@ -24,11 +25,7 @@ extern "C" JNIEXPORT jint JNICALL Java_app_orredroid_WebLauncherActivity_runLaun
     const std::string socket = std::to_string(fd);
     setenv("ORRE_FD", socket.c_str(), 1);
     const std::string log = std::string(getenv("ORRE_DATA")) + "/launcher.log";
-    if (freopen(log.c_str(), "w", stderr)) {
-        setvbuf(stderr, nullptr, _IONBF, 0);
-        dup2(fileno(stderr), STDOUT_FILENO);
-        setvbuf(stdout, nullptr, _IONBF, 0);
-    }
+    orre_log_to(log.c_str(), 1);
     const char* path = env->GetStringUTFChars(entry, nullptr);
     std::string script(path);
     env->ReleaseStringUTFChars(entry, path);

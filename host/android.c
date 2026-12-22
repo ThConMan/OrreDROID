@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 
 #include "aarch64_context.inc"
+#include "android_log.h"
 
 #if COLO_XD
 void colo_android_xd_halt_init(void) __asm__("_Z13GSgfxHaltInitv");
@@ -148,7 +149,7 @@ int SDL_main(int argc, char** argv)
     }
     char logfile[1024];
     snprintf(logfile, sizeof logfile, "%s/game.log", argv[4]);
-    if (freopen(logfile, "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    orre_log_to(logfile, 0);
     for (int i = 5; i + 1 < argc; i += 2)
         if (!strncmp(argv[i], "COLO_", 5) || !strncmp(argv[i], "SMS_", 4)) setenv(argv[i], argv[i + 1], 1);
     setenv("XDG_DATA_HOME", argv[2], 1);

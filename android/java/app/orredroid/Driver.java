@@ -14,7 +14,8 @@ import java.util.List;
 
 /* Which graphics driver the games use on a Qualcomm chip: the device's own, or Mesa's Turnip, which the app carries.
  * The files in the driver folder:
- *   choice   what the player picked: auto, turnip or own (start.js writes it)
+ *   choice   what the player picked: auto, turnip, own or added:<id>, one they added (start.js writes it)
+ *   added    the drivers they added (DriverPackage.java)
  *   state    "starting" from before the game opens Turnip until it has shown a few seconds of pictures, then "fine", or
  *            "failed" when Turnip couldn't start (glvk_device.cpp writes them). While it says failed, the device's own
  *            is used
@@ -39,6 +40,7 @@ final class Driver {
 
     static String choice(Context context) {
         String said = read(new File(folder(context), "choice"));
+        if (said.startsWith("added:") && DriverPackage.library(context, said.substring(6)) != null) return said;
         return said.equals("turnip") || said.equals("own") ? said : "auto";
     }
 
@@ -83,7 +85,7 @@ final class Driver {
     static boolean used(Context context) {
         if (!offered(context) || failed(context)) return false;
         String choice = choice(context);
-        return choice.equals("turnip") || choice.equals("auto") && usual();
+        return choice.equals("turnip") || choice.startsWith("added:") || choice.equals("auto") && usual();
     }
 
     /* the game's settings for it */
@@ -93,13 +95,20 @@ final class Driver {
         settle(context);
         if (!used(context)) return new String[0];
         String libraries = context.getApplicationInfo().nativeLibraryDir + "/";
-        return new String[]{"SMS_VK_DRIVER", libraries + TURNIP, "SMS_VK_DRIVER_HOOKS", libraries,
+        String choice = choice(context), driver = libraries + TURNIP, turnip = "1";
+        if (choice.startsWith("added:")) {
+            driver = DriverPackage.library(context, choice.substring(6)).getPath();
+            turnip = DriverPackage.turnip(context, choice.substring(6)) ? "1" : "0";
+        }
+        return new String[]{"SMS_VK_DRIVER", driver, "SMS_VK_DRIVER_HOOKS", libraries, "SMS_VK_DRIVER_TURNIP", turnip,
                 "SMS_VK_DRIVER_STATE", new File(folder(context), "state").getPath()};
     }
 
     static String describe(Context context) {
         if (!offered(context)) return "the device's own (no other to pick)";
-        return (used(context) ? "Turnip" : "the device's own") + ", picked: " + choice(context) + ", state: "
+        String choice = choice(context);
+        String added = choice.startsWith("added:") ? DriverPackage.name(context, choice.substring(6)) : null;
+        return (!used(context) ? "the device's own" : added != null ? "added" : "Turnip, the app's") + ", picked: " + (added != null ? added : choice) + ", state: "
                 + (new File(folder(context), "state").isFile() ? read(new File(folder(context), "state")) : "not tried");
     }
 

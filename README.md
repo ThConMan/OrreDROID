@@ -18,7 +18,7 @@ Pokémon Colosseum and Pokémon XD: Gale of Darkness on Android, with everything
 - Controllers work. With one connected, or on a handheld with its own controls (AYN Thor and Odin, Retroid, AYANEO, Anbernic), the game starts without the touch controls. Touch the screen to bring them back.
 - Your discs and saves can live on an SD card. Pick where in the launcher's Storage page, and OrreDROID moves them for you.
 - 30, 60 or 120 fps, or Unlimited.
-- On Qualcomm chips, a choice of graphics driver: your device's own, or Mesa's Turnip, which comes with the app. The AYN Thor and Odin 2 use Turnip on their own. The launcher's Driver page changes it.
+- On Qualcomm chips, a choice of graphics driver: your device's own, or Mesa's Turnip, which comes with the app. The AYN Thor and Odin 2 use Turnip on their own. The launcher's Driver page changes it, and can add other Turnip versions from their zip files.
 
 ## What you need
 
