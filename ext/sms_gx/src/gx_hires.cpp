@@ -1101,6 +1101,41 @@ static void clearAlphaFloor(const std::string& name, Loaded* L) {
     logmsg("texture pack: %s has no clear texels; its alpha floor of %d removed", name.c_str(), floor);
 }
 
+// An upscaler that takes what lies outside an image for black fades the image out over its last one
+// or two texels: colo-upscale-4x's quarter glows, 29 of 255 at the edge where the texel beside it is
+// 77 and the original 70. Drawn mirrored to make the whole glow (Confusion's rings, Colosseum), the
+// faded edges meet in a dark line through its middle. The original, clamped or mirrored, is constant
+// over the outer half of its border texel, so there the replacement can hold nothing finer: where a
+// side is 4% darker at its edge than half an original texel in, that half is made constant too.
+static void fillFadedEdges(const std::string& name, Loaded* L) {
+    unsigned w = 0, h = 0;
+    if (L->compressed || L->levels.empty() || sscanf(name.c_str(), "tex1_%ux%u", &w, &h) != 2 || w < 8 || h < 8) return;
+    const int s = L->w / int(w), half = s / 2;
+    if (s < 2 || L->w != int(w) * s || L->h != int(h) * s) return;
+    uint8_t* px = L->levels.front().data();
+    const int sx[4] = {1, -1, 0, 0}, sy[4] = {0, 0, 1, -1};
+    int sides = 0;
+    for (int side = 0; side < 4; side++) {
+        const int len = sx[side] ? L->h : L->w;
+        auto at = [&](int i, int depth) {
+            const int x = sx[side] ? (sx[side] > 0 ? depth : L->w - 1 - depth) : i;
+            const int y = sy[side] ? (sy[side] > 0 ? depth : L->h - 1 - depth) : i;
+            return px + (size_t(y) * L->w + x) * 4;
+        };
+        double edge = 0, inner = 0;
+        for (int i = 0; i < len; i++) {
+            const uint8_t *a = at(i, 0), *b = at(i, half);
+            edge += (a[0] + a[1] + a[2]) * a[3];
+            inner += (b[0] + b[1] + b[2]) * b[3];
+        }
+        if (inner <= 2.0 * 3 * 255 * len || edge >= inner * 0.96) continue;
+        for (int i = 0; i < len; i++)
+            for (int d = 0; d < half; d++) memcpy(at(i, d), at(i, half), 4);
+        sides++;
+    }
+    if (sides && hiresLog()) logmsg("texture pack: %s has %d faded edges; filled", name.c_str(), sides);
+}
+
 // L->scale, as finishUpload finds it, and L->mipmapped, from `name`.
 static void originalScale(const std::string& name, Loaded* L) {
     unsigned w = 0, h = 0;
@@ -1156,6 +1191,7 @@ static Loaded* decode(const std::string& name, bool whole, bool cached = true) {
     }
     L->levels.emplace_back(px, px + size_t(L->w) * L->h * 4);
     stbi_image_free(px);
+    fillFadedEdges(name, L);
     int lw = L->w, lh = L->h;
     for (const std::string& mp : f.mips) {  // explicit levels, in order, while their sizes fit
         lw = std::max(1, lw / 2);
