@@ -1,0 +1,20 @@
+# The hero's pose no longer flicks to another one for a single frame, as when rubbing along a wall (host/vi.c).
+diff --git a/src/game/pxdvs/app/hero/heroMove.cpp b/src/game/pxdvs/app/hero/heroMove.cpp
+index 6c951ca..5cede40 100644
+--- a/src/game/pxdvs/app/hero/heroMove.cpp
++++ b/src/game/pxdvs/app/hero/heroMove.cpp
+@@ -1,4 +1,5 @@
+ extern "C" int colo_gamecorner_allow_talk(void);
++extern "C" float colo_leader_pose(float amount);
+ /* port: 60 fps (host/sdk.c) */
+ extern "C" unsigned int colo_console_frame(void);
+ #pragma optimization_level 3
+@@ -1071,7 +1072,7 @@ static f32 moveLeaderPosition(HEROMOVE_MEMBER member) {
+     if (dt == 0.0f) {
+         updateMotion(member, 0.0f);
+     } else {
+-        updateMotion(member, dist / dt);
++        updateMotion(member, colo_leader_pose(dist / dt));   /* port: host/vi.c */
+     }
+     updateLeaderLog();
+     return dist;

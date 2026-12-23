@@ -209,6 +209,21 @@ float colo_people_step(float step)
     if (log && people_step != step) colo_log("pose: person %u step %.3f, was %.3f\n", retrace_count, people_step, step);
     return fix ? people_step : step;
 }
+/* The hero's own pose goes by the way they really went, which jumps for a frame when they rub along a wall or something
+ * takes longer: the middle one of the last three, so a pose that would last one frame is never shown. After a pause
+ * (a door, a talk) it starts afresh. */
+float colo_leader_pose(float amount)
+{
+    static float a, b; static u32 seen;
+    static int fix = -1, log;
+    if (fix < 0) { fix = pose_env("COLO_POSE_FIX", 1); log = pose_env("COLO_POSE_LOG", 0); }
+    if (retrace_count - seen > 6) a = b = amount;
+    seen = retrace_count;
+    const float lo = a < b ? a : b, hi = a < b ? b : a, mid = amount < lo ? lo : amount > hi ? hi : amount;
+    a = b; b = amount;
+    if (log) colo_log("pose: leader %u %.3f shown %.3f\n", retrace_count, amount, fix ? mid : amount);
+    return fix ? mid : amount;
+}
 /* Test aid: COLO_TEST_PLACE=retrace:x:y:z[,...] puts Colosseum's player there, on the highest floor under it */
 static void test_place(void)
 {

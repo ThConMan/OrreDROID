@@ -1,0 +1,14 @@
+# The hero's pose no longer flicks to another one for a single frame, as when rubbing along a wall (host/vi.c).
+diff --git a/src/game/hero_move.c b/src/game/hero_move.c
+index a394967..06b84fc 100644
+--- a/src/game/hero_move.c
++++ b/src/game/hero_move.c
+@@ -2645,7 +2645,7 @@ f32 moveLeader__F15HEROMOVE_MEMBER(s32 member)
+             turn = speed;
+         }
+     }
+-    heroMoveAnimate(member, turn);
++    heroMoveAnimate(member, colo_leader_pose(turn));   /* port: host/vi.c */
+ 
+     record = FALSE;
+     getPos(&current, lbl_80426BD0.leader);

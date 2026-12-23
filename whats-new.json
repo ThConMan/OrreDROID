@@ -1,6 +1,15 @@
 {
  "releases": [
   {
+   "version": "0.5.3",
+   "date": "2026-12-23",
+   "title": "Smoother running for your hero",
+   "app": [],
+   "games": [
+    "Your hero no longer flicks into another pose for a split second while running, such as along a wall. Both games."
+   ]
+  },
+  {
    "version": "0.5.2",
    "date": "2026-12-23",
    "title": "Building shadows and running",
