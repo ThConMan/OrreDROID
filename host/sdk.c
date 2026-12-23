@@ -521,6 +521,8 @@ static float fast_forward_step(float step, float most, float* owed)
  * retraces the console waits for a frame (+0x58, when it waits: colo_frame_wait_mode) */
 void colo_frame_step_cap(void)
 {
+    extern void colo_test_hitch(void);
+    colo_test_hitch();
     fast_forward_present();
     const gptr gfx = rd32(0x8047AA80);
     const u32 most = console_wait_mode == 1 ? rd32(gfx + 0x58) : 1;

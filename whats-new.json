@@ -1,6 +1,16 @@
 {
  "releases": [
   {
+   "version": "0.5.2",
+   "date": "2026-12-23",
+   "title": "Building shadows and running",
+   "app": [],
+   "games": [
+    "Shadows of buildings no longer flicker from far away, such as the Colosseum entrance seen from the rooftops in Pyrite Town. Both games.",
+    "Fixed characters snapping into another pose for a split second while you run. Rui could stand up straight mid-run, and townspeople could jump into a run as they set off. In Colosseum."
+   ]
+  },
+  {
    "version": "0.5.1",
    "date": "2026-12-23",
    "title": "Smoother shadows",

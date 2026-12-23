@@ -179,6 +179,65 @@ float colo_frame_step_at(void* caller, u32 step)
     }
     return step_sites[i].step;
 }
+/* Two ways a frame's length picked a pose that lasted one frame (patches/series/944). COLO_POSE_FIX=0 brings them back,
+ * COLO_POSE_LOG=1 logs each; COLO_TEST_HITCH=n:ms holds every nth frame that long, as a phone does now and then. */
+static int pose_env(const char* name, int otherwise) { const char* e = getenv(name); return e ? atoi(e) : otherwise; }
+/* A partner steps to where the leader went on the frame before, so its way is as long as that frame was, and its speed is
+ * that way over that frame's step. Over this frame's, one that took longer than the last read as standing still. A
+ * partner that is behind goes no further than this frame's step, hence the shorter of the two. */
+float colo_partner_step(float step, float length)
+{
+    static float last;
+    static int fix = -1, log;
+    if (fix < 0) { fix = pose_env("COLO_POSE_FIX", 1); log = pose_env("COLO_POSE_LOG", 0); }
+    const float was = last, by = was > 0 && was < step ? was : step;
+    last = step;
+    if (log && length > 0) colo_log("pose: partner %u step %.3f before %.3f way %.3f speed %.3f, was %.3f\n", retrace_count, step, was, length,
+                                    length / by > 1 ? 1 : length / by, length / step > 1 ? 1 : length / step);
+    return fix ? by : step;
+}
+/* A place that has been idle gets a whole retrace (colo_frame_step_at), so at 120 fps a person who set off went twice as
+ * far on that frame as the half their speed was then counted by, and ran for a frame. Whoever counts the speed holds
+ * the step. */
+static float people_step;
+void colo_people_step_hold(float step) { people_step = step; }
+float colo_people_step(float step)
+{
+    static int fix = -1, log;
+    if (fix < 0) { fix = pose_env("COLO_POSE_FIX", 1); log = pose_env("COLO_POSE_LOG", 0); }
+    if (people_step <= 0) return step;
+    if (log && people_step != step) colo_log("pose: person %u step %.3f, was %.3f\n", retrace_count, people_step, step);
+    return fix ? people_step : step;
+}
+/* Test aid: COLO_TEST_PLACE=retrace:x:y:z[,...] puts Colosseum's player there, on the highest floor under it */
+static void test_place(void)
+{
+#if !COLO_XD
+    static const char* at; static int init;
+    if (!init) { init = 1; at = getenv("COLO_TEST_PLACE"); }
+    u32 when; float p[3];
+    if (!at || sscanf(at, "%u:%f:%f:%f", &when, &p[0], &p[1], &p[2]) != 4 || retrace_count < when) return;
+    at = strchr(at, ',');
+    if (at) at++;
+    extern void heroMoveGetHeroPos(u32 out);
+    extern void std059_characterSetPosition(u32 group, u32 index, float x, float y, float z);
+    extern u8 heroMoveGetResID(gptr group, gptr id, s32 member);
+    static gptr m; if (!m) m = colo_low_alloc(32);
+    heroMoveGetHeroPos(m);
+    colo_log("place: %u from %.1f %.1f %.1f to %.1f %.1f %.1f\n", retrace_count, rdf32(m), rdf32(m + 4), rdf32(m + 8), p[0], p[1], p[2]);
+    heroMoveGetResID(m + 16, m + 20, 0);
+    if (p[1] > -9000) std059_characterSetPosition(rd32(m + 16), rd32(m + 20), p[0], p[1], p[2]);
+#endif
+}
+void colo_test_hitch(void)
+{
+    test_place();
+    static int every = -1, ms; static u32 n;
+    if (every < 0) { const char* e = getenv("COLO_TEST_HITCH"); every = 0; if (e) sscanf(e, "%d:%d", &every, &ms); }
+    if (every <= 0 || ++n % (u32)every) return;
+    extern u64 colo_time_ticks(void);
+    for (const u64 t = colo_time_ticks(); colo_time_ticks() - t < (u64)ms * 40500u; ) {}
+}
 /* Test aid: COLO_HALF_WRITES=file at 120 fps. The frames between retraces (step 0) should move only what is shown, so
  * this lists the words of game memory they change (snapshots at each frame's start, compared at its end: the game's
  * statics and the REL homes, or with COLO_HALF_WRITES_ALL=1 all its memory, one frame in 3), rewritten every 600 retraces. Every 4th frame on a retrace is held a tick longer (a whole retrace's step,

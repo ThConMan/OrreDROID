@@ -1,0 +1,83 @@
+# People's poses at 120 fps, and after a frame that took longer: Rui stood up straight for one frame while running, and 
+# townspeople who set off ran for one frame. A pose goes by a person's speed, their way over the frame's step, and the 
+# two came from different frames (a partner's way is the leader's of the frame before) or different counts of the step 
+# (a place that was idle gets a whole retrace). host/vi.c holds the step.
+diff --git a/src/game/hero_move.c b/src/game/hero_move.c
+index 3778e22..a394967 100644
+--- a/src/game/hero_move.c
++++ b/src/game/hero_move.c
+@@ -2616,6 +2616,7 @@ f32 moveLeader__F15HEROMOVE_MEMBER(s32 member)
+     HeroMoveVec current;
+     HeroMoveVec last;
+     f32 speed;
++    f32 frameStep;
+     u8 record;
+     u32 group;
+     u32 id;
+@@ -2627,10 +2628,13 @@ f32 moveLeader__F15HEROMOVE_MEMBER(s32 member)
+     }
+ 
+     getPos(&before, member);
++    frameStep = GSgetFrameStepF();
++    colo_people_step_hold(frameStep);   /* port: the step it moves by is the one its speed is counted by */
+     heroReadStick(member, &speed);
++    colo_people_step_hold(0.0f);
+     getPos(&after, member);
+     PSVECSubtract__c1237(&after, &before, &direction);
+-    PSVECScale__c1262(&direction, &direction, 1.0f / GSgetFrameStepF());
++    PSVECScale__c1262(&direction, &direction, 1.0f / frameStep);
+ 
+     getResID(&group, &id, member);
+     turn = peopleAmountFromMove__c1312(group, id, &direction);
+@@ -3093,6 +3097,7 @@ void partnerApplyMove(s32 member, HeroMoveVec* dir, HeroMoveVec* fwd)
+     frames = GSgetFrameStepF();
+     getResID(&group, &id, member);
+     length = heroMoveSqrt(dir->x * dir->x + dir->z * dir->z);
++    frames = colo_partner_step(frames, length);   /* port: host/vi.c */
+ 
+     if (length > 0.0f) {
+         getPos(&before, member);
+diff --git a/src/game/people/people.c b/src/game/people/people.c
+index 3f7f021..ef63482 100644
+--- a/src/game/people/people.c
++++ b/src/game/people/people.c
+@@ -2759,7 +2759,7 @@ static inline u8 peopleMoveAlongAngle(u32 groupId, u32 index, f32 yaw, f32 speed
+     fn_800E0718(rotation, &lbl_8031554C, yaw);
+     set__5GSvecFfff(&localStep, 0.0f, 0.0f, speed);
+     GSvecTransformQuat(&worldStep, rotation, &localStep);
+-    ticks = GSgetFrameStepF();
++    ticks = colo_people_step(GSgetFrameStepF());   /* port: the step their speed is counted by (host/vi.c) */
+     position.x += worldStep.x * ticks;
+     position.z += worldStep.z * ticks;
+     return peopleMoveCommit(entry, &position, (GSvec*)entry->transform);
+@@ -4185,6 +4185,7 @@ void peopleMain(void)
+     GSvec modelRotation;
+     GSvec modelPosition;
+     u8 visible;
++    f32 frameStep = GSgetFrameStepF();
+ 
+     i = peopleGetMaxCount();
+     while (i-- > 0) {
+@@ -4212,6 +4213,7 @@ void peopleMain(void)
+         }
+ 
+         if (visible && !entry->talkLock) {
++            colo_people_step_hold(frameStep);
+             switch (entry->state) {
+             case 1:
+                 peopleMoveToTarget(entry);
+@@ -4229,11 +4231,12 @@ void peopleMain(void)
+                 peopleMoveTypeRandomRot(entry);
+                 break;
+             }
++            colo_people_step_hold(0.0f);
+ 
+             /* port: GSgetFrameStepF, as people move between retraces too at 120 fps: the speed picks the motion */
+-            if (GSgetFrameStepF() != 0.0f) {
++            if (frameStep != 0.0f) {
+                 GSvecSub(&currentPosition, peopleGetPositionPtr(entry), &currentPosition);
+-                vecNormalize(&currentPosition, &currentPosition, GSgetFrameStepF());
++                vecNormalize(&currentPosition, &currentPosition, frameStep);
+                 entry->talkRange = peopleCalcRange(entry->groupId, entry->index,
+                                                    &currentPosition);
+             }

@@ -71,6 +71,9 @@ float colo_frame_share(void);
 int colo_whole_frame(void);
 float colo_frame_half_step(void);   /* host/vi.c: the frame's step in retraces at 120 fps (0.5 on time), 0 below */
 int colo_vi_is_half_tick(void);
+float colo_partner_step(float step, float length);   /* host/vi.c: the step a partner's speed counts by */
+void colo_people_step_hold(float step);              /* host/vi.c: people move by this step until it is 0 again */
+float colo_people_step(float step);
 #define colo_vi_half_tick colo_vi_is_half_tick()
 #ifdef __cplusplus
 }
