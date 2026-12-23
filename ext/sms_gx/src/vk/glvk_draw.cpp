@@ -65,6 +65,105 @@ bool resolveTarget(GLuint fbo, RenderTarget& rt) {
     return true;
 }
 
+// ---- render passes without dynamic rendering (D.oldPasses)
+// Passes that differ only in what they load are compatible: a pipeline or a framebuffer made with one works with all.
+struct PassKey {
+    VkFormat color, depth;
+    VkSampleCountFlagBits samples;
+    VkAttachmentLoadOp colorLoad, depthLoad;
+    bool operator==(const PassKey& o) const {
+        return color == o.color && depth == o.depth && samples == o.samples && colorLoad == o.colorLoad && depthLoad == o.depthLoad;
+    }
+};
+std::mutex s_passMutex;  // compile threads make pipelines
+std::vector<std::pair<PassKey, VkRenderPass>> s_passes;  // a handful
+struct PassFramebuffer {
+    VkImageView color, depth;
+    uint32_t w, h;
+    VkFramebuffer fb;
+};
+std::vector<PassFramebuffer> s_passFramebuffers;  // the GL thread's
+
+VkRenderPass renderPassFor(VkFormat color, VkFormat depth, VkSampleCountFlagBits samples,
+                           VkAttachmentLoadOp colorLoad = VK_ATTACHMENT_LOAD_OP_LOAD,
+                           VkAttachmentLoadOp depthLoad = VK_ATTACHMENT_LOAD_OP_LOAD) {
+    if (!color) colorLoad = VK_ATTACHMENT_LOAD_OP_LOAD;
+    if (!depth) depthLoad = VK_ATTACHMENT_LOAD_OP_LOAD;
+    const PassKey key{color, depth, samples, colorLoad, depthLoad};
+    std::lock_guard<std::mutex> lk(s_passMutex);
+    for (const auto& p : s_passes)
+        if (p.first == key) return p.second;
+    // use() has put the images in these layouts, and orders the pass among their other uses
+    VkAttachmentDescription at[2]{};
+    VkAttachmentReference cr{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}, dr{0, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+    uint32_t n = 0;
+    const auto attach = [&](VkFormat format, VkAttachmentLoadOp load, VkImageLayout layout) {
+        VkAttachmentDescription& a = at[n];
+        a.format = format;
+        a.samples = samples;
+        a.loadOp = load;
+        a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        a.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        a.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        a.initialLayout = a.finalLayout = layout;
+        return n++;
+    };
+    if (color) cr.attachment = attach(color, colorLoad, cr.layout);
+    if (depth) dr.attachment = attach(depth, depthLoad, dr.layout);
+    VkSubpassDescription sp{};
+    sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    sp.colorAttachmentCount = color ? 1 : 0;
+    sp.pColorAttachments = color ? &cr : nullptr;
+    sp.pDepthStencilAttachment = depth ? &dr : nullptr;
+    VkRenderPassCreateInfo ci{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    ci.attachmentCount = n;
+    ci.pAttachments = at;
+    ci.subpassCount = 1;
+    ci.pSubpasses = &sp;
+    VkRenderPass pass = VK_NULL_HANDLE;
+    const VkResult r = vkCreateRenderPass(D.dev, &ci, nullptr, &pass);
+    if (r != VK_SUCCESS) fatal("could not make a Vulkan render pass (%d)", int(r));
+    s_passes.emplace_back(key, pass);
+    return pass;
+}
+
+void beginPass(const RenderTarget& rt, const VkRenderingAttachmentInfo& ca, const VkRenderingAttachmentInfo& da) {
+    const VkImageView cv = rt.color ? ca.imageView : VK_NULL_HANDLE, dv = rt.depth ? da.imageView : VK_NULL_HANDLE;
+    const VkRenderPass pass = renderPassFor(rt.color ? rt.color->format : VK_FORMAT_UNDEFINED,
+                                            rt.depth ? rt.depth->format : VK_FORMAT_UNDEFINED,
+                                            rt.color ? rt.color->samples : rt.depth->samples, ca.loadOp, da.loadOp);
+    VkFramebuffer fb = VK_NULL_HANDLE;
+    for (const PassFramebuffer& f : s_passFramebuffers)
+        if (f.color == cv && f.depth == dv && f.w == rt.w && f.h == rt.h) {
+            fb = f.fb;
+            break;
+        }
+    VkClearValue clears[2]{};
+    VkImageView views[2];
+    uint32_t n = 0;
+    if (cv) clears[n] = ca.clearValue, views[n++] = cv;
+    if (dv) clears[n] = da.clearValue, views[n++] = dv;
+    if (!fb) {
+        VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+        ci.renderPass = pass;
+        ci.attachmentCount = n;
+        ci.pAttachments = views;
+        ci.width = rt.w;
+        ci.height = rt.h;
+        ci.layers = 1;
+        const VkResult r = vkCreateFramebuffer(D.dev, &ci, nullptr, &fb);
+        if (r != VK_SUCCESS) fatal("could not make a Vulkan framebuffer (%d)", int(r));
+        s_passFramebuffers.push_back(PassFramebuffer{cv, dv, rt.w, rt.h, fb});
+    }
+    VkRenderPassBeginInfo bi{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+    bi.renderPass = pass;
+    bi.framebuffer = fb;
+    bi.renderArea = {{0, 0}, {rt.w, rt.h}};
+    bi.clearValueCount = n;
+    bi.pClearValues = clears;
+    vkCmdBeginRenderPass(mainCmd(), &bi, VK_SUBPASS_CONTENTS_INLINE);
+}
+
 void beginRendering(const RenderTarget& rt, const VkClearValue* clearColor, const VkClearValue* clearDepth) {
     if (s_rendering) endRendering();
     VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -98,7 +197,8 @@ void beginRendering(const RenderTarget& rt, const VkClearValue* clearColor, cons
     ri.colorAttachmentCount = rt.color ? 1 : 0;
     ri.pColorAttachments = rt.color ? &ca : nullptr;
     ri.pDepthAttachment = rt.depth ? &da : nullptr;
-    D.cmdBeginRendering(mainCmd(), &ri);
+    if (D.oldPasses) beginPass(rt, ca, da);
+    else D.cmdBeginRendering(mainCmd(), &ri);
     g_stats.renderPasses++;
     g_segmentPasses++;
     s_rendering = true;
@@ -444,7 +544,8 @@ VkPipeline buildPipeline(const VkShaderModule modules[3], const VertexLayout* vl
     ri.pColorAttachmentFormats = &color;
     ri.depthAttachmentFormat = VkFormat(k.depthFormat);
     VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-    ci.pNext = &ri;
+    if (D.oldPasses) ci.renderPass = renderPassFor(color, ri.depthAttachmentFormat, ms.rasterizationSamples);
+    else ci.pNext = &ri;
     ci.stageCount = ns;
     ci.pStages = stages;
     ci.pVertexInputState = &vi;
@@ -743,7 +844,7 @@ bool readRecipe(const Program* p, const std::string& b, VertexLayout& vl, PipeKe
         const int n = e ? atoi(e) : 0;
         return n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 1;
     }();
-    if (k.colorFormat && depth) k.samples = uint8_t(msaa);  // the EFB's
+    if (k.colorFormat && depth) k.samples = uint8_t(D.oldPasses ? 1 : msaa);  // the EFB's
     if (k.logic && !D.features.logicOp) return false;
     k.depthClamp = k.depthClamp && D.features.depthClamp;
     if (D.eds) k.cull = k.front = k.depthTest = k.depthWrite = k.depthCmp = 0;
@@ -1169,7 +1270,8 @@ VkPipeline clearPipeline(VkFormat color, VkFormat depth, VkSampleCountFlagBits s
     ri.pColorAttachmentFormats = &color;
     ri.depthAttachmentFormat = depth;
     VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-    ci.pNext = &ri;
+    if (D.oldPasses) ci.renderPass = renderPassFor(color, depth, samples);
+    else ci.pNext = &ri;
     ci.stageCount = 2;
     ci.pStages = st;
     ci.pVertexInputState = &vi;
@@ -1309,11 +1411,29 @@ VkPipeline makeFragmentLibrary(VkShaderModule fs, VkSampleCountFlagBits samples)
 void endRendering() {
     if (!s_rendering) return;
     endQueryPiece();
-    D.cmdEndRendering(mainCmd());
+    if (D.oldPasses) vkCmdEndRenderPass(mainCmd());
+    else D.cmdEndRendering(mainCmd());
     s_rendering = false;
 }
 
 bool renderingActive() { return s_rendering; }
+
+void dropFramebuffers(const std::vector<VkImageView>& views) {
+    if (s_passFramebuffers.empty()) return;
+    std::vector<VkFramebuffer> gone;
+    size_t keep = 0;
+    for (const PassFramebuffer& f : s_passFramebuffers) {
+        bool has = false;
+        for (VkImageView v : views) has = has || v == f.color || v == f.depth;
+        if (has) gone.push_back(f.fb);
+        else s_passFramebuffers[keep++] = f;
+    }
+    s_passFramebuffers.resize(keep);
+    if (!gone.empty())
+        deferDelete([gone] {
+            for (VkFramebuffer fb : gone) vkDestroyFramebuffer(D.dev, fb, nullptr);
+        });
+}
 
 void onSegmentStart() {
     s_rendering = false;
@@ -1325,7 +1445,14 @@ void beforeSubmit() {
     if (s_rendering) endRendering();
 }
 
+void destroyRenderPasses() {
+    for (const auto& p : s_passes) vkDestroyRenderPass(D.dev, p.second, nullptr);
+    s_passes.clear();
+}
+
 void destroyDrawObjects() {
+    for (const PassFramebuffer& f : s_passFramebuffers) vkDestroyFramebuffer(D.dev, f.fb, nullptr);
+    s_passFramebuffers.clear();
     if (s_recipeOut) fclose(s_recipeOut);
     s_recipeOut = nullptr;
     s_recipesLoaded = false;
@@ -1515,6 +1642,7 @@ GLAPI_FN(void, x_glGetIntegerv)(GLenum pname, GLint* v) {
     case GL_MAX_SAMPLES: {
         const VkSampleCountFlags c = D.props.limits.framebufferColorSampleCounts & D.props.limits.framebufferDepthSampleCounts;
         *v = 1;
+        if (D.oldPasses) break;  // no way to resolve multisampled depth
         for (int n = 64; n > 1; n >>= 1)
             if (c & VkSampleCountFlags(n)) {
                 *v = n;

@@ -2,7 +2,7 @@
 
 OrreDROID is the Android port of OrreiOS 0.6. It opens the same launcher pages and phone stylesheet in an Android WebView, with embedded Node Mobile running their backend. Colosseum and XD are separate arm64 libraries from the same game and host code, with SDL2 and the shared Vulkan renderer. Each game runs in a separate Android process and shares the launcher's private saves and settings directory.
 
-The launcher uses Android's file picker to import US revision 0 images. Expect about 1.4 GB of app storage per original image. The app requires Android 13 or later, a 64-bit ARM device and Vulkan 1.1 with dynamic rendering and timeline semaphores. The prebuilt Node Mobile 18.20.4 library has 4 KiB load segments. On a system that cannot load it, the app offers a basic launcher. The game libraries themselves have 16 KiB segment alignment.
+The launcher uses Android's file picker to import US revision 0 images. Expect about 1.4 GB of app storage per original image. The app requires Android 13 or later, a 64-bit ARM device and Vulkan 1.1 (without dynamic rendering there is no MSAA). The prebuilt Node Mobile 18.20.4 library has 4 KiB load segments. On a system that cannot load it, the app offers a basic launcher. The game libraries themselves have 16 KiB segment alignment.
 
 ## Local build
 

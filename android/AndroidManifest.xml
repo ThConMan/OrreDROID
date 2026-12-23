@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <application android:label="OrreDROID" android:icon="@drawable/ic_launcher" android:allowBackup="false"
+        android:appCategory="game" android:isGame="true"
         android:networkSecurityConfig="@xml/network_security"
         android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".WebLauncherActivity" android:exported="true" android:launchMode="singleTask"

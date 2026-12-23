@@ -1602,10 +1602,15 @@ int GXPC_InitAuto(float efbScale) {
             // close; say why and stop instead. --headless / SMS_HEADLESS=1
             // still run without a window.
             char msg[512];
+#ifdef __ANDROID__
+            snprintf(msg, sizeof msg, "%s can't draw on this phone (%s).\n\nPlease export the game log and send it, so it can be fixed.",
+                     s_title.c_str(), s_windowError);
+#else
             snprintf(msg, sizeof msg,
                      "%s could not open its window (%s).\n\nUpdating your graphics drivers, or "
                      "setting SDL_VIDEODRIVER=x11 or =wayland, may help.",
                      s_title.c_str(), s_windowError);
+#endif
             logmsg("no window could be opened on this display (%s); exiting", s_windowError);
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, s_title.c_str(), msg, nullptr);
 #ifdef __ANDROID__

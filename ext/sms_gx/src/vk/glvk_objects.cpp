@@ -883,6 +883,7 @@ void blitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLin
                 const int32_t x0 = std::max(0, std::max(sx0, dx0)), y0 = std::max(0, std::max(sy0, dy0));
                 const int32_t x1 = std::min(std::min(sx1, sw), dw), y1 = std::min(std::min(sy1, sh), dh);
                 if (sx0 != dx0 || sy0 != dy0 || x1 <= x0 || y1 <= y0) continue;  // the EFB resolves in place
+                if (D.oldPasses) continue;                                       // (no MSAA then: GL_MAX_SAMPLES)
                 VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
                 da.imageView = imageView(src, sl, 1);
                 da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
@@ -1022,7 +1023,7 @@ void recycle() {
     size_t keep = 0;
     for (const Retired& r : s_retired) {
         if (r.serial <= D.completed) {
-            D.resetQueryPool(D.dev, poolOf(r.slot), r.slot % kPerPool, 1);
+            resetQueries(poolOf(r.slot), r.slot % kPerPool, 1);
             s_freeSlots.push_back(r.slot);
         } else {
             s_retired[keep++] = r;
@@ -1044,7 +1045,7 @@ uint32_t allocSlot() {
             ci.queryCount = kPerPool;
             VkQueryPool pool = VK_NULL_HANDLE;
             if (vkCreateQueryPool(D.dev, &ci, nullptr, &pool) == VK_SUCCESS) {
-                D.resetQueryPool(D.dev, pool, 0, kPerPool);
+                resetQueries(pool, 0, kPerPool);
                 s_pools.push_back(pool);
             }
         }

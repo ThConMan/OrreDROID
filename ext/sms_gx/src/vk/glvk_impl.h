@@ -89,6 +89,9 @@ struct Device {
     bool displayTiming = false;    // VK_GOOGLE_display_timing: which presents the compositor has shown (MoltenVK)
     bool deviceFault = false;      // VK_EXT_device_fault: what the driver knows of a lost device's fault
     bool hostQueryReset = true;
+    // What a Vulkan 1.1 driver may lack (Android phones with an older one: Mali-G57 on a Helio G99), done the old way:
+    bool oldPasses = false;   // no dynamic rendering: render pass and framebuffer objects (glvk_draw.cpp), no MSAA
+    bool oldFences = false;   // no timeline semaphores: a fence for each submit (glvk_device.cpp)
     PFN_vkCmdBeginRendering cmdBeginRendering = nullptr;
     PFN_vkCmdEndRendering cmdEndRendering = nullptr;
     PFN_vkCmdPushDescriptorSetKHR cmdPushDescriptorSet = nullptr;
@@ -131,6 +134,8 @@ void savePipelineCacheWhenQuiet();  // each present, without pipeline libraries
 // The serial the commands being recorded now will signal.
 inline uint64_t currentSerial() { return D.submitted + 1; }
 uint64_t pollCompleted();
+// Slots of an occlusion query pool made ready to use again (none in use by the GPU).
+void resetQueries(VkQueryPool pool, uint32_t first, uint32_t count);
 // Waits until `serial` has finished, submitting the current segment first if
 // it is that one.
 void waitSerial(uint64_t serial);
@@ -480,6 +485,8 @@ void resizeBackbuffer(uint32_t w, uint32_t h);
 
 // ------------------------------------------------------------------ helpers (glvk_gl.cpp)
 void endRendering();
+void dropFramebuffers(const std::vector<VkImageView>& views);  // D.oldPasses: before these views go
+void destroyRenderPasses();
 bool renderingActive();
 void onSegmentStart();  // a new main command buffer: forget what was bound in the last
 void beforeSubmit();    // ends rendering and the open query piece

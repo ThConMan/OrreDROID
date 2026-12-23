@@ -55,6 +55,9 @@ enum { TS_READY = 1, TS_RUNNING = 2, TS_WAITING = 4, TS_MORIBUND = 8, TS_CANCELL
 typedef struct HThread {
     gptr guest;          /* OSThread* */
     pthread_t pt;
+#if COLO_ANDROID
+    volatile int tid;    /* the system's number for it, once it runs (fullspeed.h) */
+#endif
     pthread_cond_t cv;
     s32 prio;
     int state;
@@ -541,6 +544,9 @@ static void* thread_main(void* p)
 {
     HThread* t = p;
     self = t;
+#if COLO_ANDROID
+    t->tid = gettid();
+#endif
     pthread_mutex_lock(&L);
     if (colo_setjmp(t->exit_jb)) {   /* cancelled (wait_turn): the slot is free once this thread is gone */
         self->state = 0;
@@ -943,6 +949,9 @@ static void* boot_main(void* p)
 {
     HThread* t = p;
     self = t;
+#if COLO_ANDROID
+    self->tid = gettid();
+#endif
     pthread_mutex_lock(&L);
     cur = t; t->state = TS_RUNNING;
     pthread_mutex_unlock(&L);
@@ -1212,6 +1221,9 @@ static void calls_log(const char* who, const Calls* c)
     }
     colo_log("  %s: %s\n", who, line);
 }
+#if COLO_ANDROID
+#include "fullspeed.h"
+#endif
 static void* freeze_thread(void* p)
 {
     extern unsigned int GXPC_FrameCount(void);
@@ -1269,10 +1281,17 @@ static void* freeze_thread(void* p)
         }
         for (int i = 0; i < KINDS; i++) spent[i] = sms_gx_spent(i);
         usual += (held - usual) / 30;
+#if COLO_ANDROID
+        { HThread* c = cur; if (c && f == last + 1) fs_frame(c->tid, held); }
+#endif
         looked = 0; last = f; shown = stuck_now();
         if (now - since >= 30) {
             extern unsigned colo_audio_gaps(void);   /* audio.c */
-            colo_log("speed: %.1f frames a second of %d, the longest %.0f ms, %d over 50 ms, %u gaps in the sound\n", (f - first) / (now - since), colo_fps(), worst * 1000, slow, colo_audio_gaps());
+            char where[160] = "";
+#if COLO_ANDROID
+            fs_tell(where, sizeof where);
+#endif
+            colo_log("speed: %.1f frames a second of %d, the longest %.0f ms, %d over 50 ms, %u gaps in the sound%s\n", (f - first) / (now - since), colo_fps(), worst * 1000, slow, colo_audio_gaps(), where);
             since = now; first = f; worst = 0; slow = 0;
         }
     }

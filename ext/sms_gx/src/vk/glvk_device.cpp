@@ -235,6 +235,84 @@ void flushRings() {
             if (b.serial == currentSerial()) vmaFlushAllocation(D.vma, b.alloc, 0, b.used);
 }
 
+// ---- what has finished
+// A timeline semaphore counts the submits as they finish. Without one (D.oldFences) each submit has a fence: they
+// signal in the order of the submits. FrameWatch's thread waits on them too, so a fence isn't reset while it may be.
+struct FenceLine {
+    std::mutex mu;
+    std::deque<std::pair<uint64_t, VkFence>> busy;
+    std::vector<VkFence> idle, limbo;  // limbo: signalled while something waited
+    uint64_t done = 0;
+    int waiting = 0;
+};
+FenceLine s_fences;
+
+VkFence fenceFor(uint64_t serial) {
+    std::lock_guard<std::mutex> lk(s_fences.mu);
+    VkFence f = VK_NULL_HANDLE;
+    if (!s_fences.idle.empty()) {
+        f = s_fences.idle.back();
+        s_fences.idle.pop_back();
+        vkResetFences(D.dev, 1, &f);
+    } else {
+        VkFenceCreateInfo ci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        const VkResult r = vkCreateFence(D.dev, &ci, nullptr, &f);
+        if (r != VK_SUCCESS) fatal("could not make a Vulkan fence (%d)", int(r));
+    }
+    s_fences.busy.emplace_back(serial, f);
+    return f;
+}
+
+bool finishedCount(uint64_t* v) {
+    if (!D.oldFences) return D.getSemaphoreCounterValue(D.dev, D.timeline, v) == VK_SUCCESS;
+    std::lock_guard<std::mutex> lk(s_fences.mu);
+    while (!s_fences.busy.empty() && vkGetFenceStatus(D.dev, s_fences.busy.front().second) == VK_SUCCESS) {
+        s_fences.done = s_fences.busy.front().first;
+        (s_fences.waiting ? s_fences.limbo : s_fences.idle).push_back(s_fences.busy.front().second);
+        s_fences.busy.pop_front();
+    }
+    *v = s_fences.done;
+    return true;
+}
+
+VkResult waitFinished(uint64_t serial, uint64_t ns) {
+    if (!D.oldFences) {
+        VkSemaphoreWaitInfo wi{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+        wi.semaphoreCount = 1;
+        wi.pSemaphores = &D.timeline;
+        wi.pValues = &serial;
+        return D.waitSemaphores(D.dev, &wi, ns);
+    }
+    VkFence f = VK_NULL_HANDLE;
+    {
+        std::lock_guard<std::mutex> lk(s_fences.mu);
+        for (const auto& b : s_fences.busy)
+            if (b.first >= serial) {
+                f = b.second;
+                break;
+            }
+        if (!f) return VK_SUCCESS;
+        s_fences.waiting++;
+    }
+    const VkResult r = vkWaitForFences(D.dev, 1, &f, VK_TRUE, ns);
+    std::lock_guard<std::mutex> lk(s_fences.mu);
+    if (--s_fences.waiting == 0) {
+        s_fences.idle.insert(s_fences.idle.end(), s_fences.limbo.begin(), s_fences.limbo.end());
+        s_fences.limbo.clear();
+    }
+    return r;
+}
+
+void destroyFences() {  // the device is idle
+    for (const auto& b : s_fences.busy) vkDestroyFence(D.dev, b.second, nullptr);
+    for (VkFence f : s_fences.idle) vkDestroyFence(D.dev, f, nullptr);
+    for (VkFence f : s_fences.limbo) vkDestroyFence(D.dev, f, nullptr);
+    s_fences.busy.clear();
+    s_fences.idle.clear();
+    s_fences.limbo.clear();
+    s_fences.done = 0;
+}
+
 // Ends and submits the segment's command buffers, signalling the next serial
 // (and `signal`, after waiting for `wait`, for presenting).
 uint32_t s_drawsSinceSubmit = 0;
@@ -272,7 +350,7 @@ void submitSegment(VkSemaphore wait, VkPipelineStageFlags waitStage, VkSemaphore
     ti.signalSemaphoreValueCount = signal ? 2 : 1;
     ti.pSignalSemaphoreValues = signalValues;
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-    si.pNext = &ti;
+    if (!D.oldFences) si.pNext = &ti;
     si.waitSemaphoreCount = wait ? 1 : 0;
     si.pWaitSemaphores = &wait;
     si.pWaitDstStageMask = &waitStage;
@@ -280,10 +358,14 @@ void submitSegment(VkSemaphore wait, VkPipelineStageFlags waitStage, VkSemaphore
     si.pCommandBuffers = cbs;
     si.signalSemaphoreCount = signal ? 2 : 1;
     si.pSignalSemaphores = signals;
+    if (D.oldFences) {
+        si.signalSemaphoreCount = signal ? 1 : 0;
+        si.pSignalSemaphores = &signal;
+    }
     VkResult r;
     {
         Busy busy("vkQueueSubmit");
-        r = vkQueueSubmit(D.queue, 1, &si, VK_NULL_HANDLE);
+        r = vkQueueSubmit(D.queue, 1, &si, D.oldFences ? fenceFor(serial) : VK_NULL_HANDLE);
     }
     // SMS_TEST_DEVICE_LOST=n (a test aid): the nth submit is taken as the device lost, as a driver reset leaves it
     static const long s_testLost = getenv("SMS_TEST_DEVICE_LOST") ? atol(getenv("SMS_TEST_DEVICE_LOST")) : 0;
@@ -574,7 +656,7 @@ void savePipelineCacheWhenQuiet() {
 // ------------------------------------------------------------------ serials
 uint64_t pollCompleted() {
     uint64_t v = 0;
-    if (D.getSemaphoreCounterValue(D.dev, D.timeline, &v) == VK_SUCCESS && v > D.completed) D.completed = v;
+    if (finishedCount(&v) && v > D.completed) D.completed = v;
     return D.completed;
 }
 
@@ -584,15 +666,11 @@ void waitSerial(uint64_t serial) {
     if (serial <= D.completed) return;
     if (serial > D.submitted) submit();
     if (serial > D.submitted) serial = D.submitted;
-    VkSemaphoreWaitInfo wi{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
-    wi.semaphoreCount = 1;
-    wi.pSemaphores = &D.timeline;
-    wi.pValues = &serial;
     const double t0 = now();
     VkResult r;
     {
         Busy busy("waiting for the GPU");
-        r = D.waitSemaphores(D.dev, &wi, 10ull * 1000 * 1000 * 1000);
+        r = waitFinished(serial, 10ull * 1000 * 1000 * 1000);
     }
     g_stats.waitSeconds += now() - t0;
     if (r == VK_TIMEOUT) logmsg("Vulkan: the GPU took over 10 seconds for one segment");
@@ -610,10 +688,15 @@ struct FrameWatch {
     std::mutex mu;
     std::condition_variable cv;
     uint64_t serial = 0;  // the last frame presented, 0 once it is seen to
+    int64_t sent = 0, last = 0;      // when it was given to the GPU, and when the one before was done
+    std::atomic<int64_t> busy{0};    // the GPU's time on frames so far, as near as this tells
     bool quit = false;
     void frame(uint64_t s) {
         std::lock_guard<std::mutex> lk(mu);
         serial = s;
+        timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        sent = int64_t(t.tv_sec) * 1000000000 + t.tv_nsec;
         if (!thread.joinable()) thread = std::thread([this] { run(); });
         cv.notify_one();
     }
@@ -623,16 +706,16 @@ struct FrameWatch {
             cv.wait(lk, [this] { return quit || serial; });
             if (quit) return;
             uint64_t s = serial;
+            const int64_t from = sent;
             serial = 0;
             lk.unlock();
-            VkSemaphoreWaitInfo wi{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
-            wi.semaphoreCount = 1;
-            wi.pSemaphores = &D.timeline;
-            wi.pValues = &s;
-            if (D.waitSemaphores(D.dev, &wi, 200ull * 1000 * 1000) == VK_SUCCESS) {
+            if (waitFinished(s, 200ull * 1000 * 1000) == VK_SUCCESS) {
                 timespec t;
                 clock_gettime(CLOCK_MONOTONIC, &t);
-                colo_display_frame_done(int64_t(t.tv_sec) * 1000000000 + t.tv_nsec, 0.45);
+                const int64_t at = int64_t(t.tv_sec) * 1000000000 + t.tv_nsec;
+                busy += at - std::max(from, last);
+                last = at;
+                colo_display_frame_done(at, 0.45);
             }
             lk.lock();
         }
@@ -649,6 +732,7 @@ struct FrameWatch {
     }
 };
 FrameWatch s_frameWatch;
+extern "C" double sms_gx_gpu_busy(void) { return double(s_frameWatch.busy.load()) / 1e9; }
 #endif
 
 // The driver reset the graphics card (Windows does when it stops answering,
@@ -668,7 +752,7 @@ void deviceLost(const char* call) {
 #endif
         const double t = now();
         uint64_t done = D.completed, v = 0;  // a lost device may count on past the last serial
-        if (D.getSemaphoreCounterValue(D.dev, D.timeline, &v) == VK_SUCCESS && v > done && v <= D.submitted) done = v;
+        if (finishedCount(&v) && v > done && v <= D.submitted) done = v;
         const Segment* oldest = nullptr;
         uint32_t unfinished = 0;
         for (const Segment* s : s_busy)
@@ -812,6 +896,12 @@ VkCommandBuffer uploadCmd() {
         s_cur->uploadBegun = true;
     }
     return s_cur->upload;
+}
+
+void resetQueries(VkQueryPool pool, uint32_t first, uint32_t count) {
+    // without host query reset, in the upload commands: outside any render pass, before the main ones
+    if (D.hostQueryReset) D.resetQueryPool(D.dev, pool, first, count);
+    else vkCmdResetQueryPool(uploadCmd(), pool, first, count);
 }
 
 // ------------------------------------------------------------------ rings
@@ -1095,6 +1185,7 @@ void destroyImageLater(Image* img) {
     for (auto& kv : img->views) views.push_back(kv.second);
     const bool owned = img->owned;
     delete img;
+    dropFramebuffers(views);
     deferDelete([image, alloc, views, owned] {
         for (VkImageView v : views) vkDestroyImageView(D.dev, v, nullptr);
         if (owned) vmaDestroyImage(D.vma, image, alloc);
@@ -1166,6 +1257,20 @@ static void fail(const char* fmt, ...) {
     logmsg("Vulkan: %s", s_failure);
 }
 
+// What a Vulkan 1.1 driver may lack and glvk has an older way for: "passes" (dynamic rendering), "fences" (timeline
+// semaphores), "queries" (host query reset) and "clip" (clip distances). SMS_VK_OLD names those to do the old way
+// anywhere, or 1 for all of them, to try them on a GPU that has it all.
+static bool forcedOld(const char* what) {
+    const char* e = getenv("SMS_VK_OLD");
+    return e && (!strcmp(e, "1") || strstr(e, what));
+}
+#ifdef __ANDROID__
+// The phone's own driver is refused rather than used the old way: the app has a newer one for this GPU to try first.
+static bool s_newWaysOnly = false;
+#else
+static const bool s_newWaysOnly = false;
+#endif
+
 // Picks the best GPU. Each one it turns down is logged with the reason; when
 // none is left, the first of those reasons is failure().
 static bool pickDevice(VkSurfaceKHR surface, bool wantSwapchain) {
@@ -1222,8 +1327,8 @@ static bool pickDevice(VkSurfaceKHR surface, bool wantSwapchain) {
         std::vector<VkExtensionProperties> exts(en);
         vkEnumerateDeviceExtensionProperties(devs[i], nullptr, &en, exts.data());
         const char* missing = wantSwapchain && !hasExtension(exts, VK_KHR_SWAPCHAIN_EXTENSION_NAME) ? "swapchains"
-            : p.apiVersion < VK_API_VERSION_1_3 && !hasExtension(exts, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) ? "dynamic rendering"
-            : p.apiVersion < VK_API_VERSION_1_2 && !hasExtension(exts, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME) ? "timeline semaphores"
+            : s_newWaysOnly && p.apiVersion < VK_API_VERSION_1_3 && !hasExtension(exts, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) ? "dynamic rendering"
+            : s_newWaysOnly && p.apiVersion < VK_API_VERSION_1_2 && !hasExtension(exts, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME) ? "timeline semaphores"
             : nullptr;
         if (missing) {
             reject(std::string("no ") + missing);
@@ -1366,7 +1471,10 @@ bool init(const InitInfo& info) {
     const bool hasSpare = spare && *spare;
     std::string phones;  // why the phone's own can't be used
     if (hasSpare) {
-        if (!driverTest() && initOnce(info)) return true;
+        s_newWaysOnly = true;
+        const bool own = !driverTest() && initOnce(info);
+        s_newWaysOnly = false;
+        if (own) return true;
         phones = driverTest() ? "SMS_VK_DRIVER_TEST" : s_failure;
         logmsg("Vulkan: the phone's driver can't run the game (%s); trying the app's own", phones.c_str());
         s_sc.format = VK_FORMAT_UNDEFINED;
@@ -1382,10 +1490,6 @@ bool init(const InitInfo& info) {
         s_ownDriver = s_ownStarting = false;
         s_sc.format = VK_FORMAT_UNDEFINED;
         driverState((std::string("failed: ") + s_failure).c_str());
-        if (hasSpare && !driverTest()) {
-            snprintf(s_failure, sizeof s_failure, "%s", phones.c_str());
-            return false;
-        }
     }
 #endif
     return initOnce(info);
@@ -1534,13 +1638,13 @@ static bool initOnce(const InitInfo& info) {
     const bool pushDescriptors = add(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
     if (info.sdlWindow) add(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     const bool core12 = D.apiVersion >= VK_API_VERSION_1_2, core13 = D.apiVersion >= VK_API_VERSION_1_3;
-    if (!core13) {
-        add(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
+    bool dynamicExt = false, timelineExt = false;
+    if (!core13 && !forcedOld("passes") && (dynamicExt = add(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME))) {
         add(VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME);
         add(VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME);
     }
     if (!core12) {
-        add(VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME);
+        timelineExt = add(VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME);
         D.hostQueryReset = add(VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME);
     }
     const bool edsExt = !core13 && add(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
@@ -1578,11 +1682,11 @@ static bool initOnce(const InitInfo& info) {
     };
     if (core12) chain(&f12, &f12.pNext);
     else {
-        chain(&fts, &fts.pNext);
+        if (timelineExt) chain(&fts, &fts.pNext);
         if (D.hostQueryReset) chain(&fhq, &fhq.pNext);
     }
     if (core13) chain(&f13, &f13.pNext);
-    else chain(&fdr, &fdr.pNext);
+    else if (dynamicExt) chain(&fdr, &fdr.pNext);
     if (edsExt) chain(&feds, &feds.pNext);
     if (clipCtl) chain(&fcc, &fcc.pNext);
     if (D.portability) chain(&fps, &fps.pNext);
@@ -1631,30 +1735,36 @@ static bool initOnce(const InitInfo& info) {
         D.noLodBias = true;
         logmsg("Vulkan: SMS_VK_PORTABILITY_TEST: no geometry shaders, logic ops or sampler LOD bias, float depth");
     }
+    if (forcedOld("clip")) en0.shaderClipDistance = VK_FALSE;
+    if (!en0.shaderClipDistance) en0.depthClamp = VK_FALSE;  // depth clipping then stands in for the clip distances
     D.features = en0;
-    bool ok = true;
     if (core12) {
-        ok = ok && f12.timelineSemaphore;
-        D.hostQueryReset = f12.hostQueryReset;
+        D.oldFences = !f12.timelineSemaphore || forcedOld("fences");
+        D.hostQueryReset = f12.hostQueryReset && !forcedOld("queries");
         VkPhysicalDeviceVulkan12Features keep{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
         keep.pNext = f12.pNext;
-        keep.timelineSemaphore = VK_TRUE;
-        keep.hostQueryReset = f12.hostQueryReset;
+        keep.timelineSemaphore = !D.oldFences;
+        keep.hostQueryReset = D.hostQueryReset;
         f12 = keep;
     } else {
-        ok = ok && fts.timelineSemaphore;
-        D.hostQueryReset = D.hostQueryReset && fhq.hostQueryReset;
+        D.oldFences = !fts.timelineSemaphore || forcedOld("fences");
+        fts.timelineSemaphore = !D.oldFences;
+        D.hostQueryReset = D.hostQueryReset && fhq.hostQueryReset && !forcedOld("queries");
     }
     if (core13) {
-        ok = ok && f13.dynamicRendering;
+        D.oldPasses = !f13.dynamicRendering || forcedOld("passes");
         VkPhysicalDeviceVulkan13Features keep{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         keep.pNext = f13.pNext;
-        keep.dynamicRendering = VK_TRUE;
+        keep.dynamicRendering = !D.oldPasses;
         f13 = keep;
         D.eds = true;  // core in 1.3
     } else {
-        ok = ok && fdr.dynamicRendering;
+        D.oldPasses = !fdr.dynamicRendering;
         D.eds = edsExt && feds.extendedDynamicState;
+    }
+    if (D.oldPasses) {  // pipeline libraries are only made for dynamic rendering
+        D.gpl = false;
+        fgpl.graphicsPipelineLibrary = VK_FALSE;
     }
     // Qualcomm's own driver (Android's Adreno GPUs) offers extended dynamic
     // state but now and then draws with the wrong cull, front face or depth
@@ -1685,16 +1795,10 @@ static bool initOnce(const InitInfo& info) {
     D.depthClipControl = clipCtl && fcc.depthClipControl;
     if (faultExt && ffault.deviceFault) D.deviceFault = add(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
     ffault.deviceFaultVendorBinary = VK_FALSE;
-    if (!ok) {
-        fail("%s lacks timeline semaphores or dynamic rendering", D.name);
-        shutdown();
-        return false;
-    }
-    if (!D.hostQueryReset) {
-        fail("%s lacks host query reset", D.name);
-        shutdown();
-        return false;
-    }
+    if (D.oldPasses || D.oldFences || !D.hostQueryReset || !D.features.shaderClipDistance)
+        logmsg("Vulkan: done the older way on this driver:%s%s%s%s", D.oldPasses ? " render passes (no MSAA)" : "",
+               D.oldFences ? " fences" : "", D.hostQueryReset ? "" : " query resets",
+               D.features.shaderClipDistance ? "" : " depth clipping");
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     qci.queueFamilyIndex = D.queueFamily;
@@ -1731,7 +1835,7 @@ static bool initOnce(const InitInfo& info) {
                 D.cmdSetDepthCompareOp && D.cmdSetPrimitiveTopology;
     }
     D.gpl = D.gpl && D.eds;  // the libraries leave cull, front face and depth to dynamic state
-    if (!D.cmdBeginRendering || !D.waitSemaphores) {
+    if ((!D.oldPasses && !D.cmdBeginRendering) || (!D.oldFences && !D.waitSemaphores)) {
         fail("%s is missing entry points it reported", D.name);
         shutdown();
         return false;
@@ -1775,7 +1879,7 @@ static bool initOnce(const InitInfo& info) {
     stci.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
     VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     sci.pNext = &stci;
-    vkCreateSemaphore(D.dev, &sci, nullptr, &D.timeline);
+    if (!D.oldFences) vkCreateSemaphore(D.dev, &sci, nullptr, &D.timeline);
 
     chooseDepthFormat();
     if (emulate) {
@@ -1918,6 +2022,8 @@ void shutdown() {
         if (D.setLayout) vkDestroyDescriptorSetLayout(D.dev, D.setLayout, nullptr);
         if (D.pipelineCache) vkDestroyPipelineCache(D.dev, D.pipelineCache, nullptr);
         if (D.timeline) vkDestroySemaphore(D.dev, D.timeline, nullptr);
+        destroyFences();
+        destroyRenderPasses();
         for (VmaPool& pool : D.hostPools)
             if (pool) vmaDestroyPool(D.vma, pool), pool = VK_NULL_HANDLE;
         if (D.vma) vmaDestroyAllocator(D.vma);

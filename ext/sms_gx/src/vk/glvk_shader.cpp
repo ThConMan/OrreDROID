@@ -346,6 +346,16 @@ namespace {
 
 std::atomic<bool> s_toldLines{false};
 
+// Without clip distances (Mali GPUs) the shaders leave them out, and Vulkan's own depth clip, which is kept on then
+// (glvk_device.cpp), does the same work: each is set in a statement of its own.
+void dropClipDistances(std::string& src) {
+    for (size_t at; (at = src.find("gl_ClipDistance[")) != std::string::npos;) {
+        const size_t end = src.find(';', at);
+        if (end == std::string::npos) return;
+        src.erase(at, end + 1 - at);
+    }
+}
+
 void compileLink(const LinkInputs& in, LinkOutput& o) {
     bool present[3] = {!in.src[0].empty(), !in.src[1].empty(), !in.src[2].empty()};
     if (!present[0] || !present[2]) {
@@ -370,6 +380,7 @@ void compileLink(const LinkInputs& in, LinkOutput& o) {
     for (int s = 0; s < 3 && ok; s++) {
         if (!present[s]) continue;
         srcs[s] = prepare(in.src[s], kLang[s], o.hasGeometry, lineFallback);
+        if (!D.features.shaderClipDistance) dropClipDistances(srcs[s]);
         shaders[s] = new glslang::TShader(kLang[s]);
         const char* str = srcs[s].c_str();
         shaders[s]->setStrings(&str, 1);
