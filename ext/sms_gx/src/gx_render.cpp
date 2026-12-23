@@ -174,7 +174,7 @@ static int s_msaa = 0;
 static GLuint s_efbResolveFbo, s_efbMsColor, s_efbMsDepth;
 static GLuint s_vao;
 static GLuint s_copyProg, s_copyVao;
-static GLint s_copyUMode, s_copyURect, s_copyUAlphaOne, s_copyUSrc;
+static GLint s_copyUMode, s_copyURect, s_copyUAlphaOne, s_copyUSrc, s_copyUSoft, s_copyUSoftBy;
 static GLuint s_tmpFbo;
 static GLuint s_overlayTex[OVERLAY_SLOTS];
 static int s_overlayW[OVERLAY_SLOTS], s_overlayH[OVERLAY_SLOTS];
@@ -468,6 +468,8 @@ uniform sampler2D u_depth;
 uniform int u_mode;     // bit 5: depth copy, bit 4: intensity (YUV) conversion, bits 0-3: format
 uniform int u_alphaOne; // EFB pixel format has no alpha
 uniform vec4 u_src;     // a full-size copy (z > 0): its left and top edges and EFB pixels per texel, in EFB pixels
+uniform vec4 u_soft;    // a shadow's copy (z > 0): the centres of the first and last EFB pixels it may read
+uniform float u_softBy; // and how far its taps are from each texel's centre, in EFB pixels
 in vec2 v_uv;
 out vec4 o_color;
 float q(float v, float bits) { float m = exp2(bits) - 1.0; return floor(v * m + 0.5) / m; }
@@ -482,7 +484,16 @@ ivec2 srcPixel(ivec2 size) {
 }
 vec4 colourAt() { return u_src.z > 0.0 ? texelFetch(u_color, srcPixel(textureSize(u_color, 0)), 0) : texture(u_color, v_uv); }
 float depthAt() { return u_src.z > 0.0 ? texelFetch(u_depth, srcPixel(textureSize(u_depth, 0)), 0).r : texture(u_depth, v_uv).r; }
+// A character's shadow is drawn in one flat colour, so its image has hard steps for edges, and stretched along
+// the ground they jump from frame to frame. Four filtered taps around each texel give it a ramp for an edge.
+float softTap(vec2 at) { return texture(u_color, clamp(at, u_soft.xy, u_soft.zw) / vec2(textureSize(u_color, 0))).r; }
+float softAt() {
+  vec2 at = u_src.xy + (floor(gl_FragCoord.xy) + 0.5) * u_src.zw;
+  return 0.25 * (softTap(at + vec2(-u_softBy, -u_softBy)) + softTap(at + vec2(u_softBy, -u_softBy)) +
+                 softTap(at + vec2(-u_softBy, u_softBy)) + softTap(at + vec2(u_softBy, u_softBy)));
+}
 void main() {
+  if (u_soft.z > 0.0) { o_color = vec4(softAt()); return; }
   int f = u_mode & 15;
   if ((u_mode & 32) != 0) {
     uint z = uint(clamp(depthAt(), 0.0, 1.0) * 16777215.0);
@@ -1497,6 +1508,8 @@ void rendererInit(float efbScale) {
     s_copyUMode = glGetUniformLocation(s_copyProg, "u_mode");
     s_copyURect = glGetUniformLocation(s_copyProg, "u_rect");
     s_copyUAlphaOne = glGetUniformLocation(s_copyProg, "u_alphaOne");
+    s_copyUSoft = glGetUniformLocation(s_copyProg, "u_soft");
+    s_copyUSoftBy = glGetUniformLocation(s_copyProg, "u_softBy");
     s_copyUSrc = glGetUniformLocation(s_copyProg, "u_src");
     s_encProg = compileProgram(kCopyVs, kEncodeFs);
     glUseProgram(s_encProg);
@@ -3622,6 +3635,17 @@ static void keepToPainted(float& at, float& size, int n, int lo, int hi) {
     size = end - at;
 }
 
+// SMS_GX_SOFT_SHADOWS=0: the characters' shadows with the game's own hard edges; another number: how wide the
+// ramp is, in tenths of the usual one
+static int softShadowTenths() {
+    static int v = -1;
+    if (v < 0) { const char* e = getenv("SMS_GX_SOFT_SHADOWS"); v = e && *e ? std::max(atoi(e), 0) : 10; }
+    return v;
+}
+static bool softShadows() { return softShadowTenths() > 0; }
+// px: EFB pixels per pixel of the game's own frame
+static float softShadowReach(float px) { return std::min(std::max(0.5f * px, 0.5f), 1.5f) * float(softShadowTenths()) / 10.0f; }
+
 static void copyEfb(uint32_t ctrl) {
     GxTimer timer;
     GxTimer tc(&s_copySeconds);
@@ -3730,6 +3754,9 @@ static void copyEfb(uint32_t ctrl) {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
         }
         uint32_t mode = fmt | (intensity ? 16u : 0u) | (zcopy ? 32u : 0u);
+        // R4 is what the games' library copies its characters' shadows as (HSD_ShadowInit), and nothing else does
+        const bool soft = softShadows() && mode == 0 && !half && !s_split.on && gw >= 128 && h >= 128 && ow == fullOw && oh == fullOh;
+        if (soft) mode |= COPY_SOFT;
         efbCopyRegister(dest, tex, ow, oh, mode);
         // s_efbColor (s_efbDepth for depth copies), sampled below, holds the current EFB
         efbReadFbo(x0, int(floorf(fy * s_scale)), x1, int(ceilf((fy + fh) * s_scale)), zcopy ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT);
@@ -3762,7 +3789,10 @@ static void copyEfb(uint32_t ctrl) {
         glUniform4fv(s_copyUSrc, 1, src);
         const CopyMap map{left - floorf(left), top - floorf(top), across / float(tw), down / float(th),
                           across / float(ow), down / float(oh)};
-        glUniform1i(s_copyUMode, GLint(mode));
+        const float softIn[4] = {rl + 0.5f, rt + 0.5f, rl + rw - 0.5f, rt + rh - 0.5f}, none[4] = {0, 0, 0, 0};
+        glUniform4fv(s_copyUSoft, 1, soft ? softIn : none);
+        glUniform1f(s_copyUSoftBy, softShadowReach(pxY));
+        glUniform1i(s_copyUMode, GLint(mode & 63u));
         glUniform1i(s_copyUAlphaOne, (g.bp[BP_PE_CONTROL] & 7) != 1);
         glBindVertexArray(s_copyVao);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);

@@ -299,6 +299,7 @@ void textureInvalidateAll();
 void textureInvalidateRange(const void* p, uint32_t size);
 void textureShutdown();
 unsigned efbCopyLookup(const void* addr, int* w, int* h);
+enum : uint32_t { COPY_SOFT = 64u };  // (in fmt) a character's shadow with a softened edge
 void efbCopyRegister(const void* addr, unsigned tex, int w, int h, uint32_t fmt);
 void efbCopySetBytes(const void* addr, uint32_t bytes);
 void efbCopyStored(const void* addr);

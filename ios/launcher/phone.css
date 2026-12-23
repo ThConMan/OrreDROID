@@ -254,10 +254,21 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
    quiet Update tab (page.js) */
 .orre-phone #update-chip, .orre-phone #update-card { display: none !important; }
 .orre-update { position: relative; }
-.orre-update .orre-dot { position: absolute; top: 6px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: #ffcf4a; box-shadow: 0 0 0 2px #2b0a1d; }
+.nav-tab .orre-dot[hidden] { display: none; }
+.nav-tab .orre-dot { position: absolute; top: 6px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: #ffcf4a; box-shadow: 0 0 0 2px #2b0a1d; }
 .orre-update-notes { max-height: 40vh; overflow: auto; margin: 10px 0 0; white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.45; opacity: .85; }
 .orre-added { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .orre-added > .orre-remove { font-size: 14px; }
 /* the Jukebox in a window of its own is for a computer's second screen */
 .orre-phone #jukebox-popout { display: none !important; }
 .orre-phone .jukebox-viz { flex-wrap: wrap; margin-left: 0; }
+
+/* What's new, upright: the versions in a row to swipe through, over the notes instead of beside them */
+@media (max-width: 620px) {
+  .changelog-page .changelog-body { display: flex; flex-direction: column; }
+  .changelog-page .changelog-nav { display: flex; flex: none; flex-direction: row; gap: 6px; width: auto; max-width: none; padding: 10px; overflow: auto hidden; }
+  .changelog-page .changelog-version { flex: none; width: auto; }
+  .changelog-page .changelog-detail { flex: 1; min-width: 0; min-height: 0; width: auto; padding: 16px; }
+  .changelog-page .changelog-columns { display: block; }
+  .changelog-page .changelog-column + .changelog-column { margin-top: 24px; }
+}

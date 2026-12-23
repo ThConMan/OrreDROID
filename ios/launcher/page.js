@@ -284,6 +284,15 @@
       button.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${icon}"/></svg><span></span>`;
       button.lastChild.textContent = text;
       rail.append(button);
+      // the dot of a version's notes not read yet; reading them is what puts it out
+      const unread = id === 'open-changelog' && document.getElementById('changelog-new');
+      if (unread) {
+        const dot = button.appendChild(make('i', { className: 'orre-dot' }));
+        const same = () => { dot.hidden = unread.hidden; };
+        same();
+        new MutationObserver(same).observe(unread, { attributes: true, attributeFilter: ['hidden'] });
+        button.addEventListener('click', () => setTimeout(() => ipcRenderer.invoke('changelog-seen').catch(() => {}), 3000));
+      }
     }
     // A new version of the app on its releases page: a quiet Update tab with a dot, after Play. Nothing pops up
     let status = null;

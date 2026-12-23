@@ -446,5 +446,6 @@ electron.ipcMain.handle('orre:bring-models', async () => {
 // one while a game plays, which has the phone's speed first
 const walkPool = require(path.join(SRC, 'walk-pool.js')), { keepParallel } = walkPool;
 walkPool.keepParallel = options => keepParallel({ ...options, workerCount: playing() ? 1 : Math.min(2, Math.max(1, require('node:os').cpus().length - 2)) });
+require('./whatsnew').setup({ ipcMain: electron.ipcMain, net: electron.net, LAUNCHER, DATA, SRC, first });
 require(path.join(SRC, 'main.js'));
 electron.start().then(() => console.log(`launcher started${first ? ' (first run)' : ''}`), error => { console.error(error); host.say({ failed: error.message }); });

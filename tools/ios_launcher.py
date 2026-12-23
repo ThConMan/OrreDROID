@@ -16,6 +16,27 @@ FILES = ['build.sh', 'run.sh', 'tools/befix.py', 'host/colo.h', 'host/language.c
          'host/randomizer.c', 'host/xd/cries.c', 'tools/pbr2pkx/cries.py', 'tools/pbr2pkx/make_models.py', 'tools/pbr2pkx/remade.json']
 
 
+# The What's new page with this app's releases on it (ios/launcher/whatsnew.js): their names, whose the first column is, and
+# no opening by itself after an update (its button has a dot)
+PAGE = [("entry.beta ? 'Beta' : `v${entry.release.version}`)", "entry.beta ? 'Beta' : entry.release.name || `v${entry.release.version}`)"),
+        ("entry.beta ? 'Beta' : `v${release.version}`;", "entry.beta ? 'Beta' : release.name || `v${release.version}`;"),
+        ("[['Launcher', launcherLines], ['Game', gameLines]]", "[[release?.from || 'Launcher', launcherLines], [release?.from ? 'Games' : 'Game', gameLines]]"),
+        ("'Launcher and game updates'", "'App and game updates'"),
+        ("      if (current?.active || page !== 'play' || [...document", "      return;\n      if (current?.active || page !== 'play' || [...document")]
+
+
+def whats_new(out):
+    now = re.search(r'"--version-name", "([^"]+)"', open(P + '/tools/android_apk.py').read())[1]
+    newest = json.load(open(P + '/whats-new.json', encoding='utf-8'))['releases'][0]
+    if newest['version'] != now: raise SystemExit('whats-new.json is at %s and the app is %s: write what is new first' % (newest['version'], now))
+    shutil.copy(P + '/whats-new.json', out + '/phone/')
+    text = open(out + '/launcher/src/renderer.js', encoding='utf-8', newline='').read()
+    for old, new in PAGE:
+        if old not in text: raise SystemExit("the launcher's What's new page has changed: %s" % old)
+        text = text.replace(old, new)
+    open(out + '/launcher/src/renderer.js', 'w', encoding='utf-8', newline='').write(text)
+
+
 def main():
     launcher, out, games = sys.argv[1], sys.argv[2], sys.argv[3:]
     at = subprocess.check_output(['git', '-C', launcher, 'rev-parse', 'HEAD'], text=True).strip()
@@ -24,6 +45,7 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(P + '/ios/launcher', out + '/phone', ignore=shutil.ignore_patterns('package-lock.json', 'test'))
     shutil.copytree(launcher + '/src', out + '/launcher/src')
+    whats_new(out)
     for name in ('package.json', 'changelog.json', 'LICENSE'): shutil.copy(launcher + '/' + name, out + '/launcher/')
     # the pages' 3D library, and the scripts' lists (the converters themselves need Python)
     three = launcher + '/node_modules/three'

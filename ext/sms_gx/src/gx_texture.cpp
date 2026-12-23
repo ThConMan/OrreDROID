@@ -333,6 +333,11 @@ void textureShutdown() {
     drainDeletedCopies();
 }
 
+static bool copyIsSoft(const void* addr) {
+    auto it = s_copies.find(addr);
+    return it != s_copies.end() && (it->second.fmt & COPY_SOFT);
+}
+
 unsigned efbCopyLookup(const void* addr, int* w, int* h) {
     auto it = s_copies.find(addr);
     if (it == s_copies.end()) return 0;
@@ -762,6 +767,8 @@ unsigned bindTextureMap(int map, float* outW, float* outH) {
     int cw, ch;
     if (GLuint ct = efbCopyLookup(ptr, &cw, &ch)) {
         glcBindTexture(map, ct);
+        // (a softened shadow is filtered whatever the game asked for: magnification bit 4, minification bits 5 to 7)
+        if (copyIsSoft(ptr)) mode0 = (mode0 & ~0xF0u) | 1u << 4 | 4u << 5;
         glcBindSampler(map, samplerFor(mode0, 0, 1));
         return ct;
     }

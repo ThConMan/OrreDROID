@@ -1,0 +1,163 @@
+{
+ "releases": [
+  {
+   "version": "0.5.1",
+   "date": "2026-12-23",
+   "title": "Smoother shadows",
+   "app": [
+    "What's new now lists every OrreDROID update, and the Orre Launcher changes that matter on a phone. New notes show up there without updating the app."
+   ],
+   "games": [
+    "Smoother shadows. The edges of characters' shadows are soft now instead of jagged, so they flicker less while you run. Both games, at every graphics setting."
+   ]
+  },
+  {
+   "version": "0.5.0",
+   "date": "2026-12-23",
+   "title": "Orre Launcher's newer features",
+   "app": [
+    "Text size. A slider for the launcher's text, in Settings → Launcher.",
+    "A bigger story editor. Write battle quotes, make opponents shiny, and edit chests, shops and TMs.",
+    "Choose your hero's pronouns. He, She or They, under Customize, changes how people talk about your hero.",
+    "Randomizer spoiler lists open inside the launcher, with search.",
+    "Online battles need the same version on both sides. This version can battle phones that have this update and PCs on Orre's Beta, but not PCs on the regular Orre Launcher 0.7.1 yet."
+   ],
+   "games": [
+    "Pokémon follow you. A Pokémon from your party can walk behind you, in both games. Turn it on in Settings → Gameplay. The first time, the app takes about a minute to get them ready.",
+    "The Items pocket holds 100 kinds of item, up from 20 in Colosseum and 30 in XD.",
+    "Nature mints. The vitamin shops in Agate Village (Colosseum) and Phenac City (XD) sell mints that change a Pokémon's nature. On by default, with a switch in Settings → Gameplay.",
+    "The Game Corner. Buy coins, play the slots and trade for TMs and Poké Balls at Realgam Tower.",
+    "Choose MOVES in your party to teach a Pokémon a level-up move for free.",
+    "Bag space for 184 different TMs, with their real descriptions.",
+    "Smarter trainers, No-trade evolutions and Ability-free mode are new choices in Settings. They start turned off.",
+    "Shadow Pokémon in Colosseum save 80% of the EXP they earn for purification, as they do in XD.",
+    "The summary screen shows the stat a nature raises in red and the one it lowers in blue.",
+    "In Colosseum, hold B to speed up text, as in XD.",
+    "Feebas evolves into Milotic at level 20.",
+    "Fixed the game stopping after a few hours, most often when left at the title screen.",
+    "Fixed a crash when entering the shop at Outskirt Stand in Colosseum.",
+    "Fixed online co-op losing key items or story flags when both players picked things up at the same time.",
+    "Fixed XD's Shadow Monitor crashing when sorted by location with a Shadow Pokémon in PC box 9 or later."
+   ]
+  },
+  {
+   "version": "0.4.13",
+   "date": "2026-12-22",
+   "title": "Speed on handhelds",
+   "app": [
+    "The game tells Android how much speed it needs, and stays off the slowest processor cores. This is for the AYN Thor and other handhelds.",
+    "The game has another way to draw on phones with older Vulkan 1.1 drivers, such as the Helio G99, which couldn't start it before."
+   ],
+   "games": []
+  },
+  {
+   "version": "0.4.12",
+   "date": "2026-12-22",
+   "title": "Smoother movement",
+   "app": [],
+   "games": [
+    "Fixed the stutter while moving: the game now keeps in step with the screen. Needs Android 10 or newer and a 60 or 120 Hz screen."
+   ]
+  },
+  {
+   "version": "0.4.11",
+   "date": "2026-12-22",
+   "title": "HD texture fix",
+   "app": [],
+   "games": [
+    "Fixed a dark line through some effects with HD textures on, such as Confusion's ring."
+   ]
+  },
+  {
+   "version": "0.4.10",
+   "date": "2026-12-22",
+   "title": "Black floor fix",
+   "app": [],
+   "games": [
+    "Fixed floors turning black with FSR or NIS upscaling."
+   ]
+  },
+  {
+   "version": "0.4.9",
+   "date": "2026-12-22",
+   "title": "FSR, NIS and sound",
+   "app": [
+    "Phones that need the Turnip driver to start, such as Snapdragon 865 ones, switch to it on their own."
+   ],
+   "games": [
+    "FSR 1 and NIS run a lot faster: the game was drawn far too large.",
+    "Fixed crackling sound in the videos on slower phones."
+   ]
+  },
+  {
+   "version": "0.4.8",
+   "date": "2026-12-21",
+   "title": "Your own driver",
+   "app": [
+    "Add your own Turnip driver. Open Driver, tap Add a driver and pick its zip. Only add drivers from someone you trust.",
+    "Fixed a rare crash as the launcher opens."
+   ],
+   "games": []
+  },
+  {
+   "version": "0.4.7",
+   "date": "2026-12-21",
+   "title": "Turnip for the AYN Thor",
+   "app": [
+    "The AYN Thor and Odin 2 use a newer graphics driver, Turnip, which comes with the app. You can pick the driver yourself on the Driver page.",
+    "Fixed the screen staying black when you come back to the game."
+   ],
+   "games": []
+  },
+  {
+   "version": "0.4.6",
+   "date": "2026-12-21",
+   "title": "Fewer freezes",
+   "app": [
+    "Sideways, the game uses the whole screen."
+   ],
+   "games": [
+    "Fixed the first menu or text box freezing the picture.",
+    "Fixed short freezes the first time something new came on screen."
+   ]
+  },
+  {
+   "version": "0.4.4",
+   "date": "2026-12-21",
+   "title": "Speed",
+   "app": [
+    "Fixed the launcher crashing when you came back from a game."
+   ],
+   "games": [
+    "Fixed choppy, slow play with the screen sideways."
+   ]
+  },
+  {
+   "version": "0.4.3",
+   "date": "2026-12-21",
+   "title": "New areas",
+   "app": [],
+   "games": [
+    "Fixed the 2 second pause when you walk into a new area on Snapdragon devices."
+   ]
+  },
+  {
+   "version": "0.4.2",
+   "date": "2026-12-21",
+   "title": "HD setup",
+   "app": [
+    "Fixed Finish HD setup stopping right away. It also continues where it left off if the download gets cut off."
+   ],
+   "games": []
+  },
+  {
+   "version": "0.4.1",
+   "date": "2026-12-21",
+   "title": "Snapdragon fix",
+   "app": [],
+   "games": [
+    "Fixed characters drawing grey or black on Snapdragon devices."
+   ]
+  }
+ ]
+}

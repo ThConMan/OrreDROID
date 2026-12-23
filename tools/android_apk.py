@@ -90,7 +90,7 @@ def main():
     aapt = executable(build_tools, "aapt2")
     run(aapt, "compile", "--dir", work / "res", "-o", resources)
     run(aapt, "link", "-I", android_jar, "--manifest", ROOT / "android/AndroidManifest.xml",
-        "--version-code", 18, "--version-name", "0.5.0", "-o", unsigned, "-R", resources)
+        "--version-code", 19, "--version-name", "0.5.1", "-o", unsigned, "-R", resources)
     launcher = work / "orre-launcher.zip"
     games = json.loads((args.launcher_assets / "games/games.json").read_text(encoding="utf-8"))
     for name, game in games["games"].items():
@@ -110,6 +110,7 @@ def main():
             if file.is_file() and file.name != "package-lock.json":
                 dest = f"phone/{file.name}"
                 assets.writestr(dest, file.read_text(encoding="utf-8").replace("OrreiOS", "OrreDROID"))
+        assets.write(ROOT / "whats-new.json", "phone/whats-new.json")
         assets.write(ROOT / "android/bootstrap.cjs", "phone/bootstrap.cjs")
         for dependency in ("jpeg-js", "ws"):
             module = args.launcher_assets / "phone/node_modules" / dependency
