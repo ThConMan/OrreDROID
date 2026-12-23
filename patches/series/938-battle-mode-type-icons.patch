@@ -1,0 +1,94 @@
+# Battle Mode has two tables of 18 type sprites. Index 18 (Fairy) picked up 0x0B86 from the next table
+# for the Pokemon and zero for a move. Use the port's Fairy sprites and skip missing menu sprites safely.
+diff --git a/src/game/menu/menuCB_range_80062948.c b/src/game/menu/menuCB_range_80062948.c
+index 9ac0300..407321f 100644
+--- a/src/game/menu/menuCB_range_80062948.c
++++ b/src/game/menu/menuCB_range_80062948.c
+@@ -150,6 +150,19 @@ static inline void fn_800643D4_DrawNameAndSex(u8* ctx, void* pokemon)
+         GSmsgPrintColor(0x5a, 0, (ctx[0x8b] | mask), 0xcf);
+     }
+ }
++
++/* Battle Mode uses a full label for the Pokemon and small badges for moves. */
++static u16 taisenTypeSprite(u32 type, int small)
++{
++    extern int colo_types_on(void);
++    extern u32 colo_types_sprite_id(u32 type, int small);
++
++    if (type < 18) {
++        return ((u16*)(small ? lbl_802EDB40 : lbl_802ED9FC))[type];
++    }
++    return type == 18 && colo_types_on() ? (u16)colo_types_sprite_id(type, small) : 0;
++}
++
+ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+ {
+     s32 h;
+@@ -471,7 +484,7 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+             case 0xfffe:
+                 break;
+             default:
+-                windowDrawSprite(0, 0, ctx, ((u16*) lbl_802EDB40)[w], 0);
++                windowDrawSprite(0, 0, ctx, taisenTypeSprite(w, 1), 0);
+                 break;
+             }
+         }
+@@ -507,7 +520,7 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+             case 0xfffe:
+                 break;
+             default:
+-                windowDrawSprite(0, 0, ctx, ((u16*) lbl_802EDB40)[w], 0);
++                windowDrawSprite(0, 0, ctx, taisenTypeSprite(w, 1), 0);
+                 break;
+             }
+         }
+@@ -543,7 +556,7 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+             case 0xfffe:
+                 break;
+             default:
+-                windowDrawSprite(0, 0, ctx, ((u16*) lbl_802EDB40)[w], 0);
++                windowDrawSprite(0, 0, ctx, taisenTypeSprite(w, 1), 0);
+                 break;
+             }
+         }
+@@ -579,7 +592,7 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+             case 0xfffe:
+                 break;
+             default:
+-                windowDrawSprite(0, 0, ctx, ((u16*) lbl_802EDB40)[w], 0);
++                windowDrawSprite(0, 0, ctx, taisenTypeSprite(w, 1), 0);
+                 break;
+             }
+         }
+@@ -592,7 +605,7 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+             (u16) pokemonGetStatus(toolentryTaisenGetPokemonPtr(0, ((u32*) lbl_803A9F08)[3]), 0,
+                                    0x6e, 0),
+             0x16, 0);
+-        windowDrawSprite(0, 0, ctx, ((u16*) lbl_802ED9FC)[v1], 0);
++        windowDrawSprite(0, 0, ctx, taisenTypeSprite(v1, 0), 0);
+         break;
+     }
+     case 0xB20: {
+@@ -602,7 +615,7 @@ void menuTaisenDrawPokemonStatus(u8* ctx, UICmdMsg* msg)
+         v1 = (u16) pokemonGetStatus(0, (u16) pokemonGetStatus((u8*)h, 0, 0x6e, 0), 0x16, 0);
+         v2 = (u16) pokemonGetStatus(0, (u16) pokemonGetStatus((u8*)h, 0, 0x6e, 0), 0x16, 1);
+         if (v1 != v2) {
+-            windowDrawSprite(0, 0, ctx, ((u16*) lbl_802ED9FC)[v2], 0);
++            windowDrawSprite(0, 0, ctx, taisenTypeSprite(v2, 0), 0);
+         }
+         break;
+     }
+diff --git a/src/game/window_exact_801040F0.c b/src/game/window_exact_801040F0.c
+index 7879a4f..d311aad 100644
+--- a/src/game/window_exact_801040F0.c
++++ b/src/game/window_exact_801040F0.c
+@@ -19,6 +19,9 @@ void windowDrawSprite(void* x, void* y, void* context, u32 spriteId, u32 flags)
+     if ((u16)spriteId != 0) {
+         u8* sprite = menuSpriteBiosGetPtr((u16)spriteId);
+
++        if (sprite == NULL) {
++            return;
++        }
+         windowDrawSprite2(x, y, *(s16*)(sprite + 0x0C), *(s16*)(sprite + 0x0E),
+                           -1, (s32)context, spriteId, flags);
+     }

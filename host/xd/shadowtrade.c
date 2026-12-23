@@ -173,7 +173,7 @@ extern void _ZN11DarkPokemon12setPokemonIDEt(gptr record, u16 id);
 extern void _ZN11DarkPokemon16setDarkPokemonIDEt(gptr record, u16 id);
 extern u16 darkPokemonListBiosGetPokemonID(u32 id);
 extern gptr deckGetDeckDarkPokemon(u32 id);
-extern f32 _ZNK15DeckDarkPokemon16getInitDarkPointEv(gptr deck);
+extern u16 _ZNK15DeckDarkPokemon16getInitDarkPointEv(gptr deck);
 
 static u32 story_of(u32 id) { return ((id >= ENTRY_FIRST && id < DARK_RECORDS) || id >= ST_SIDE_FIRST) && record(id) ? rd8(record(id) + REC_STORY) : 0; }
 
@@ -952,6 +952,7 @@ s32 __wrap_memcardTaskCall(s32 kind, s32 type, s32 arg)
     if (kind == 1 || kind == 2) colo_card_load_begin();
     if (colo_st_enabled() && (kind == 1 || kind == 2)) { in_memory = 0; colo_st_forget(); }
     extern void colo_form_rows_card(u32 task, int after);
+    { extern void colo_items_pocket_card(int after); colo_items_pocket_card(0); }   /* the Items pocket into the save (host/itemspocket.c) */
     colo_form_rows_card((u32)kind, 0);   /* forms as a save keeps them (host/formids.c) */
     extern void colo_pc_boxes_card(u32 task, int after);
     colo_pc_boxes_card((u32)kind, 0);    /* (after the forms: boxes 9 to 32 stamped and put by, host/xd/pcboxes.c) */
@@ -961,6 +962,7 @@ s32 __wrap_memcardTaskCall(s32 kind, s32 type, s32 arg)
     if ((kind == 1 || kind == 2) && save_now() && side_table()) colo_st_side_load("PokemonXD", stamp_read(side_stamp(save_now())));
     colo_pc_boxes_card((u32)kind, 1);    /* (boxes 9 to 32 loaded, before their forms are turned back) */
     colo_form_rows_card((u32)kind, 1);
+    { extern void colo_items_pocket_card(int after); colo_items_pocket_card(1); }   /* (a loaded save's pocket) */
     if (kind == 1 || kind == 2) colo_card_load_end();
     colo_autosave_card((unsigned)kind, 1, (int)r);
     return r;

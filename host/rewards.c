@@ -21,7 +21,7 @@
  * (__wrap_couponCalcEarned), so its screens say the same. e-Reader cards' coupons (host/ecard.c) and the GBA's are left.
  *
  * The scripts say what they give: each sets the message's number (msgctrlSetValue, 0x2F or 0x30) from the same number it
- * gives, an immediate or a variable. When a floor's script loads (Colosseum: cms_RegisterScript; XD: colo_xd_script_mapped,
+ * gives, an immediate or a variable. When a floor's script loads (Colosseum: cms_RegisterScript; XD: here,
  * as the floor maps it), each coupon add is found, and each message number set from the same source (the same immediate;
  * the same variable, in the same function; the same array's entry) gets the id's bit 0x8000; msgctrlSetValue (wrapped)
  * scales a number so marked and clears the bit. A script without coupons isn't changed; marking a script twice changes

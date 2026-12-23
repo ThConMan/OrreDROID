@@ -3,20 +3,30 @@
  * `replay TURNS` before the config, and the battle then plays at its own pace rather than racing to catch up, with a
  * bar at the top of the window: the turn, how far through the battle it is, the speed, and the buttons.
  *
- *   launcher -> game  replay TURNS     this game plays a saved battle of TURNS turns
+ *   launcher -> game  replay TURNS [spoilers=0]  start with the overlay already hidden when requested
  *                     seek TURN        play fast until TURN's choices are made, then at the replay's speed (0: none)
  *                     speed TENTHS     how fast the replay plays: 10 is the game's own speed
  *                     pause 0|1        hold the game where it is, or let it go on
  *                     quit             close now: the launcher starts the game again (a seek to a turn already
  *                                      played, another game of the set)
+ *                     step 0|1         a turn at a time: the replay waits before each turn (and on the screen with both
+ *                                      teams, and the choosing screen) until `next` or Right, while the game goes on
+ *                                      drawing it as it is, for someone talking over the battle to go at their own pace
+ *                     next             go on from where it waits (pressed early: the next wait doesn't)
+ *                     spoilers 0|1     0: no turn numbers, totals or bar, as that tells
+ *                                      how it ends; 1 (as before the line): the turn of how many, and the bar
  *   game -> launcher  turn TURN        TURN's choices are made: it plays now (the first is 1)
  *                     goto TURN        the player asked for that turn (the launcher seeks there, starting the game
  *                                      again for one already played: a battle can't go back)
  *                     speed TENTHS     the player changed the speed here
  *                     paused 0|1       and paused or went on
+ *                     waiting WHAT     a turn at a time: it waits for `next` at WHAT, `teams` (the screen with both
+ *                                      trainers' Pokemon), `picks` (the choosing screen, before the picks show) or the
+ *                                      number of the turn about to play
  *
  * The player's buttons, while the replay plays: Start pauses, left and right on the Control Pad or the stick go a turn
- * back or on, up and down change the speed. A and B still move the game's own text on.
+ * back or on (a turn at a time, right is `next`), up and down change the speed. A and B still move the game's own text
+ * on.
  *
  * A turn is a host's choice: both trainers choose once a turn, and the host's game takes the host's first. A pause holds
  * the game in its controller read (pad.cpp), where the window, the sound and the launcher's lines are still seen to. */
@@ -61,7 +71,17 @@ static struct {
     u64 hint_until;           /* the buttons show until then (colo_time_ticks) */
     u64 show_until;           /* and the bar */
     char shown[256];
-} r = {.speed = 10};
+    int step;                 /* a turn at a time (`step 1`) */
+    int spoilers;             /* the turn count and the bar shown (`spoilers 0` hides them) */
+    int waiting;              /* a turn at a time: where it waits for `next` (WAIT_TEAMS..., a turn's number), or 0 */
+    int passed;               /* the last place it went on from, so that a place asked about each frame waits once */
+    int go;                   /* `next` (or Right) while it waits: go on */
+    int ahead;                /* and pressed before it waits: the next wait doesn't */
+    u64 wait_hint_until;      /* the wait shows in the bar until then */
+} r = {.speed = 10, .spoilers = 1};
+
+/* where a turn at a time waits before the turns (a turn's own number is the place before it) */
+enum { WAIT_TEAMS = -1, WAIT_PICKS = -2 };
 
 int colo_replay_on(void) { return r.on; }
 
@@ -82,18 +102,34 @@ static void show(void)
     char rate[16];
     if (speed % 10) snprintf(rate, sizeof rate, "%d.%dx", speed / 10, speed % 10);
     else snprintf(rate, sizeof rate, "%dx", speed / 10);
-    if (seeking) at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   Going to turn %d...", r.seek);
+    /* In commentary mode even the turn being played stays out of the overlay. */
+    const char* paused = r.paused ? "   PAUSED" : "";
+    if (seeking && !r.spoilers) at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   Seeking...");
+    else if (seeking) at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   Going to turn %d...", r.seek);
     else if (r.over) at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   The end");
-    else if (r.turn) at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   Turn %d of %d   %s%s", r.turn, r.turns, rate, r.paused ? "   PAUSED" : "");
-    else at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   %d turns   %s%s", r.turns, rate, r.paused ? "   PAUSED" : "");
+    else if (r.waiting) {
+        char where[24];
+        if (r.waiting == WAIT_TEAMS) snprintf(where, sizeof where, "The teams");
+        else if (r.waiting == WAIT_PICKS) snprintf(where, sizeof where, "Choosing");
+        else if (r.spoilers) snprintf(where, sizeof where, "Turn %d next", r.waiting);
+        else snprintf(where, sizeof where, "Next turn");
+        at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   %s   %s%s", where, rate, paused);
+    }
+    else if (r.turn && r.spoilers) at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   Turn %d of %d   %s%s", r.turn, r.turns, rate, paused);
+    else if (r.spoilers) at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   %d turns   %s%s", r.turns, rate, paused);
+    else at += snprintf(text + at, sizeof text - (size_t)at, "REPLAY   %s%s", rate, paused);
     /* the bar: sms_gx draws a line "\x01bar AT OF" as a track with a mark for each turn, filled to AT */
-    at += snprintf(text + at, sizeof text - (size_t)at, "\n\x01" "bar %d %d", seeking ? r.seek : r.over ? r.turns : r.turn, r.turns);
+    if (r.spoilers)
+        at += snprintf(text + at, sizeof text - (size_t)at, "\n\x01" "bar %d %d", seeking ? r.seek : r.over ? r.turns : r.turn, r.turns);
     const u64 now = colo_time_ticks();
-    if (r.paused || now < r.hint_until)
-        snprintf(text + at, sizeof text - (size_t)at, "\n#b4b4b4 Start: %s   Left/Right: turn   Up/Down: speed", r.paused ? "play" : "pause");
+    if (r.paused || now < r.hint_until || now < r.wait_hint_until)
+        snprintf(text + at, sizeof text - (size_t)at, r.step ? "\n#b4b4b4 Right: next   Start: %s   Up/Down: speed"
+                 : "\n#b4b4b4 Start: %s   Left/Right: turn   Up/Down: speed", r.paused ? "play" : "pause");
     /* before the battle (the screens around it have nothing at the top), paused, going to a turn, at the end, or for a
-     * moment after a turn begins or a button is pressed */
-    if (!(r.paused || seeking || r.over || !r.turn || now < r.show_until || now < r.hint_until)) text[0] = 0;
+     * moment after a turn begins, it starts to wait or a button is pressed; while it waits a turn at a time, only that
+     * moment (whoever talks over it has the screen to themselves) */
+    if (!(r.paused || seeking || r.over || (!r.turn && !r.waiting) || now < r.show_until || now < r.hint_until || now < r.wait_hint_until))
+        text[0] = 0;
     if (strcmp(text, r.shown)) {
         snprintf(r.shown, sizeof r.shown, "%s", text);
         GXPC_ExtOverlaySet(PANEL_REPLAY, text);
@@ -102,6 +138,15 @@ static void show(void)
 
 static void hint(void) { r.hint_until = colo_time_ticks() + (u64)HINT_SECONDS * TICKS_PER_SECOND; }
 static void flash(void) { r.show_until = colo_time_ticks() + (u64)SHOW_SECONDS * TICKS_PER_SECOND; }
+
+/* `next` or Right, a turn at a time: on from where it waits, or (pressed early, with a turn still playing) on from the
+ * next place it would */
+static void go_on(void)
+{
+    if (!r.step || r.over) return;
+    if (r.waiting) r.go = 1;
+    else r.ahead = 1;
+}
 
 void colo_replay_hooks(void (*say_line)(const char*), void (*pump)(void))
 {
@@ -113,9 +158,12 @@ void colo_replay_hooks(void (*say_line)(const char*), void (*pump)(void))
 int colo_replay_line(const char* line)
 {
     int n;
-    if (sscanf(line, "replay %d", &n) == 1) {
+    int spoilers = 1;  /* older launchers only send the turn count */
+    if (sscanf(line, "replay %d spoilers=%d", &n, &spoilers) >= 1) {
+        r.spoilers = spoilers != 0;
         r.on = 1; r.turns = n > 0 ? n : 0;
-        colo_log("replay: a saved battle of %d turns\n", r.turns);
+        if (r.spoilers) colo_log("replay: a saved battle of %d turns\n", r.turns);
+        else colo_log("replay: hidden turn numbers\n");
         hint();
         show();
         return 1;
@@ -145,6 +193,22 @@ int colo_replay_line(const char* line)
         show();
         return 1;
     }
+    if (sscanf(line, "step %d", &n) == 1) {
+        r.step = n != 0;
+        if (!r.step) { r.ahead = 0; if (r.waiting) r.go = 1; }   /* (off while it waits: it goes on) */
+        colo_log(r.step ? "replay: a turn at a time\n" : "replay: turns as they come\n");   /* (the first: the launcher's sign of `step`) */
+        show();
+        return 1;
+    }
+    if (!strcmp(line, "next")) {
+        go_on();
+        return 1;
+    }
+    if (sscanf(line, "spoilers %d", &n) == 1) {
+        r.spoilers = n != 0;
+        show();
+        return 1;
+    }
     return 0;
 }
 
@@ -154,6 +218,7 @@ void colo_replay_turn(void)
     if (!r.on) return;
     r.turn++;
     if (r.turn > r.turns) r.turns = r.turn;
+    r.waiting = 0;
     flash();
     say("turn %d", r.turn);
     show();
@@ -207,7 +272,8 @@ static void controls(u16 buttons, int sx, int sy)
     }
     /* (a turn back from the first goes to the battle's start: the launcher starts it again) */
     if (pressed & PAD_LEFT) say("goto %d", r.turn > 1 ? r.turn - 1 : 0);
-    if ((pressed & PAD_RIGHT) && r.turn < r.turns) say("goto %d", (r.seek > r.turn ? r.seek : r.turn) + 1);
+    if ((pressed & PAD_RIGHT) && r.step && !colo_replay_seeking()) go_on();
+    else if ((pressed & PAD_RIGHT) && r.turn < r.turns) say("goto %d", (r.seek > r.turn ? r.seek : r.turn) + 1);
     if (pressed & PAD_UP) change_speed(1);
     if (pressed & PAD_DOWN) change_speed(-1);
 }
@@ -232,3 +298,36 @@ int colo_replay_hold(u16 buttons, int sx, int sy)
     show();
     return r.paused && !r.over && !colo_quit;
 }
+
+/* online.c, at each place a turn at a time waits (where: WAIT_TEAMS, WAIT_PICKS, or the number of the turn about to
+ * play): 1 while it waits there, with the game going on as it is (online.c turns the threads over meanwhile); 0 to go
+ * on. Each place waits once; going to a turn passes those before it, and the turn gone to plays. */
+static int step_wait(int where)
+{
+    if (!r.on || !r.step || r.over || colo_replay_seeking() || colo_quit) { r.waiting = 0; return 0; }
+    if (where == r.passed) return 0;
+    if (r.waiting != where) {
+        if (r.ahead) { r.ahead = 0; r.passed = where; return 0; }
+        r.waiting = where;
+        r.go = 0;
+        r.wait_hint_until = colo_time_ticks() + (u64)HINT_SECONDS * TICKS_PER_SECOND;
+        if (where == WAIT_TEAMS) say("waiting teams", 0);
+        else if (where == WAIT_PICKS) say("waiting picks", 0);
+        else say("waiting %d", where);
+        show();
+        return 1;
+    }
+    show();
+    if (!r.go) return 1;
+    r.go = 0;
+    r.waiting = 0;
+    r.passed = where;
+    colo_log("replay: on from %d\n", where);
+    show();
+    return 0;
+}
+
+int colo_replay_wait_teams(void) { return step_wait(WAIT_TEAMS); }
+int colo_replay_wait_picks(void) { return step_wait(WAIT_PICKS); }
+/* before the next turn's choices are taken (colo_replay_turn says it once they are) */
+int colo_replay_wait_turn(void) { return step_wait(r.turn + 1); }

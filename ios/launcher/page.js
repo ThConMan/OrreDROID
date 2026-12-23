@@ -213,6 +213,11 @@
   ipcRenderer.on('orre:text', (_event, title, text) => whenBody(() => sheet(title, [make('pre', { textContent: text })], [{ text: 'Close', main: true, act() {} }], () => {})));
   const root = document.documentElement;
   root.classList.add('orre-phone');
+  // Settings' "Text and UI size" (electron.js says the same for a page that opens with it)
+  ipcRenderer.on('orre:zoom', (_event, zoom) => {
+    document.querySelector('meta[name="viewport"]')?.setAttribute('content', zoom === 1 ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
+      : `initial-scale=${zoom}, minimum-scale=${zoom}, maximum-scale=${zoom}, user-scalable=no, viewport-fit=cover`);
+  });
   // which end of the screen the camera is at
   const turned = () => {
     root.classList.toggle('camera-left', window.orientation === 90);

@@ -1,0 +1,60 @@
+# In XD's two NPC-vs-NPC cutscene battles (0xD9 Ardos vs Zook at Gateon Port, and 0x15E Zook vs Biden at Outskirt Stand),
+# neither trainer is the player, so fightFloorGetGcHeroFightTrainerPtr returns NULL and fightFloorIsGcHeroHostSide returns 0.
+# When the enemy side wins (result == 3) -- which can happen under the randomizer or Story editor, e.g. Ardos's randomized
+# Pokemon self-destructing or losing to Zook's Shadow Pokemon -- fightFloorIsGcHeroWin took its else branch and returned 1.
+# fightActionFlowSyuuryou then treated the battle as a player victory and called _darkPokemonSetUnderTaker on Zook's Shadow
+# Pokemon (Shadow id 30, normally Zangoose), because unlike darkPokemonBiosSetFightFlag (lines 1599 / fightSeqSpAction:1019)
+# it only excluded 0x15D and not 0xD9 or 0x15E. That marked the unseen Shadow Pokemon as escaped (status 2), showed
+# "<name> fled somewhere...", and handed it to Miror B. long before the player is meant to battle Zook.
+# Return 0 from fightFloorIsGcHeroWin when the player is not in the battle, and skip _darkPokemonSetUnderTaker in 0xD9 and
+# 0x15E so NPC cutscene battles never hand Shadow Pokemon (including extra Shadow Pokemon with underTakerFlag set) to Miror B.
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+index 9b3b25d..68c337d 100644
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -842,7 +842,8 @@ u32 fightActionFlowSyuuryou(FightAction* action) {
+             GSflagSet(0x5ac, 0);
+             GSflagSet(0x5ab, 0);
+         }
+-        if ((u16)fightFloor_GetEncountDataId(0) != 0x15d) {
++        u16 encountId = (u16)fightFloor_GetEncountDataId(0);
++        if (encountId != 0x15d && encountId != 0xd9 && encountId != 0x15e) {
+             u8 count = fightFloor_GetStockPokemonNum(0);
+             for (u8 i = 0; i < count; i++) {
+                 Pokemon* pokemon = fightFloor_GetStockPokemonPtr(0, i);
+@@ -856,12 +857,15 @@ u32 fightActionFlowSyuuryou(FightAction* action) {
+         }
+     }
+     u8 num = fightFloorGetFightTrainerFightPokemonPtrAry(0, trainer, ary, 1, 0);
+-    if ((u16)fightFloor_GetEncountDataId(0) != 0x15d) {
+-        for (u8 i = 0; i < num; i++) {
+-            Pokemon* pokemon = fightPokemonGetPokemonPtr(ary[i]);
+-            u16 id = pokemon->getDarkpokemonDataID();
+-            if (id != 0) {
+-                _darkPokemonSetUnderTaker(DeckDarkPokemon::getDeckDarkPokemonObj(id), pokemon, name);
++    {
++        u16 encountId = (u16)fightFloor_GetEncountDataId(0);
++        if (encountId != 0x15d && encountId != 0xd9 && encountId != 0x15e) {
++            for (u8 i = 0; i < num; i++) {
++                Pokemon* pokemon = fightPokemonGetPokemonPtr(ary[i]);
++                u16 id = pokemon->getDarkpokemonDataID();
++                if (id != 0) {
++                    _darkPokemonSetUnderTaker(DeckDarkPokemon::getDeckDarkPokemonObj(id), pokemon, name);
++                }
+             }
+         }
+     }
+diff --git a/src/game/pxdvs/app/fight/fightFloor.cpp b/src/game/pxdvs/app/fight/fightFloor.cpp
+index 2c58ae2..93f3619 100644
+--- a/src/game/pxdvs/app/fight/fightFloor.cpp
++++ b/src/game/pxdvs/app/fight/fightFloor.cpp
+@@ -2402,6 +2402,9 @@ u8 fightFloorIsGcHeroHostSide(FIGHT_FLOOR* floor) {
+ 
+ extern "C" {
+ u8 fightFloorIsGcHeroWin(FIGHT_FLOOR* floor, u16 result) {
++    if (fightFloorGetGcHeroFightTrainerPtr(floor) == 0) {
++        return 0;
++    }
+     if (result == 2 || result == 3) {
+         if (fightFloorIsGcHeroHostSide(floor) == 1) {
+             if (result == 2) {

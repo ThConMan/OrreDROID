@@ -1,0 +1,22 @@
+# A floor's script as it is mapped goes to host/rewards.c, for its Poke Coupon rewards.
+diff --git a/src/game/pxdvs/app/floor/floorManager.cpp b/src/game/pxdvs/app/floor/floorManager.cpp
+--- a/src/game/pxdvs/app/floor/floorManager.cpp
++++ b/src/game/pxdvs/app/floor/floorManager.cpp
+@@ -394,6 +394,9 @@
+ 
+ void GSfloorSetData(void) {}
+ 
++/* port: a floor's script as it is mapped, for its rewards (host/rewards.c) */
++void colo_xd_rewards_script(const void* script);
++
+ s32 GSfloorGetCurrent(void) {
+     return floorGetCurrent();
+ }
+@@ -529,6 +532,7 @@
+ void floorMappingScript(char* name) {
+     if (_floorManager != 0) {
+         if (memcmp(name, "TCOD", 4) == 0) {
++            colo_xd_rewards_script(name);
+             _floorManager->mappingScript(name);
+         } else {
+             _floorManager->mappingScript(0);

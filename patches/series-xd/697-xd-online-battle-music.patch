@@ -1,0 +1,23 @@
+# An online battle's music, each player's own choice (COLO_ONLINE_MUSIC, host/onlinemusic.c). XD's battle asks
+# fightEncountGetBgmSndDataId which song to stream (fightSoundOpenPlay, fightEncount's own start, and fightFloor_GetBgmSndId's
+# intros), so its answer goes through colo_online_battle_music, which gives the player's song in an online battle and the
+# game's own otherwise. Nothing the battle works out reads it.
+diff --git a/src/game/pxdvs/app/fight/fightEncount.cpp b/src/game/pxdvs/app/fight/fightEncount.cpp
+index b069266..88c44f9 100644
+--- a/src/game/pxdvs/app/fight/fightEncount.cpp
++++ b/src/game/pxdvs/app/fight/fightEncount.cpp
+@@ -286,7 +286,14 @@ u32 fightEncountGetEnvSndDataId(u16 id) {
+     return fightFloorDB_GetEnvSndId(fightEncountDataBiosGetFightFloorDataId(fightEncountDataBiosGetPtr(id)));
+ }
+ 
++/* Port: the battle's music, which an online battle's player may choose for themself (host/onlinemusic.c) */
++u32 colo_online_battle_music(u32 snd);
++static u32 fightEncountGetBgmSndDataIdGame(u16 id);
+ u32 fightEncountGetBgmSndDataId(u16 id) {
++    return colo_online_battle_music(fightEncountGetBgmSndDataIdGame(id));
++}
++
++static u32 fightEncountGetBgmSndDataIdGame(u16 id) {
+     FightEncountData* data = fightEncountDataBiosGetPtr(id);
+     u32 snd = fightEncountDataBiosGetBgmSndId(data);
+     if (snd != 0) {

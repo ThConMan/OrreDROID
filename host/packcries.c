@@ -1,6 +1,6 @@
 /* Pokemon packs' own cries, a port feature: a pack Pokemon (or a later generation's, host/pokemonpacks.c) cries with a
  * sound of its own instead of its base's. The launcher sends them in the packs file's CRYS chunk:
- *   CRYS  u32 count, then each: u16 species, u16 0, u32 rate (Hz), u32 sample count, then that many 16-bit samples
+ *   CRYS  u32 count, then each: u16 species, u16 form (0 for the species), u32 rate (Hz), u32 sample count, then that many 16-bit samples
  *         (big-endian, mono), padded to 4.
  *
  * How the game plays a cry (the decompilation): a species row's voice (+0x0E, pokemonDataBiosGetVoice) is a sound id;
@@ -36,7 +36,7 @@ enum {
 #define SOUND_SLOTS 0x8047B0E8u   /* soundInit's copy of the count: what the game's loops over the table run to */
 
 typedef struct {
-    u16 species, base_fx;     /* base_fx: the FX of its base's row, when the table was copied */
+    u16 species, form, base_fx;     /* base_fx: the FX of its base's row, when the table was copied */
     u32 rate, n;
     const u8* pcm;            /* in the packs file, big-endian as ARAM has it */
 } Cry;
@@ -59,6 +59,7 @@ void colo_pack_cries_load(const u8* d, u32 n)
         if (at + 12 > n) break;
         Cry* c = &cries[ncries];
         c->species = (u16)(d[at] << 8 | d[at + 1]);
+        c->form = (u16)(d[at + 2] << 8 | d[at + 3]);
         c->rate = (u32)d[at + 4] << 24 | (u32)d[at + 5] << 16 | (u32)d[at + 6] << 8 | d[at + 7];
         c->n = (u32)d[at + 8] << 24 | (u32)d[at + 9] << 16 | (u32)d[at + 10] << 8 | d[at + 11];
         at += 12;
@@ -75,19 +76,24 @@ void colo_pack_cries_load(const u8* d, u32 n)
 /* What ARAM needs past the game's 16 MiB: the cries' places, when there are any */
 u32 colo_pack_cries_aram(void) { return ncries ? SLOTS * SLOT_BYTES : 0; }
 
-static int cry_of(u32 species)
+static int cry_of(u32 species, u32 form)
 {
-    for (u32 i = 0; i < ncries; i++) if (cries[i].species == species) return (int)i;
+    for (u32 i = 0; i < ncries; i++) if (cries[i].species == species && cries[i].form == form) return (int)i;
     return -1;
+}
+
+u16 colo_pack_form_voice(u32 species, u32 form)
+{
+    int k = cry_of(species, form);
+    if (k < 0 || !table_copy || rd32(SOUND_TABLE) != table_copy || !cries[k].base_fx) return 0;
+    return (u16)(retail_sounds + (u32)k);
 }
 
 /* The species' voice, a sound id of our rows, or 0 when it has no cry of its own (or the table isn't ours yet).
  * base_voice is its row's voice as the launcher wrote it: its base's. */
 u16 colo_pack_cry_voice_of(u32 species, u16 base_voice)
 {
-    int k = cry_of(species);
-    if (k < 0 || !table_copy || rd32(SOUND_TABLE) != table_copy || base_voice >= retail_sounds) return 0;
-    return (u16)(retail_sounds + (u32)k);
+    return base_voice < retail_sounds ? colo_pack_form_voice(species, 0) : 0;
 }
 
 /* Each frame, from colo_pokemon_packs_sync: the sound table copied with our rows, once common_rel has published it

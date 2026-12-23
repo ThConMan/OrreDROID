@@ -108,9 +108,10 @@ static const Section sections[] = {
     {11, 0x48, 0x20, 0xCC, 0xE0}, {12, 0x4C, 0x22, 0x1774, 0x1790}, {14, 0x50, 0x24, 0x364, 0x380}, {15, 0x54, 0x26, 0x2400, 0x2410},
     {23, 0x58, 0x28, 0x6B4, 0x6D0}, {16, 0x5C, 0x2A, 0xB, 0x20}, {22, 0x74, 0x36, 0xC800, 0xC810},
     {17, 0x60, 0x2C, 0x400, 0x410},   /* the port's stamps are in it (series-xd/70): the room takes all of it */
-    {18, 0x64, 0x2E, 0, 0x810}, {19, 0x68, 0x30, 0, 0x1010}, {20, 0x6C, 0x32, 0, 0x2010}, {21, 0x70, 0x34, 0x2298, 0x22B0},
+    {18, 0x64, 0x2E, 0x1A0, 0x810},   /* the Items pocket's 100 slots (host/itemspocket.c, series-xd/939) */
+    {19, 0x68, 0x30, 0, 0x1010}, {20, 0x6C, 0x32, 0, 0x2010}, {21, 0x70, 0x34, 0x2298, 0x22B0},
 };
-/* (these three are the game's spare ones: the table has their size, and nothing is in them) */
+/* (these three are the game's spare ones: the table has their size, and nothing else is in them) */
 static u32 told_size(const Section* s) { return s->kind == 18 ? 0x800 : s->kind == 19 ? 0x1000 : s->kind == 20 ? 0x2000 : s->size; }
 
 static void make_pack(u8* pack)
@@ -168,6 +169,8 @@ int colo_autosave_take(ColoAutoJob* j)
     gamedatasaveSetStatus(0, 5, floorGetNextFloorID());
     _ZN4Hero13setRestertPosEv(savedataGetStatus(0, 2));
     if (!floor_state()) return 0;
+    extern void colo_items_pocket_card(int after);
+    colo_items_pocket_card(0);   /* the Items pocket's 100 slots into the save (host/itemspocket.c) */
     colo_form_rows_card(4, 0);
     colo_pc_boxes_card(4, 0);
     int ok = colo_shadowtrade_entry(&j->beside[1].bytes, &j->beside[1].size);
@@ -181,6 +184,7 @@ int colo_autosave_take(ColoAutoJob* j)
     ok = colo_pc_boxes_entry(0, G(rd32(AUTOSAVE_SAVE)), &j->beside[0].bytes, &j->beside[0].size) && ok;
     colo_pc_boxes_card(4, 1);
     colo_form_rows_card(4, 1);
+    colo_items_pocket_card(1);
     return ok;
 }
 

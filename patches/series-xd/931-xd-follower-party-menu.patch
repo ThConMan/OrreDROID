@@ -1,0 +1,38 @@
+# The Pokemon that follows the player in the field (host/follower.c): adds FOLLOW to the field Party submenu (0x4F)
+# so the player can choose any party Pokemon to follow them instead of always the first.
+diff --git a/src/game/menuPokemon.cpp b/src/game/menuPokemon.cpp
+--- a/src/game/menuPokemon.cpp
++++ b/src/game/menuPokemon.cpp
+@@ -176,6 +176,7 @@
+ StatusU32 wazaGetStatus(void*, u16, u16, u32);
+ void menuPokemonUpdate(void);
+ void menuPokemonClose(void);
++s32 colo_follower_party_menu(s8);
+ }
+ 
+ static MenuPokemonWork _menuPokemon;
+@@ -420,8 +421,8 @@
+     do {
+         _menuPokemon.listKind = 1;
+         if (GSflagGet(0x30D) == 0) {
+-            r = menuOpen(0x4F, 1);
+-            menuClose(0x4F);
++            /* Port: host/follower.c adds FOLLOW to the field Party submenu when following is on */
++            r = colo_follower_party_menu(index);
+         } else {
+             r = menuOpen(0x5A, 1);
+             menuClose(0x5A);
+@@ -1105,6 +1106,13 @@
+     case 3:
+         switch (sp->id) {
+         case 0x174:
++            winSpriteSetDisp(sp, true);
++            break;
++        }
++        break;
++    case 4:
++        switch (sp->id) {
++        case 0x7F40:
+             winSpriteSetDisp(sp, true);
+             break;
+         }

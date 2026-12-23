@@ -1,0 +1,29 @@
+# The Pokemon that follows the player in the field, a port feature (host/follower.c): its model's particles (Charizard's
+# flame) are only a picture, so the generators its animation makes, and their particles, roll from the Shadow aura's own
+# random numbers (host/shadowaura.c), and the game's are drawn as without it.
+diff --git a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+--- a/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
++++ b/src/game/pxdvs/GSAPI/GSparticle/GSparticle.cpp
+@@ -638,6 +638,10 @@
+ extern "C++" { static void _particleBankDestroyOldestGenerator(_GSparticleBank* bank); }
+ extern "C++" { static void _particleJObjCallback(int p0, int p1, int p2, _HSD_JObj* p3); }
+ 
++/* Port: host/follower.c, host/shadowaura.c */
++extern "C" u32 colo_follower_rolls_begin(void* model);
++extern "C" void colo_follower_rolls_end(u32 own);
++
+ extern "C++" {
+ static void _particleJObjCallback(int p0, int p1, int p2, _HSD_JObj* p3) {
+     _HSD_JObj* root = p3;
+@@ -669,7 +673,11 @@
+     if (part == NULL) {
+         return;
+     }
++    /* Port: the Pokemon that follows the player (host/follower.c): its particles roll from numbers of their own
++     * (host/shadowaura.c), so the game's go as without it */
++    u32 own = colo_follower_rolls_begin(model);
+     GSparticleGenerator* gen = GSparticleCreateGenerator(bank, p2, 0);
++    colo_follower_rolls_end(own);
+     if (gen != NULL) {
+         u8* data = (*(u8 **)&((_GSparticleGen*)(gen))->data);
+         if (data != NULL && (*(u8 *)&((_GSparticleGen*)(gen))->native) == 0) {

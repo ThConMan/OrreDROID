@@ -181,6 +181,7 @@ static int field_floor(void)
 extern gptr __real_menuItemBiosGetPtr(s32 idx);
 gptr __wrap_menuItemBiosGetPtr(s32 idx)
 {
+    { extern gptr colo_follower_menu_item(s32 idx); gptr f = colo_follower_menu_item(idx); if (f) return f; }
     if (added && idx >= SAVE_BUTTON && idx < SAVE_BUTTON + ADDED_ITEMS) return added + (u32)(idx - SAVE_BUTTON) * 0x1C;
     return __real_menuItemBiosGetPtr(idx);
 }

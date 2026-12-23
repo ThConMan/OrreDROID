@@ -1,0 +1,50 @@
+# The summary's stats in the nature's colours (host/naturecolors.c, colo_summary_nature_color): the stat a Pokemon's
+# nature raises is drawn in red and the one it lowers in blue, as later games' summaries do, so the nature's effect can
+# be read without a table. HP, and every stat of a neutral nature, keep the game's colour; COLO_NATURE_COLORS=0 is the
+# game's.
+diff --git a/src/game/gbaCommunication.c b/src/game/gbaCommunication.c
+index f11fd7e..8786a69 100644
+--- a/src/game/gbaCommunication.c
++++ b/src/game/gbaCommunication.c
+@@ -920,6 +920,8 @@ void menuStatusDrawPokemonInfo(u8* context, u8* sprite)
+     extern u32 colo_gen6_summary_stat(void* pokemon, u32 kind, u32 value);
+     extern u32 colo_gen6_summary_ability(void* pokemon, u32 id);
+     extern u32 colo_gen6_summary_type(void* pokemon, u32 slot, u32 type);
++    /* port: the stat the nature raises in red, the one it lowers in blue (host/naturecolors.c) */
++    extern u32 colo_summary_nature_color(void* pokemon, u32 kind, u32 color);
+ 
+     extern u32 pokemonTokuseiDataBiosGetDoc(void* data);
+     extern u32 pokemonTokuseiDataBiosGetName(void* data);
+@@ -1120,27 +1122,27 @@ void menuStatusDrawPokemonInfo(u8* context, u8* sprite)
+     case 0x147:
+     case 0x583:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pokemon, 0x8C, pokemonGetStatus(pokemon, 0, 0x8C, 0)));
+-        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), color, 0xDE);
++        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), colo_summary_nature_color(pokemon, 0x8C, color), 0xDE);
+         break;
+     case 0x148:
+     case 0x584:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pokemon, 0x8B, pokemonGetStatus(pokemon, 0, 0x8B, 0)));
+-        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), color, 0xDE);
++        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), colo_summary_nature_color(pokemon, 0x8B, color), 0xDE);
+         break;
+     case 0x149:
+     case 0x585:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pokemon, 0x8A, pokemonGetStatus(pokemon, 0, 0x8A, 0)));
+-        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), color, 0xDE);
++        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), colo_summary_nature_color(pokemon, 0x8A, color), 0xDE);
+         break;
+     case 0x14A:
+     case 0x586:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pokemon, 0x89, pokemonGetStatus(pokemon, 0, 0x89, 0)));
+-        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), color, 0xDE);
++        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), colo_summary_nature_color(pokemon, 0x89, color), 0xDE);
+         break;
+     case 0x14B:
+     case 0x587:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pokemon, 0x88, pokemonGetStatus(pokemon, 0, 0x88, 0)));
+-        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), color, 0xDE);
++        GSmsgPrintRect(0, 0, *(s16*)(sprite + 0x54), *(s16*)(sprite + 0x56), colo_summary_nature_color(pokemon, 0x88, color), 0xDE);
+         break;
+     case 0x14C:
+     case 0x588:

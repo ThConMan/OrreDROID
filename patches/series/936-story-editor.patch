@@ -1,0 +1,68 @@
+# Story editor: use the selected trainer’s lines for battle dialogue and its animation preload.
+# Apply shininess only to ordinary opponents, after the trainer ID is final.
+diff --git a/src/game/fight_action.c b/src/game/fight_action.c
+--- a/src/game/fight_action.c
++++ b/src/game/fight_action.c
+@@ -1,3 +1,4 @@
++extern unsigned int colo_story_quote(unsigned int trainer, unsigned int slot, unsigned int original);
+ /**
+  * @file fight_action.c
+  * @brief fightAction section -- split from colosseum_event.c (the fight
+@@ -290,7 +291,7 @@
+     uVar2 = fightTargetGetPtrAsNowFightType(9, uVar1);
+     uVar3 = fightTrainerGetStatus__c333(uVar2, 0, 0x43, 0);
+     uVar4 = fightTrainerGetStatus__c333(uVar2, 0, 0x4c, 0);
+-    iVar5 = fightTrainerGetStatus__c333(0, uVar3, 8, 1);
++    iVar5 = colo_story_quote(uVar3, 1, fightTrainerGetStatus__c333(0, uVar3, 8, 1));
+     if (uVar3 == fn_800896B8()) {
+         iVar7 = (0, fn_800896C0());
+         if (0 == iVar7) {
+@@ -300,11 +301,11 @@
+             iVar7 = 0x7531;
+         }
+     } else if (((s32) fightTrainerGetStatus__c333(uVar2, 0, 0x4a, 0)) == 0) {
+-        iVar7 = fightTrainerGetStatus__c333(0, uVar3, 8, 2);
++        iVar7 = colo_story_quote(uVar3, 2, fightTrainerGetStatus__c333(0, uVar3, 8, 2));
+     } else {
+         iVar7 = fightTrainerGetStatus__c333(0, uVar3, 8, 3);
+         if (iVar7 == 0) {
+-            iVar7 = fightTrainerGetStatus__c333(0, uVar3, 8, 2);
++            iVar7 = colo_story_quote(uVar3, 2, fightTrainerGetStatus__c333(0, uVar3, 8, 2));
+         }
+     }
+     msgctrlSetValue(0x22, fightTrainerGetKindPrefixName(uVar2));
+@@ -910,7 +911,7 @@
+     if (throwWzx == 0) {
+         throwWzx = 0x5f;
+     }
+-    msgId = fightTrainerGetStatus(0, trainerId, 8, 0);
++    msgId = colo_story_quote(trainerId, 0, fightTrainerGetStatus(0, trainerId, 8, 0));
+     if (fn_801F1888(0) == 0) {
+         if (appearWzx != 0) {
+             if (syoukaiWzx != 0) {
+@@ -1100,7 +1101,7 @@
+     if (introMessage == 0) {
+         introMessage = 0x5F;
+     }
+-    secondaryMessage = fightTrainerGetStatus__c790(0, trainerIndex, 8, 0);
++    secondaryMessage = colo_story_quote(trainerIndex, 0, fightTrainerGetStatus__c790(0, trainerIndex, 8, 0));
+
+     if (fn_801F1888(0) == 0) {
+         if (introResource != 0) {
+diff --git a/src/game/fight_trainer_range_801F7F80.c b/src/game/fight_trainer_range_801F7F80.c
+--- a/src/game/fight_trainer_range_801F7F80.c
++++ b/src/game/fight_trainer_range_801F7F80.c
+@@ -1,3 +1,4 @@
++extern unsigned int colo_story_shiny(unsigned int row, unsigned int trainer, unsigned int rnd);
+ /**
+  * @file fight_trainer_range_801F7F80.c
+  * @brief game/pxdvs/app/fight/fightTrainer.cpp -- split from game/trainer.c
+@@ -1279,7 +1280,7 @@
+         pokemonSetStatus__c1625(pokemon, 0, 0x6F, 0, darkPokemonSaveGet8(darkIndex));
+     } else {
+         pokemonSetStatus__c1625(pokemon, 0, 0x6F, 0,
+-                         pokemonCreateRndFit(pokemon, sex, seikaku, 0, trainer));
++                         colo_story_shiny(pokemonDataId, trainer, pokemonCreateRndFit(pokemon, sex, seikaku, 0, trainer)));
+     }
+     if (darkId != 0) {
+         /* port: the Shiny Shadow Pokemon cheat makes the personality shiny for the player (host/cheats.c) */

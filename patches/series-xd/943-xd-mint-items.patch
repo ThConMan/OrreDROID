@@ -1,0 +1,31 @@
+# The nature mints (host/mints.c) are items past the game's own table under any battle rules, as the Game Corner's TMs and
+# balls are: the bag's and the item code's checks of an item number let them past the game's count too, so a bag takes and
+# keeps them (colo_mint_item, host/gen4.c).
+diff --git a/src/game/pxdvs/app/item/item.cpp b/src/game/pxdvs/app/item/item.cpp
+index 060243a..4ac5eda 100644
+--- a/src/game/pxdvs/app/item/item.cpp
++++ b/src/game/pxdvs/app/item/item.cpp
+@@ -1,4 +1,5 @@
+ extern "C" int colo_corner_item(unsigned int);
++extern "C" int colo_mint_item(unsigned int);   /* port: the nature mints (host/gen4.c) */
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+ int colo_gen4_rules(void);
+@@ -82,7 +83,7 @@ static void _itemSortAry(ITEM* ary, u16 n, u8 mode);
+ 
+ static inline bool itemIdOk(u16 id) {
+     if (itemDB_GetName(id) == 0) return false;
+-    if (id >= *item_data_index_number && !colo_gen4_rules() && !colo_corner_item(id)) return false;   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
++    if (id >= *item_data_index_number && !colo_gen4_rules() && !colo_corner_item(id) && !colo_mint_item(id)) return false;   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+     return true;
+ }
+ 
+@@ -457,7 +458,7 @@ extern "C" {
+ 
+ bool itemDataCheckValid(u16 id) {
+     if (itemDB_GetName(id) == 0) return false;
+-    if (colo_gen4_rules() || colo_corner_item(id)) return true;   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
++    if (colo_gen4_rules() || colo_corner_item(id) || colo_mint_item(id)) return true;   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+     return id < *item_data_index_number;
+ }
+ 

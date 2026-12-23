@@ -180,6 +180,7 @@ static int free_to_walk(void)
     gptr floor = floorDataBiosGetCurrentPtr();
     return floor && floorDataBiosGetFloorKind(floor) == 1;
 }
+int colo_field_free_to_walk(void) { return free_to_walk(); }   /* host/follower.c */
 
 void colo_cheats_heal_party(void)
 {
@@ -204,6 +205,7 @@ u32 __wrap_heroMoveMain(void)
     { extern void colo_shadowtrade_field(int free); colo_shadowtrade_field(free); }   /* host/shadowtrade.c */
     if (free) { extern void colo_save_anywhere_free(void); colo_save_anywhere_free(); }   /* host/saveanywhere.c */
     { extern void colo_autosave_field(int free); colo_autosave_field(free); }   /* host/autosave.c */
+    { extern void colo_gamecorner_field(int free); colo_gamecorner_field(free); }   /* host/gamecorner.c */
     if (free) {
         warp_ready_at = colo_cheats_millis();
         colo_cheats_field_tick();

@@ -18,7 +18,7 @@
  *   between them (both games give those an empty row, which would count as holding something), the Enigma Berry (no
  *   effect in either), TMs, key items, or XD's items past Colosseum's last (548 on) and Colosseum's 520 to 522.
  * - the second ability, only for a species that has one (the same species in both).
- * - balls 1 to 12; IVs up to 31; EVs up to 255 each and 510 in all; friendship up to 255; PP Ups up to 3.
+ * - balls 1 to 16; IVs up to 31; EVs up to 255 each and 510 in all; friendship up to 255; PP Ups up to 3.
  * - nickname letters: host/online.c's nickname_letter, the same in both. What a game's font can't draw is the
  *   screen's business: both make the same Pokemon.
  *
@@ -45,7 +45,7 @@ extern u32 pokemonGetStatus(gptr pokemon, u32 species, u32 field, u32 index);
 extern int colo_gen4_rules(void);
 extern u32 colo_mechanics_generation(void);
 
-enum { LAST_SPECIES = 411, LAST_MOVE = 354, BALLS = 12, IV_MOST = 31, EV_MOST = 255, EV_TOTAL = 510, PP_UPS = 3 };
+enum { LAST_SPECIES = 411, LAST_MOVE = 354, BALLS = 16, IV_MOST = 31, EV_MOST = 255, EV_TOTAL = 510, PP_UPS = 3 };
 /* the fourth generation's, by Colosseum's numbers, under Platinum's rules, and generations 5 and 6's under X and Y's */
 enum { LATER_SPECIES = 413, LATER_LAST_SPECIES = 519, LATER_MOVE = 358, LATER_LAST_MOVE = 470, ENIGMA_BERRY = 175,
        FIRST_NEW_ITEM = 0x224, NEW_ITEMS = 102 /* host/gen4_items.h */,

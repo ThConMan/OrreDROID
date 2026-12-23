@@ -169,6 +169,7 @@ static void build(int m)
 
 gptr __wrap_menuItemBiosGetPtr(s32 menu, u32 index)
 {
+    { extern gptr colo_follower_menu_item(s32 menu, u32 index); gptr f = colo_follower_menu_item(menu, index); if (f) return f; }
     const int nadd = add_count();
     const int m = nadd > 0 ? menu_index((u32)menu) : -1;
     if (m < 0) return __real_menuItemBiosGetPtr(menu, index);

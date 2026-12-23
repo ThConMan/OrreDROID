@@ -106,7 +106,18 @@ diff --git a/src/game/fight_range_exact_80226134.c b/src/game/fight_range_exact_
 index 667becc..11d1c5a 100644
 --- a/src/game/fight_range_exact_80226134.c
 +++ b/src/game/fight_range_exact_80226134.c
-@@ -396,7 +396,8 @@ void wsCmd0B(void)
+@@ -334,6 +334,10 @@ void wsCmd0C(void) {
+         fightOutPokemonWritePokemonJoutaiDataId((void*)ctx, (void*)0x14, 0);
+         fightOutPokemonSetPokemonJoutai08((void*)ctx, (void*)0x14, 0);
+     }
++    {
++        extern void colo_gen6_sturdy_after_hp(u32 target);   /* port: Sturdy on a multi-hit move (host/gen4.c) */
++        colo_gen6_sturdy_after_hp(ctx);
++    }
+     lbl_8047B610 = lbl_8047B610 + 2;
+ }
+ 
+@@ -396,7 +400,8 @@ void wsCmd0B(void)
          maxHp = pokemonGetStatus(pokemon, 0, 0x87, 0);
          substituteHp = fightOutPokemonGetJoutaiMigawariHp__c1536(target);
  
@@ -116,7 +127,7 @@ index 667becc..11d1c5a 100644
              if (substituteHp >= damage) {
                  pokemon = damage;
                  substituteHp -= damage;
-@@ -701,6 +702,10 @@ void fightApplyDamageVariance(u8 r3, u8 r4)
+@@ -701,6 +706,10 @@ void fightApplyDamageVariance(u8 r3, u8 r4)
        fn_801254B4((void*)uVar4,0,0x11a,0,1);
      }
    }

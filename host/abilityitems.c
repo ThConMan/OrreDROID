@@ -21,6 +21,10 @@
  * NO, or B at the party, keeps the item. "It won't have any effect." keeps it too, and a Shadow Pokemon gets the game's
  * own line for one. Neither can be used in battle.
  *
+ * The same hooks serve the nature mints (host/mints.c): the bag's USE of another item asks colo_mint_use, and a shop
+ * that isn't the coupon exchange colo_shop_goods (the vitamin shop's mints); the bag's party screen and messages
+ * below are theirs too (colo_bag_pick, colo_bag_no_effect, colo_bag_tell, colo_bag_close).
+ *
  * COLO_ABILITY_ITEMS_LOG=1 logs each shop and use; COLO_TEST_CAPSULE (below, XD) is a test aid. */
 #include "colo.h"
 #include <stdlib.h>
@@ -41,6 +45,8 @@ enum {
 
 extern u32 colo_gen4_ability_item(int patch);
 extern u32 colo_gen4_ability_message(u32 which);   /* "Change ...'s ABILITY to ...?" (0), "...'s ABILITY became..." (1) */
+extern s32 colo_mint_use(u32 item);              /* host/mints.c: a mint used on a party Pokemon */
+extern u16* colo_shop_goods(u16* goods);         /* host/mints.c: the mints at a shop that sells vitamins */
 extern u32 colo_species_hidden(u32 species);
 extern int colo_pokemon_hidden(gptr pokemon);
 extern u32 colo_hidden_ability(gptr pokemon);
@@ -132,15 +138,31 @@ void colo_xd_shop_opened(s32 shop)
 }
 #endif
 
-/* a shop's goods (u16 items, 0 after the last), the items added when it is the coupon exchange (a shop of mode 2 to 4,
- * on Mt. Battle in XD): before the first berry (the exchange's last prizes), or at the end */
-u16* colo_ability_goods(u32 mode, u16* goods_p)
+/* A shop's goods (n items, then 0) with m items added at index at, in low memory, which is never freed: the list is kept for
+ * the next time, grown if one is longer (one shop is open at a time). host/mints.c's too. */
+u16* colo_goods_insert(gptr goods, u32 n, u32 at, const u16* add, u32 m)
 {
     static gptr list;
     static u32 room;
+    if (n + m + 1 > room) {
+        room = n + m + 1;
+        list = colo_low_alloc(room * 2);
+    }
+    memcpy(G(list), G(goods), at * 2);
+    for (u32 i = 0; i < m; i++) wr16(list + (at + i) * 2, add[i]);
+    memcpy(G(list + (at + m) * 2), G(goods + at * 2), (n - at) * 2);
+    wr16(list + (n + m) * 2, 0);
+    return G(list);
+}
+
+/* a shop's goods (u16 items, 0 after the last), the items added when it is the coupon exchange (a shop of mode 2 to 4,
+ * on Mt. Battle in XD): before the first berry (the exchange's last prizes), or at the end; another shop's are
+ * colo_shop_goods' (the mints at the vitamin shop) */
+u16* colo_ability_goods(u32 mode, u16* goods_p)
+{
     const gptr goods = GA(goods_p);
     mode &= 0xFF;
-    if (mode < 2 || mode > 4) return goods_p;
+    if (mode < 2 || mode > 4) return colo_shop_goods(goods_p);
 #if COLO_XD
     if (!at_mt_battle) return goods_p;
 #endif
@@ -155,16 +177,8 @@ u16* colo_ability_goods(u32 mode, u16* goods_p)
         if (at == ~0u && it >= FIRST_BERRY && it <= LAST_BERRY) at = n;
     }
     if (at == ~0u) at = n;
-    if (n + adds + 1 > room) {   /* (low memory is never freed: kept for the next time, grown if a list is longer) */
-        room = n + adds + 1;
-        list = colo_low_alloc(room * 2);
-    }
-    memcpy(G(list), G(goods), at * 2);
-    for (u32 i = 0; i < adds; i++) wr16(list + (at + i) * 2, add[i]);
-    memcpy(G(list + (at + adds) * 2), G(goods + at * 2), (n - at) * 2);
-    wr16(list + (n + adds) * 2, 0);
     if (logging()) colo_log("ability items: a shop of mode %u lists %u of them at %u of its %u goods\n", mode, adds, at, n);
-    return G(list);
+    return colo_goods_insert(goods, n, at, add, adds);
 }
 
 /* ---- using them ---- */
@@ -186,6 +200,30 @@ static void say(u32 message)
 #endif
     winMsgClose(1);
 }
+
+void colo_bag_no_effect(void) { say(MSG_NO_EFFECT); }
+/* a message naming a Pokemon ({32}: its nickname) and a text ({4D}: a GSchar text) */
+void colo_bag_tell(u32 message, gptr pokemon, gptr text)
+{
+    msgctrlSetValue(MSG_ARG_NAME, pokemonBiosGetNicknamePtr(pokemon));
+    msgctrlSetValue(MSG_ARG_TEXT, text);
+    say(message);
+}
+
+/* the bag's party screen, opened for the item: the Pokemon picked, 0 for none (B, or a Shadow Pokemon, told the game's
+ * line for one); *slot is the slot to close (colo_bag_close) */
+gptr colo_bag_pick(u32 item, s32* slot)
+{
+    static gptr picked;   /* (game memory: the party screen's answer) */
+    if (!picked) picked = colo_low_alloc(8);
+    *slot = open_party(item);
+    if (*slot < 0) return 0;
+    get_target(*slot, picked);
+    const gptr pokemon = rd32(picked);
+    if (pokemon && pokemonIsDarkPokemon(pokemon)) { say(MSG_SHADOW); return 0; }
+    return pokemon;
+}
+void colo_bag_close(s32 slot) { close_party(slot); }
 
 typedef struct { u32 ability, flag, hidden; } Change;
 
@@ -218,29 +256,24 @@ static u32 ability_name(u32 ability) { return pokemonTokuseiDataBiosGetName(poke
 s32 colo_ability_item_use(u32 item, int* out_p)
 {
     const gptr out = GA(out_p);
-    static gptr picked;   /* (game memory: the party screen's answer) */
     item &= 0xFFFF;
 #if COLO_XD
     if (fightIsFight()) return -1;
 #endif
     const int patch = which_item(item);
-    if (patch < 0) return -1;
-    if (!picked) picked = colo_low_alloc(8);
+    if (patch < 0) {   /* (a mint, or the game's own item) */
+        const s32 used = colo_mint_use(item);
+        if (used >= 0) wr32(out, used == 0);
+        return used;
+    }
     wr32(out, 0);
 
-    const s32 slot = open_party(item);
-    gptr pokemon = 0;
-    if (slot >= 0) {
-        get_target(slot, picked);
-        pokemon = rd32(picked);
-    }
+    s32 slot;
+    const gptr pokemon = colo_bag_pick(item, &slot);
     Change c;
-    int can = 0;
-    if (pokemon) {
-        if (pokemonIsDarkPokemon(pokemon)) say(MSG_SHADOW);
-        else if (!(can = change_of(patch, pokemon, &c))) say(MSG_NO_EFFECT);
-    }
-    close_party(slot);
+    const int can = pokemon && change_of(patch, pokemon, &c);
+    if (pokemon && !can) colo_bag_no_effect();
+    colo_bag_close(slot);
     if (!can) return 1;
 
     const gptr nickname = pokemonBiosGetNicknamePtr(pokemon), name = GSmsgGetGSchar(ability_name(c.ability));
@@ -256,9 +289,7 @@ s32 colo_ability_item_use(u32 item, int* out_p)
     if (logging())
         colo_log("ability items: %s on party %d: its ability is now %u (flag %u, hidden %d)\n", patch ? "patch" : "capsule", slot,
                  pokemonGetTokuseiDataId(pokemon) & 0xFFFF, pokemonGetStatus(pokemon, 0, ST_ABILITY_FLAG, 0), colo_pokemon_hidden(pokemon));
-    msgctrlSetValue(MSG_ARG_NAME, nickname);
-    msgctrlSetValue(MSG_ARG_TEXT, name);
-    say(colo_gen4_ability_message(1));
+    colo_bag_tell(colo_gen4_ability_message(1), pokemon, name);
     wr32(out, 1);
     return 0;
 }

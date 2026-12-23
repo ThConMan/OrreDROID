@@ -1,0 +1,45 @@
+# Story editor: XD normally rolls Shadow Pokemon even when their deck row has fixed stats.
+# Use the edited ability instead of either ability roll. Save fixed IVs and personality on
+# first meeting, then let XD restore them on rematches. EVs aren't in the Shadow record.
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -1,3 +1,4 @@
++extern "C" int colo_story_xd_edited(unsigned int index);
+ extern "C" void colo_story_shiny(void* pokemon, unsigned int trainer);
+ extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadowtrade entries (host/xd/shadowtrade.c) */
+ /* port: the lock on a Shadow Pokemon's first roll (host/shiny.c, COLO_SHINY_SHADOW) */
+@@ -1347,10 +1348,23 @@
+             pokemonWazaCreate(pokemon, (u8)i, w);
+         }
+     }
++    const bool editedShadow = darkId != 0 && colo_story_xd_edited(id);
+     if (darkId != 0) {
+         pokemonSetDarkPokemonStatus(pokemon, darkId);
++        const bool fixed = editedShadow && !random;
++        if (editedShadow) {
++            pokemonSetTokuseiFlag(pokemon, tokusei != 0);
++        }
++        if (fixed) {
++            for (i = 0; i < 6; i++) {
++                pokemonSetStatus(pokemon, 0, effortKinds[i], 0, statusEffort[i]);
++                if (!darkFlag) {
++                    pokemonSetStatus(pokemon, 0, rndKinds[i], 0, statusRnd[i]);
++                }
++            }
++        }
+         if (darkFlag == 0) {
+-            rnd = pokemonCreateRndFit(pokemon, -1, -1, colo_xd_shadow_rare(), heroRnd);   /* port: 0, or -1 for no lock */
++            rnd = pokemonCreateRndFit(pokemon, fixed ? sex : -1, fixed ? seikaku : -1, colo_xd_shadow_rare(), heroRnd);
+             darkPokemonBiosSetRnd(darkId, rnd);
+             pokemon_SetRnd(pokemon, rnd);
+             if (dark != 0) {
+@@ -1362,7 +1376,7 @@
+             }
+         }
+     }
+-    if (darkId != 0) {
++    if (darkId != 0 && !editedShadow) {
+         colo_found_pokemon(pokemon);   /* port: a Shadow Pokemon, by its personality (host/species.c) */
+     }
+     colo_trainer_hidden_row(pokemon, deck);   /* port: a row that asks for its hidden ability (host/species.c) */

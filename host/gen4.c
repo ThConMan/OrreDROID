@@ -21,6 +21,7 @@
  * (MOVE_*: 1 to 354 as in Ruby and Sapphire, Generation 4's at their number + 3) and species (the game's rows: 1 to 251
  * by National Pokedex number, Ruby and Sapphire's after 276 in their own order, Generation 4's at their number + 26). */
 #include "colo.h"
+#include "tmbag.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -157,6 +158,8 @@ int colo_gen4_rules(void) { return colo_mechanics_generation() >= 4; }
  * past every item the port can add, whatever the rules. For lookups that go through every item (host/tmnames.c's,
  * host/itemsprites.c's), so they reach the last one in both games without a number of their own. */
 _Static_assert(G6_FIRST_ITEM == FIRST_NEW_ITEM + NEW_ITEMS, "generation 6's items follow Diamond and Pearl's");
+_Static_assert(G6_MINT_ROW <= G6_LOW_ROWS && BALL_DOC - BALL_NAME == 0x100,
+               "the rows before the mints' have text keys 0x400 and 0x500 past them, short of the Game Corner balls' (host/tmbag.h)");
 u32 colo_item_end(int all)
 {
     return all || colo_gen4_rules() ? GAME_NEW_ITEM + NEW_ITEMS + G6_NEW_ITEMS : GAME_NEW_ITEM;
@@ -275,6 +278,7 @@ static struct {
     gptr berry_target;
     u8 fling_held;        /* Fling's damage is being worked out: its user still holds the item (colo_gen4_cmd05) */
     u32 hp_flags;         /* the battle flags as the damage command began (it has cleared some by colo_gen4_hp_set) */
+    gptr sturdy_multi;    /* Sturdy held on a hit of a multi-hit move: show "endured the hit!" once its HP drops */
     Volatile b[SLOTS];
 } g4;
 
@@ -284,6 +288,8 @@ static void g6_turn_over(void);
 static void g6_move_used(u32 move);
 static void g6_move_starts(gptr attacker, u32 move);
 static void g6_move_ends(gptr attacker);
+static int g7_mind_blown_taken(gptr attacker);   /* (Mind Blown: host/gen7_moves.inc) */
+static void g7_mind_blown_recoil(gptr attacker);
 static void g6_turn_end_field(void);
 static void g6_turn_end_battler(gptr out);
 static void g6a_turn_end(gptr out);
@@ -306,10 +312,14 @@ static u32 g6_form_model_change(gptr out);           /* a battle form's model to
 static u32 g6_form_model(gptr out, u32 species, u32 model);   /* and which model it is */
 static int g6_later_item(u32 item);   /* one of generation 6's items (host/gen6_items.h), by the game's number */
 /* whether one of generation 6's items is in the game: its held items with M_ITEMS, the Mega Stones and orbs with either
- * M_ITEMS or M_MEGA, the Z-Crystals with M_ZMOVES, generation 7's with M_GEN7_ITEMS, the Ability Capsule with M_ITEMS
- * and the Ability Patch with M_ITEMS and M_HIDDEN_ABILITIES (Colosseum's numbers) */
+ * M_ITEMS or M_MEGA, the Z-Crystals with M_ZMOVES, generation 7's with M_GEN7_ITEMS, the Ability Capsule with M_ITEMS,
+ * the Ability Patch with M_ITEMS and M_HIDDEN_ABILITIES, and the mints always, whatever the rules and the launcher's
+ * Mints switch, which is for selling and using them (host/mints.c): two players' games have the same items online, and
+ * a bag keeps the ones it has (Colosseum's numbers) */
+static int g6_mint(u32 item) { return item >= G6_FIRST_MINT && item < G6_FIRST_MINT + G6_MINTS; }
 static int g6_item_on(u32 item)
 {
+    if (g6_mint(item)) return 1;
     if (item == G6_ABILITY_PATCH) return colo_mechanic(M_ITEMS) && colo_mechanic(M_HIDDEN_ABILITIES);
     if (item >= G6_FIRST_MEGA_ITEM && item < G6_FIRST_MEGA_ITEM + G6_MEGA_ITEMS) return colo_mechanic(M_ITEMS) || colo_mechanic(M_MEGA);
     if (item >= G6_FIRST_Z_ITEM && item < G6_FIRST_Z_ITEM + G6_Z_ITEMS) return colo_mechanic(M_ZMOVES);
@@ -424,6 +434,7 @@ void colo_gen4_move_starts(gptr unused, u32 move)
     g4.pivoted = 0;
     g4.move_power = 0; g4.move_type = 0xFFFF; g4.flung = 0; g4.max_roll = 0;
     g4.spread_hits = 0;
+    g4.sturdy_multi = 0;
     g6_result_said = 0;
     Volatile* v = vol(attacker);
     move &= 0xFFFF;
@@ -1031,12 +1042,11 @@ static int own_side_has(gptr out, u32 ability)
     }
     return 0;
 }
-static u32 base_damage(const Battler* a, const Battler* d, gptr defender_side, u32 move, u32 power, u32 type, u32 crit)
+static u32 base_damage(const Battler* a, const Battler* d, gptr defender_side, u32 move, u32 power, u32 type, u32 crit, u32 weather)
 {
     u32 category = colo_move_category(move, type) & 0xFF;
     u32 attack = a->atk, defense = d->def, sp_attack = a->spa, sp_defense = d->spd;
     int attack_stage = a->stage_atk, defense_stage = d->stage_def, sp_attack_stage = a->stage_spa, sp_defense_stage = d->stage_spd;
-    u32 weather = weather_now();
     if (has_joutai(a->out, J_CHARGE) && type == TYPE_ELECTRIC) power *= 2;
     if (has_joutai(a->out, J_HELPING_HAND)) power = power * 15 / 10;
     if (a->ability == AB_TECHNICIAN && move != MOVE_STRUGGLE && power <= 60) power = power * 15 / 10;
@@ -1521,7 +1531,7 @@ static u32 calc(gptr attacker_out, gptr defender_out, gptr defender_side, u32 mo
     u32 movepower = power * power_mul / 10;
     if (crit == 2 && a.ability == AB_SNIPER) crit = 3;
     /* BattleScript_CalcMoveDamage: the base, times the critical hit, Life Orb, Metronome and Me First */
-    u32 damage = base_damage(&a, &d, defender_side, move, movepower, type, crit);
+    u32 damage = base_damage(&a, &d, defender_side, move, movepower, type, crit, weather_now());
     /* (generation 6's critical hit, with M_CRITICAL: 1.5 times, and Sniper's 1.5 on top) */
     if (colo_mechanic(M_CRITICAL) && crit > 1) damage = crit == 3 ? damage * 9 / 4 : damage * 3 / 2;
     else damage *= crit;
@@ -1551,7 +1561,7 @@ int colo_gen4_future_damage(gptr attacker, gptr defender, gptr side, u32 move, u
     move &= 0xFFFF;
     if (colo_mechanic(M_MOVES)) g6_future_set(attacker, defender, move);
     if (!(power & 0xFFFF)) power = wazaGetStatus(0, move, 7, 0) & 0xFFFF;
-    u32 damage = base_damage(&a, &d, side, move, power & 0xFFFF, type & 0xFFFF, 1);
+    u32 damage = base_damage(&a, &d, side, move, power & 0xFFFF, type & 0xFFFF, 1, weather_now());
     if (damage) { damage = damage * (100 - GSrand() % 16) / 100; if (!damage) damage = 1; }
     if (logging()) colo_log("gen4: future attack %u power %u type %u: %u\n", move, power & 0xFFFF, type & 0xFFFF, damage);
     return (int)damage;
@@ -1580,8 +1590,12 @@ int colo_gen4_cmd05(void)
     gptr waza = pokemonGetStatus(attacker, 0, 0xD9, 0);
     u32 power = wazaGetStatus(waza, 0, 0x2F, 0) & 0xFFFF, type = wazaGetStatus(waza, 0, 0x30, 0) & 0xFFFF;
     if (!power) power = wazaGetStatus(0, move, 7, 0) & 0xFFFF;
-    if (g4.move_power) power = g4.move_power;   /* Natural Gift's Berry, Fling's item */
-    if (g4.move_type != 0xFFFF) type = g4.move_type;
+    /* Pursuit runs inside the switch script, outside its own move start. It must
+     * not inherit the previous move's power or type (initially zero, Normal). */
+    if (attacker == g4.mover) {
+        if (g4.move_power) power = g4.move_power;   /* Natural Gift's Berry, Fling's item */
+        if (g4.move_type != 0xFFFF) type = g4.move_type;
+    }
     {   /* generations 5 and 6's: Pixilate and Refrigerate, Ion Deluge, Electrify, Techno Blast (host/gen6_moves.inc) */
         u32 own = g6_type_used(attacker, move & 0xFFFF, type);
         if (own != type) { type = own; wazaSetStatus(waza, 0, 0x30, 0, type); }
@@ -1782,7 +1796,7 @@ int colo_gen4_chance(u32 roll, u32 chance)
 
 /* BattleSystem_CompareBattlerSpeed: 1 when p1 goes first. Each Pokemon's speed is kept for Gyro Ball, as Platinum keeps
  * monSpeedValues; Quick Claw's roll is one each turn for each (speedRand, PRE_MOVE_ACTION_STATE_SPEED_RNG). */
-static u32 speed_of(gptr out, Battler* b)
+static u32 effective_speed(gptr out, const Battler* b, int remember_item)
 {
     static const u8 halving[] = { G4_EVS_UP_SPEED_DOWN, G4_SPEED_DOWN_GROUNDED, G4_LVLUP_HP_EV_UP, G4_LVLUP_ATK_EV_UP,
                                   G4_LVLUP_DEF_EV_UP, G4_LVLUP_SPEED_EV_UP, G4_LVLUP_SPATK_EV_UP, G4_LVLUP_SPDEF_EV_UP };
@@ -1803,7 +1817,7 @@ static u32 speed_of(gptr out, Battler* b)
     /* Unburden (Platinum's canUnburden): it held an item when it came out or since it has had the ability, and holds none */
     if (b->ability == AB_UNBURDEN) {
         Volatile* v = vol(out);
-        if (fightOutPokemonGetSoubiItemDataId(out) & 0xFFFF) { if (v) v->unburden = 1; }
+        if (fightOutPokemonGetSoubiItemDataId(out) & 0xFFFF) { if (remember_item && v) v->unburden = 1; }
         else if (v && v->unburden) speed *= 2;
     }
     int side = side_of_out(out);
@@ -1811,6 +1825,8 @@ static u32 speed_of(gptr out, Battler* b)
     speed = g6_swamp_speed(out, speed);
     return speed;
 }
+
+static u32 speed_of(gptr out, Battler* b) { return effective_speed(out, b, 1); }
 
 s32 colo_gen4_compare_speed(gptr p1, gptr p2, u32 use_priority)
 {
@@ -1898,7 +1914,7 @@ static void ws_ext(u32 command) { ws_b(0xFF); ws_b(command); }
 #include GEN4_WS_H   /* the commands, in the game's encoding (host/gen4_game.h) */
 
 /* the port's battle text, a message group of its own (below) */
-enum { MSG_GROUP = 0x7C6, ITEM_GROUP = 0x7CC };   /* the port's text; its added items' names and descriptions (their own font) */
+enum { MSG_GROUP = TM_GROUP, ITEM_GROUP = ITEM_TEXT_GROUP };   /* the port's text; its added items' names and descriptions (their own font) */
 #define MSG(key) ((u32)MSG_GROUP << 20 | (u32)(key))
 #define ITEM_MSG(key) ((u32)ITEM_GROUP << 20 | (u32)(key))
 
@@ -2266,7 +2282,7 @@ static void build_cant_use(u32 message)
     ws_jump(S_MOVE_END);
 }
 static gptr s_say[32], s_hurt_by_stealth_rock[3], s_side_ends[8], s_poisoned[2], s_wish_heals[2][3];
-static gptr s_cant_use[4];
+static gptr s_cant_use[4], s_sturdy_endured;
 /* the wish come true: the HP back (the attacker's 0x2D, negative) to the one coming out, as the hazards hurt it */
 static void build_wish_heals(u32 message, u32 battler)
 {
@@ -3309,6 +3325,7 @@ static void build_scripts(void)
     { gptr start = ws_begin(); build_end_heal(MSG(M_AQUA_RING_HEALS)); s_aqua_ring_heals = ws_end(start); }
     for (u32 i = 0; i < 4; i++) { gptr start = ws_begin(); build_cant_use(MSG(i == 3 ? M6_BELCH_CANT : i == 2 ? M_CANT_ASSAULT_VEST : i ? M_CANT_HEAL_BLOCK : M_CANT_GRAVITY)); s_cant_use[i] = ws_end(start); }
     { gptr start = ws_begin(); build_weakness_policy(); s_weakness_policy = ws_end(start); }
+    { gptr start = ws_begin(); build_say(COLO_XD ? 0x4EB4 : 0x75C9); s_sturdy_endured = ws_end(start); }
     static const u32 end_says[] = { M_MAGNET_RISE_ENDS, M_EMBARGO_ENDS, M_HEAL_BLOCK_ENDS, M_HEAL_BLOCKED, M_HEALING_WISH, M_LUNAR_DANCE, M_TAUNT_ENDS };
     for (u32 i = 0; i < sizeof end_says / sizeof end_says[0]; i++) { gptr start = ws_begin(); build_say(MSG(end_says[i])); s_turn_end_say[end_says[i]] = ws_end(start); }
     g6_build_scripts();
@@ -3367,17 +3384,19 @@ static void cmd_wake_target(u32 pc)
     if (wake) end_joutai(defender, J_SLEEP);
     branch(pc, 6, !wake);
 }
-/* X_LAST_RESORT label: to label unless the user has used as many other moves as it knows, less one
- * (BtlCmd_TryLastResort) */
-static void cmd_last_resort(u32 pc)
+/* BtlCmd_TryLastResort. Share the actual move history with the planner,
+ * including the switch-in reset and moves stopped before they proceeded. */
+static int last_resort_ready(gptr attacker)
 {
-    gptr attacker = fightTargetGetPtrAsNowFightType(0x11, 0);
     gptr p = fightOutPokemonGetPokemonPtr(attacker);
-    Volatile* v = vol(attacker);
+    const Volatile* v = vol(attacker);
     u32 known = 0;
     for (u32 slot = 0; slot < 4; slot++) if (pokemonGetStatus(p, 0, 0x7F, slot) & 0xFFFF) known++;
-    u32 used = v ? v->last_resort_count : 0;
-    branch(pc, 6, used + 1 < known || known < 2);
+    return known >= 2 && v && v->last_resort_count + 1 >= known;
+}
+static void cmd_last_resort(u32 pc)
+{
+    branch(pc, 6, !last_resort_ready(fightTargetGetPtrAsNowFightType(0x11, 0)));
 }
 /* X_HALF_RECOIL label: half the damage the hit did (to the target or its substitute, the game's 0x2E) is the
  * attacker's to take, at least 1; to label when there's none to take (no damage, Rock Head, Magic Guard) */
@@ -4439,8 +4458,10 @@ gptr colo_gen4_item_row(u16 number)
 {
     extern gptr itemDataBiosGetPtr(u16 index);
     extern void colo_gen4_item_join(void);
+    colo_gen4_item_join();   /* (the added TMs' and Game Corner balls' text is in the items' group too) */
+    if (colo_tm_item(number)) return colo_tm_row(number);
+    if (extra_ball(number)) return colo_ball_row(number);
     static gptr rows;
-    colo_gen4_item_join();
 #if COLO_XD   /* the table's number for one of XD's (g4_item) */
     if (number >= FIRST_NEW_ITEM) { if (number < GAME_NEW_ITEM) return 0; number = (u16)(number - (GAME_NEW_ITEM - FIRST_NEW_ITEM)); }
 #endif
@@ -4448,7 +4469,8 @@ gptr colo_gen4_item_row(u16 number)
     if (rowless && rowless->new_index < NEW_ITEMS) rowless = 0;
     int gen6 = number >= G6_FIRST_ITEM && number < G6_FIRST_ITEM + G6_NEW_ITEMS;   /* (generation 6's, with M_ITEMS) */
     if (gen6 && !g6_item_on(number)) return 0;
-    if (!colo_gen4_rules() || (!rowless && !gen6 && (number < FIRST_NEW_ITEM || number >= FIRST_NEW_ITEM + NEW_ITEMS))) { if (logging() && number >= FIRST_NEW_ITEM) colo_log("gen4: item %u: none (rules %d)\n", number, colo_gen4_rules()); return 0; }
+    const int rules = colo_gen4_rules() || g6_mint(number);   /* (the mints are in the game under any rules: host/mints.c) */
+    if (!rules || (!rowless && !gen6 && (number < FIRST_NEW_ITEM || number >= FIRST_NEW_ITEM + NEW_ITEMS))) { if (logging() && number >= FIRST_NEW_ITEM) colo_log("gen4: item %u: none (rules %d)\n", number, rules); return 0; }
     if (!rows) {
         extern gptr colo_low_alloc(u32 size);
         gptr leftovers = itemDataBiosGetPtr(200), oran = itemDataBiosGetPtr(139);
@@ -4463,8 +4485,8 @@ gptr colo_gen4_item_row(u16 number)
             wr16(row + 6, it->price);
             wr16(row + 0xA, 100 + it->hold);
             wr16(row + 0xC, 0);
-            wr32(row + 0x10, ITEM_MSG(0x400 + (u32)it->new_index));
-            wr32(row + 0x14, ITEM_MSG(0x500 + (u32)it->new_index));
+            wr32(row + 0x10, ITEM_MSG(G6_ITEM_NAME((u32)it->new_index)));
+            wr32(row + 0x14, ITEM_MSG(G6_ITEM_DOC((u32)it->new_index)));
             wr32(row + 0x1C, 0); wr32(row + 0x20, 0);
             if (it->coupons) wr16(row + 8, it->coupons);   /* its price in Poke Coupons, for one an exchange sells (host/abilityitems.c) */
         }
@@ -5374,6 +5396,7 @@ void colo_gen4_move_ends(void)
     if (!colo_gen4_rules() || !g4.mover || g4.ended) return;
     g4.ended = 1;
     gptr attacker = g4.mover;
+    int mind_blown = g7_mind_blown_taken(attacker);   /* (its cost: after Life Orb's, as Showdown's onAfterMove) */
     g6_move_ends(attacker);
     g6a_alchemy();   /* (Power of Alchemy: a partner that fainted to the move, or as it moved) */
     g6m_parental_bond(attacker);   /* (Parental Bond's second hit) */
@@ -5395,6 +5418,7 @@ void colo_gen4_move_ends(void)
         for (u32 i = 0; i < sizeof kept; i++) fightFloorSetStatus(0, 0, kept[i], 0, saved[i]);
     }
     life_orb(attacker);
+    if (mind_blown) g7_mind_blown_recoil(attacker);
 }
 /* fightApplyDamageVariance under Generation 4's rules: a Focus Sash keeps its holder at 1 HP from full (as the game's
  * Focus Band does, its "hung on" message naming it), and is used up then */
@@ -6652,6 +6676,15 @@ void colo_ws_extended(void)
 /* Platinum's text (its scripts' comments name each), as Colosseum words a side: Ally or Foe ({20} the user's side,
  * {43} the target's, {1E} the Pokemon a script is about) */
 static const struct { u32 key; const char* text; } texts[] = {
+    { BALL_NAME + 0, "DUSK BALL" }, { BALL_NAME + 1, "HEAL BALL" }, { BALL_NAME + 2, "QUICK BALL" }, { BALL_NAME + 3, "CHERISH BALL" },
+    { BALL_DOC + 0, "Works better at night{00}or in caves." },
+    { BALL_DOC + 1, "Restores HP and PP{00}and cures status{00}problems on capture." },
+    { BALL_DOC + 2, "Works best on the{00}first turn of a battle." },
+    { BALL_DOC + 3, "A special red BALL{00}for a treasured{00}catch." },
+    { TM_UNAVAILABLE, "Enable this move's{00}generation to use it." },
+#define TM(number, move, label) { TM_NAME + number - 51, "TM" #number }, { TM_DOC + number - 51, "Teaches{00}" label "." },
+#include "tm_items.inc"
+#undef TM
     { M_WOKE_UP, "{10} woke up!" },
     { M_TRICK_ROOM, "{0f} twisted{00}the dimensions!" },
     { M_TRICK_ROOM_RESTORED, "{0f} restored the{00}twisted dimensions!" },
@@ -6761,6 +6794,8 @@ static const struct { u32 key; const char* text; } texts[] = {
     G7_ITEM_TEXTS
     G6_CAPSULE_TEXTS
     ABILITY_ITEM_MESSAGES
+    G6_MINT_TEXTS
+    MINT_MESSAGES
     G6_Z_MESSAGES
     G6_Z_NAME_TEXTS
     G6_MOVE_TEXTS
@@ -6775,7 +6810,8 @@ static gptr msg_group, item_group;   /* the port's text, and its items' names an
 /* The added abilities' descriptions, one line each (host/ability_docs.h): the summary's ability box in both games
  * holds the name and one line of the disc's widths, and the generated two-line ones ran past it */
 #include "ability_docs.h"
-static const struct { u32 key; const char* text; } short_docs[] = { SHORT_ABILITY_DOCS };
+#include "tm_docs.h"
+static const struct { u32 key; const char* text; } short_docs[] = { SHORT_ABILITY_DOCS TM_DOCS };
 static const char* text_of(u32 i)
 {
     for (u32 k = 0; k < sizeof short_docs / sizeof short_docs[0]; k++)
@@ -6783,8 +6819,12 @@ static const char* text_of(u32 i)
     return texts[i].text;
 }
 
-/* the added items' names (0x400 + row) and descriptions (0x500 + row) */
-static int item_text(u32 key) { return key >= 0x400 && key < 0x600; }
+/* the added items' names and descriptions (gen6_items.h G6_ITEM_NAME, G6_ITEM_DOC: 0x400 and 0x500 past their rows, or
+ * 0x40000 and 0x50000 past a row from G6_LOW_ROWS on), and the Game Corner balls' and added TMs' (host/tmbag.h) */
+static int item_text(u32 key)
+{
+    return (key >= 0x400 && key < 0x600) || (key >= TM_UNAVAILABLE && key < TM_DOC + TM_EXTRA) || key >> 16 == 4 || key >> 16 == 5;
+}
 
 /* one of the port's two groups: the items' texts (ITEM_GROUP), or the rest (MSG_GROUP) */
 static gptr make_group(int items)
@@ -6840,6 +6880,25 @@ u32 colo_gen4_ability_item(int patch)
 }
 u32 colo_gen4_ability_message(u32 which) { return MSG(M_ABILITY_ASK + which); }
 
+/* The mints (gen6_items.h, host/mints.c), under any rules: the nature an item gives, -1 for one that isn't a mint; and
+ * what using one says (M_MINT_CHANGED) */
+s32 colo_gen4_mint_nature(u32 item)
+{
+    const u32 i = item - (G6_FIRST_MINT + (GAME_NEW_ITEM - FIRST_NEW_ITEM));
+    return i < G6_MINTS ? g6_mint_natures[i] : -1;
+}
+/* whether an item is a mint: the bag's and the item code's checks of an item number let these past the game's count under
+ * any rules (patches/series/943-mint-items.patch, series-xd/943-xd-mint-items.patch), and a chest's (host/storyedits.c) */
+int colo_mint_item(u32 item) { return colo_gen4_mint_nature(item) >= 0; }
+u32 colo_gen4_mint_message(void) { return MSG(M_MINT_CHANGED); }
+/* the mints' numbers in this game, in their table's order, into out (room for `room`): how many */
+u32 colo_gen4_mint_items(u16* out, u32 room)
+{
+    u32 n = 0;
+    for (; n < G6_MINTS && n < room; n++) out[n] = (u16)(G6_FIRST_MINT + n + (GAME_NEW_ITEM - FIRST_NEW_ITEM));
+    return n;
+}
+
 /* the text of category tag c (1 physical, 2 special, 3 status), 0 for none */
 u32 colo_gen4_category_message(u32 c)
 {
@@ -6869,7 +6928,7 @@ void colo_gen4_ability_docs_check(void);
 void colo_gen4_sync(void)
 {
     extern gptr GSmsgOpen(gptr group);
-    if (!colo_gen4_rules()) return;
+    /* Expanded TM names also need this group under retail rules. */
     gptr system = rd32(A_MESSAGE_SYSTEM);
     if (!system || !rd32(system + MESSAGE_GROUPS)) return;
     if (!msg_group) { msg_group = make_group(0); item_group = make_group(1); }
@@ -7053,9 +7112,25 @@ int colo_gen6_sturdy(gptr waza, gptr defender, s32 damage)
     Battler a, d; read_battler(fightTargetGetPtrAsNowFightType(0x11, 0), &a); read_battler(defender, &d);
     if (!ignorable(&a, &d, AB_STURDY) || !d.hp || d.hp != d.max_hp || (u32)damage < d.hp) return 0;
     wazaSetStatus(waza, 0, 0x2D, 0, d.hp - 1);
-    if ((fightWazaCheckWriteJoutaiDataId(waza, 0x46) & 0xFF) == 2) fightWazaWriteJoutaiDataId(waza, 0x46, 0);
-    if (logging()) colo_log("gen6: Sturdy holds at 1 HP\n");
+    /* Multi-hit moves (Effect 29 DoubleSlap/Double Kick/Twineedle/Water Shuriken and Effect 104 Triple Kick) break out
+     * of their hit loop when waza condition 0x46 is set. Sturdy only holds from full HP, so when more hits remain
+     * (kaisuu > 1), leave 0x46 unset and show "endured the hit!" once this hit's HP bar finishes dropping
+     * (colo_gen6_sturdy_after_hp in WS_HP_DEC_WAIT), allowing subsequent hits to continue and KO. */
+    u32 hits_left = wazaGetStatus(waza, 0, 0x31, 0) & 0xFF;
+    if (hits_left > 1) {
+        g4.sturdy_multi = defender;
+    } else if ((fightWazaCheckWriteJoutaiDataId(waza, 0x46) & 0xFF) == 2) {
+        fightWazaWriteJoutaiDataId(waza, 0x46, 0);
+    }
+    if (logging()) colo_log("gen6: Sturdy holds at 1 HP%s\n", hits_left > 1 ? " (multi-hit)" : "");
     return 1;
+}
+void colo_gen6_sturdy_after_hp(gptr target)
+{
+    if (!g4.sturdy_multi || g4.sturdy_multi != target) return;
+    g4.sturdy_multi = 0;
+    build_scripts();
+    run(s_sturdy_endured);
 }
 /* Stench (M_ABILITIES: generation 5 and 6's, Showdown's onModifyMove): a damaging move without a flinch chance of its
  * own (the moves' King's Rock flag, as the launcher writes it) may make its target flinch, one time in ten, as King's
@@ -7100,3 +7175,5 @@ gptr colo_gen6_condition_name(u32 joutai)
 #include "gen7_moves.inc"   /* generation 7's moves */
 #include "gen7_abilities.inc"   /* and abilities */
 #include "gen7_items.inc"   /* and held items */
+
+#include "trainer_ai.inc"

@@ -96,6 +96,8 @@ void GXPC_ExtOverlaySet(int panel, const char* text);   /* sms_gx: 1 is the stat
 volatile u16 colo_pad_now;                       /* thp.c: A skips a movie */
 int colo_exp_panel_pad(u16 buttons);             /* exppanel.c: level-up stat card input */
 int colo_saves_pad(u16 buttons, int sx, int sy); /* saveslots.c: the title's list of saves */
+volatile int colo_pad_moving;                    /* follower.c: so, or the C-Stick is, which can walk too */
+int colo_gamecorner_pad(u16 buttons, int sx, int sy, int cx, int cy); /* gamecorner.c: the slots, capsule machines and counter */
 volatile int colo_pad_steering;                  /* sdk.c: the stick or the Control Pad is pushed (fast-forward's step) */
 int colo_gba_socket(int chan);                   /* gba.c */
 int colo_gba_active(int chan);
@@ -221,6 +223,8 @@ bool g_ffOn, g_ffWasHeld;     // toggled on; its buttons were down at the last r
 int g_ffOwnTenths = 40;       // this player's own fast-forward speed (the host's takes its place while co-op follows it)
 bool g_scriptOnly;           // COLO_INPUT_ONLY=1 (tests): only COLO_INPUT, no keyboard or controller
 bool g_focused = true;
+static volatile int g_window_focused = 1;   // real window focus, even with COLO_BACKGROUND_INPUT=1 (for COLO_MUTE_UNFOCUSED)
+extern "C" int colo_window_focused(void) { return __atomic_load_n(&g_window_focused, __ATOMIC_RELAXED); }
 
 // --- controllers --------------------------------------------------------------
 struct Ctl {
@@ -430,6 +434,11 @@ struct Status { u16 b; int sx, sy, cx, cy, l, r; bool connected; };
 void fill(int port, Status& st)
 {
     PadState s = {};
+    // one take of SDL's controllers' lock for them all, not one for each button and stick: on Windows the controllers
+    // update on a thread of their own, which holds that lock through each update, and an update can take half a
+    // second (ext/sms_gx gx_platform.cpp padThread)
+    const bool lock = g_nctl > 0 && g_focused && !g_scriptOnly;
+    if (lock) SDL_LockJoysticks();
     for (int i = 0; i < g_nctl; i++) {
         if (g_ctl[i].port != port || !g_focused || g_scriptOnly) continue;
         s.any = true;
@@ -439,6 +448,7 @@ void fill(int port, Status& st)
             if (abs(v) > abs(s.axis[k])) s.axis[k] = v;
         }
     }
+    if (lock) SDL_UnlockJoysticks();
     const bool kb = port == 0;
     g_ffButtons[0] = g_ffButtons[1] = -1;
     for (int i = 0; port == 0 && i < g_np[C_FF]; i++) {
@@ -536,15 +546,21 @@ void on_event(const union SDL_Event* e)
         if (ev.drop.file) { colo_gba_card(ev.drop.file); SDL_free(ev.drop.file); }
         break;
     case SDL_WINDOWEVENT:
-        if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST && g_focused && !g_background) {
-            g_focused = false;
-            colo_touch_release();
-            for (int i = 0; i < g_nctl; i++) set_rumble(g_ctl[i], false);
-            for (int p = 0; p < 4; p++) gc_adapter_rumble(p, false);
-        } else if (ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED && !g_focused) {
-            g_focused = true;
-            for (int i = 0; i < g_nctl; i++) if (g_motor[g_ctl[i].port]) set_rumble(g_ctl[i], true);
-            for (int p = 0; p < 4; p++) gc_adapter_rumble(p, g_motor[p] && g_rumble);
+        if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+            __atomic_store_n(&g_window_focused, 0, __ATOMIC_RELAXED);
+            if (g_focused && !g_background) {
+                g_focused = false;
+                colo_touch_release();
+                for (int i = 0; i < g_nctl; i++) set_rumble(g_ctl[i], false);
+                for (int p = 0; p < 4; p++) gc_adapter_rumble(p, false);
+            }
+        } else if (ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+            __atomic_store_n(&g_window_focused, 1, __ATOMIC_RELAXED);
+            if (!g_focused) {
+                g_focused = true;
+                for (int i = 0; i < g_nctl; i++) if (g_motor[g_ctl[i].port]) set_rumble(g_ctl[i], true);
+                for (int p = 0; p < 4; p++) gc_adapter_rumble(p, g_motor[p] && g_rumble);
+            }
         }
         break;
     }
@@ -1012,6 +1028,8 @@ extern "C" u32 PADRead(gptr st)
             if (colo_exp_panel_pad(s.b)) { const bool c = s.connected; s = Status(); s.connected = c; }
             /* the title's list of saves (saveslots.c) has it: the game sees it idle */
             if (colo_saves_pad(s.b, s.sx, s.sy)) { const bool c = s.connected; s = Status(); s.connected = c; }
+            /* the Game Corner (gamecorner.c): A at a slot or capsule machine, and its screens */
+            if (colo_gamecorner_pad(s.b, s.sx, s.sy, s.cx, s.cy)) { const bool c = s.connected; s = Status(); s.connected = c; }
 
             /* L + R held (or FAST_FORWARD): fast-forward. The game runs faster (os.c, 4x unless
              * COLO_FAST_FORWARD_SPEED) and sees neither L nor R; it presses nothing itself, so the
@@ -1071,7 +1089,6 @@ extern "C" u32 PADRead(gptr st)
                 s.l = s.r = 0;
             }
             s.b &= 0x7FFF;
-            if (online && colo_online_blocks_pad()) { s.b = 0; s.sx = s.sy = s.cx = s.cy = 0; s.l = s.r = 0; }
             /* a replay (replay.c) has Start, the Control Pad and the stick for its own; paused, the game is held here,
              * its last frame shown again, until the player or the launcher lets it go on */
             if (online && colo_replay_pad(&s.b, &s.sx, &s.sy)) {
@@ -1092,9 +1109,12 @@ extern "C" u32 PADRead(gptr st)
                 colo_log("[pad] replay goes on\n");
                 s.b = 0; s.sx = s.sy = 0;
             }
+            /* (after the replay's: its buttons work on a spectator's choosing screen too) */
+            if (online && colo_online_blocks_pad()) { s.b = 0; s.sx = s.sy = s.cx = s.cy = 0; s.l = s.r = 0; }
             colo_pad_now = s.b;
             colo_pad_steering = abs(s.sx) > kGameDeadzone || abs(s.sy) > kGameDeadzone ||
                                 (s.b & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)) != 0;
+            colo_pad_moving = colo_pad_steering || abs(s.cx) > kGameDeadzone || abs(s.cy) > kGameDeadzone;
         }
 #if !COLO_XD
         /* the C-Stick as the Control Stick while that is still (gameplay.c; XD does this itself) */

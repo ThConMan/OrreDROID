@@ -1,0 +1,25 @@
+# Pokemon sizes on the summary (host/pokemonsize.c, colo_xd_summary_size): with COLO_POKEMON_SIZES=1 the first page has a
+# SIZE row under ITEM, made of the rows' own pieces and running off the screen's right edge as they do, beside the trainer
+# memo, so the player can see a Pokemon's size outside battle, where models keep their species' size. It is drawn with
+# the memo's text (menuPokemonStatusDrawStatus, item 0x25C). Sizes off, the page is the game's.
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index 0ce3820..c1fdfd1 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -119,6 +119,7 @@ struct MENU_MODEL {
+ 
+ extern "C" {
+ void colo_xd_summary_category(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite, u32 waza);   /* host/movecategory.c */
++void colo_xd_summary_size(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite, Pokemon* pokemon);   /* host/pokemonsize.c */
+ /* port: a Pokemon Mega Evolved this battle is shown in its form (host/gen6_mega.inc) */
+ u32 colo_gen6_summary_stat(Pokemon* pokemon, u32 kind, u32 value);
+ u32 colo_gen6_summary_ability(Pokemon* pokemon, u32 id);
+@@ -1332,6 +1333,8 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+             }
+         }
+         GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0x20, sprite->w, sprite->h, color, msg);
++        /* port: the Pokemon's size in a SIZE row under ITEM, beside the memo (host/pokemonsize.c) */
++        colo_xd_summary_size(win, sprite, pk);
+         break;
+     }
+     case 0x849:

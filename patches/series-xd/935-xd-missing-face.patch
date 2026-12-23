@@ -1,0 +1,35 @@
+# A face the archive doesn't have (a modified disc's poke_face.fsys): the entry is done without a picture instead of a crash on the missing resource, as patches/series/935-missing-face.patch does in Colosseum.
+diff --git a/src/game/pxdvs/app/menu/menuFace.cpp b/src/game/pxdvs/app/menu/menuFace.cpp
+index db55895..9ef75db 100644
+--- a/src/game/pxdvs/app/menu/menuFace.cpp
++++ b/src/game/pxdvs/app/menu/menuFace.cpp
+@@ -348,6 +348,7 @@ u8 menuFaceCheckLoading() {
+ }
+ }
+ 
++extern "C" void colo_face_missing(u32 id, u32 key);   /* (host/packlooks.c) */
+ static void _menuFaceLoadCallBack(s32, void*, s32 arg) {
+     u16 id = arg;
+     FaceEntry* e;
+@@ -368,7 +369,20 @@ static void _menuFaceLoadCallBack(s32, void*, s32 arg) {
+         }
+         memcpy(pMenuFaceTexList[e->texIdx].data, res, 0x1F60);
+ #else
+-        FaceRes* res = (FaceRes*)((GStexture*)GSresGetResource(0x5C0, texID))->pcDisc;
++        GStexture* read = (GStexture*)GSresGetResource(0x5C0, texID);
++        if (read == 0) {
++            /* port: the archive had no such face (a modified disc's poke_face.fsys): the entry is done, without a
++             * picture, and the next face is read */
++            colo_face_missing(texID, id);
++            e->state = 2;
++            if (_menuFaceLoadCallBackFlag != 0) {
++                menuFaceLoadFromID(0, e->fn, e->arg);
++                return;
++            }
++            menuFaceLoadFromID_Tool(0, e->fn, e->arg);
++            return;
++        }
++        FaceRes* res = (FaceRes*)read->pcDisc;
+         memcpy(pMenuFaceTexList[e->texIdx].data, res, 0x1F60);
+         ((FaceRes*)pMenuFaceTexList[e->texIdx].data)->flag = 0;
+ #endif

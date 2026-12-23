@@ -1,0 +1,139 @@
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -1,3 +1,5 @@
++extern unsigned int colo_ball_rate(unsigned int, unsigned int, unsigned int);
++extern void pokemonAllKaihuku(void*);
+ /**
+  * @file fight_range_80211A00.c
+  * @brief Shared candidates around exact 0x8022A504 - 0x8022B29C (430 fns).
+@@ -9961,7 +9963,7 @@
+     else {
+       cVar13 = itemGetStatus(0,itemId,2,0);
+       if (cVar13 == 1) {
+-        uVar14 = (u32)lbl_80375DF0[itemId & 0xffff];
++        uVar14 = (u32)lbl_80375DF0[itemId <= 12 ? itemId : 4];   /* one shared throw script, twelve retail slots */
+       }
+       else {
+         if (((itemId & 0xffff) == 0x50) || ((itemId & 0xffff) == 0x51)) {
+@@ -11040,6 +11042,7 @@
+   uVar6 = fightPokemonGetPokemonPtr((void*)(u32)colo_r3_1);
+   uVar10 = fightFloorGetStatus(0,0,0x17,0);
+   pokemonSetStatus((void*)uVar6,0,0xc9,0,0);
++  if (uVar9 == 14) pokemonAllKaihuku((void*)uVar6);
+   uVar1.value = heroCatchPokemon(uVar7,uVar6,uVar5,uVar9,1);
+   if ((short)uVar1.value == -1) {
+     bVar13 = 1;
+@@ -11162,7 +11165,7 @@
+   attacker = fightTargetGetPtrAsNowFightType(0x11,0);
+   itemPtr = pokemonGetStatus(attacker,0,0xe5,0);
+   itemGetStatus((u8*)itemPtr,0,0x20,0);
+-  ballId = itemGetStatus((u8*)itemPtr,0,0x1e,0);
++  ballId = itemGetStatus(0,itemGetStatus((u8*)itemPtr,0,0x1e,0),10,0);
+   target = fightTargetGetPtrAsNowFightType(0x12,0);
+   pokemon = fightOutPokemonGetPokemonPtr(target);
+   species = pokemonGetStatus(pokemon,0,0xc3,0);
+@@ -11236,6 +11239,9 @@
+   case 11:
+   case 12:
+     ballMultiplier = 0xa;
++    break;
++  default:
++    ballMultiplier = colo_ball_rate(ballId, fightFloorGetStatus(0,0,0xc,0), floorStatusF);
+     break;
+   }
+   if ((ballId == 1) || (battleType == 0x11) || colo_cheat_always_snag()) {   /* port: the Always Snag cheat (host/cheats.c) */
+diff --git a/src/game/people/people_item_getters_exact_80143C50.c b/src/game/people/people_item_getters_exact_80143C50.c
+--- a/src/game/people/people_item_getters_exact_80143C50.c
++++ b/src/game/people/people_item_getters_exact_80143C50.c
+@@ -1,3 +1,4 @@
++extern unsigned int colo_ball_visual(unsigned int);
+ extern unsigned int colo_tm_move(unsigned int);
+ /**
+  * @file people_item_getters_exact_80143C50.c
+@@ -189,7 +190,7 @@
+ 
+ u8* itemBallDataBiosGetPtr(u16 idx)
+ {
+-    u16 ballId = idx;
++    u16 ballId = colo_ball_visual(idx);
+     if (ballId >= lbl_80478BB8) {
+         return NULL;
+     }
+diff --git a/src/game/etctool.c b/src/game/etctool.c
+--- a/src/game/etctool.c
++++ b/src/game/etctool.c
+@@ -1,3 +1,4 @@
++extern unsigned int colo_ball_visual(unsigned int);
+ /**
+  * @file etctool.c
+  * @brief etctool, 0x801DF474 - 0x801E0FB4, with its data: .data
+@@ -955,7 +956,7 @@
+             objectIds[10] = data->objectIds[10];
+             objectIds[11] = data->objectIds[11];
+             objectIds[12] = data->objectIds[12];
+-            model = floorOpenObject(objectIds[ball]);
++            model = floorOpenObject(objectIds[colo_ball_visual(ball)]);
+             GSvecCopy(&position, &etcObjectPosition);
+             pokemon = heroBiosGetPokemonPtr(savedataGetStatus(0, 2), (u16)partyIndex);
+             species = pokemonBiosGetPokemonDataId(pokemon);
+@@ -1085,7 +1086,7 @@
+             objectIds[10] = data->objectIds[10];
+             objectIds[11] = data->objectIds[11];
+             objectIds[12] = data->objectIds[12];
+-            object = floorOpenObject(objectIds[ballId]);
++            object = floorOpenObject(objectIds[colo_ball_visual(ballId)]);
+             GSvecCopy(&objectPosition, &etcObjectPosition);
+ 
+             pokemon = sodateyaGetPokemonPtr(0);
+diff --git a/src/game/battle/battle_exact_801D0AA0.c b/src/game/battle/battle_exact_801D0AA0.c
+--- a/src/game/battle/battle_exact_801D0AA0.c
++++ b/src/game/battle/battle_exact_801D0AA0.c
+@@ -1,3 +1,4 @@
++extern unsigned int colo_ball_visual(unsigned int);
+ /** Exact party-ball/status helpers, 0x801D0AA0 - 0x801D0C30. */
+ #include "dolphin/types.h"
+ 
+@@ -14,7 +15,7 @@
+     if (pokemonCheckValid(pokemon) == 0) {
+         return 0;
+     }
+-    return pokemonBiosGetCatchBallId(pokemon);
++    return colo_ball_visual(pokemonBiosGetCatchBallId(pokemon));
+ }
+ 
+ u16 fn_801D0AFC(s32 mode)
+diff --git a/src/game/gbaCommunication_candidate_800965C8_gc20.c b/src/game/gbaCommunication_candidate_800965C8_gc20.c
+--- a/src/game/gbaCommunication_candidate_800965C8_gc20.c
++++ b/src/game/gbaCommunication_candidate_800965C8_gc20.c
+@@ -1,3 +1,4 @@
++extern unsigned int colo_ball_visual(unsigned int);
+ /**
+  * @file gbaCommunication_candidate_800965C8_gc20.c
+  * @brief fn_800965C8 (0x800965C8 - 0x80096C48): the Pokemon-status window's
+@@ -129,7 +130,7 @@
+         break;
+     }
+     case 0x10B:
+-        ball = pokemonBiosGetCatchBallId(pokemon);
++        ball = colo_ball_visual(pokemonBiosGetCatchBallId(pokemon));
+         if (ball < 13) {
+             windowDrawSprite(0, 0, window, lbl_802EED28[ball], 0);
+         }
+diff --git a/src/game/gba/gba_misc.c b/src/game/gba/gba_misc.c
+--- a/src/game/gba/gba_misc.c
++++ b/src/game/gba/gba_misc.c
+@@ -1,3 +1,4 @@
++extern unsigned int colo_ball_visual(unsigned int);
+ /**
+  * @file gba_misc.c
+  * @brief GBA miscellaneous communication support (0x800895A4-0x80092C90)
+@@ -1652,7 +1653,7 @@
+     misc.origins.pokerus = pokemonBiosGetPokerus(src);
+     misc.origins.metLocation = (u8)pokemonBiosGetCatchFloorId(src);
+     misc.origins.metLevel = pokemonBiosGetCatchLevel(src);
+-    misc.origins.ballId = pokemonBiosGetCatchBallId(src);
++    misc.origins.ballId = colo_ball_visual(pokemonBiosGetCatchBallId(src));
+     misc.origins.otGender = pokemonBiosGetCatchTrainerSex(src);
+ 
+     misc.ivs.hpIv = (u8)pokemonBiosGetMaxHpRnd(src);

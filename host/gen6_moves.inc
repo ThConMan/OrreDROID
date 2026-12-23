@@ -955,6 +955,9 @@ static void cmd6_bestow(u32 pc)
 static void cmd6_heal_pulse(u32 pc)
 {
     gptr attacker = fightTargetGetPtrAsNowFightType(0x11, 0), defender = fightTargetGetPtrAsNowFightType(0x12, 0);
+    /* Both games can substitute a foe for a missing partner before the script runs.
+     * Check the field now, including when the partner fainted earlier this turn. */
+    if (g6_is_doubles() && !g6_partner(attacker)) { outcome1(pc, 1); return; }
     Battler d; read_battler(defender, &d);
     Volatile* vd = vol(defender);
     if (!alive(defender) || d.hp >= d.max_hp || (vd && vd->heal_block)) { outcome1(pc, 1); return; }

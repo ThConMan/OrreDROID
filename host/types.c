@@ -25,8 +25,8 @@
  *   - its pictures: a pill of the Fairy type's pink with its name, as the games draw a type (a texture of the port's,
  *     the name drawn into it from Inter, the HD text's typeface, host/hdfont.c), registered as a game resource and
  *     named by a menu sprite of the port's (colo_types_sprite: the sprite table's accessor asks for one past its
- *     own), copied from the ??? type's, so each screen draws it where and as it draws a type's picture. XD has a small
- *     square one too, with two letters, as its Strategy Memo and PC box show types.
+ *     own), copied from the ??? type's, so each screen draws it where and as it draws a type's picture. A two-letter badge
+ *     fits Colosseum's Battle Mode moves and XD's Strategy Memo and PC box.
  *
  * Generation 6's Hidden Power can't be a Fairy type, and neither can the games' (pokemonGetMezamerupower), so that
  * stays as it is. The game's AI weighs Fairy-type moves and Pokemon by the same chart (it reads the table's accessors).
@@ -306,7 +306,7 @@ static void picture_size(int small, u16* w, u16* h)
 #if COLO_XD
     *w = small ? 21 : 72; *h = 18;
 #else
-    (void)small; *w = 79; *h = 27;
+    *w = small ? 23 : 79; *h = small ? 17 : 27;
 #endif
 }
 
@@ -330,7 +330,7 @@ static gptr picture(int small)
 #if COLO_XD
         made[small] = small ? make_picture(w, h, 4.0f, NAMES[k].small, 11.0f) : make_picture(w, h, 7.0f, NAMES[k].label, 11.0f);
 #else
-        made[small] = make_picture(w, h, 12.0f, NAMES[k].label, 15.0f);
+        made[small] = small ? make_picture(w, h, 4.0f, NAMES[k].small, 10.0f) : make_picture(w, h, 12.0f, NAMES[k].label, 15.0f);
 #endif
         if (logging()) colo_log("types: the Fairy type's %s picture made (%s)\n", small ? "small" : "big", small ? NAMES[k].small : NAMES[k].label);
     }
@@ -365,7 +365,7 @@ gptr colo_types_sprite(u32 id)
         if (!(entry[small] = colo_low_alloc(SPRITE_ENTRY))) return 0;
         memcpy(G(entry[small]), G(SPRITES + SPRITE_MYSTERY * SPRITE_ENTRY), SPRITE_ENTRY);
         wr16(entry[small] + 8, 0); wr16(entry[small] + 0xA, 0); wr16(entry[small] + 0xC, tw); wr16(entry[small] + 0xE, th);
-        wr32(entry[small] + 0x10, TEX_FAIRY);
+        wr32(entry[small] + 0x10, small ? TEX_FAIRY_SMALL : TEX_FAIRY);
 #endif
     }
     return entry[small];
@@ -516,8 +516,8 @@ void colo_types_sync(void)
  * XD's Purify Chamber's) that knows a move past the table forgets it: its other moves keep their order, PP and PP Ups,
  * and the slot is empty, as a slot the Pokemon never filled. A move the expansion file brings is never forgotten
  * (colo_packs_brings_move), even in a frame the table hasn't room for it yet. One that would know none at all knows the first move of
- * its species' level-up moves. With the setting on again, the move is gone; the relearner (host/evolutions.c) teaches it
- * again. */
+ * its species' level-up moves. With the setting on again, the move is gone; a relearner teaches it
+ * again (a level-up move: host/partymoves.c; an Egg Move: host/evolutions.c). */
 extern gptr savedataGetStatus(u32 index, u32 type);
 extern gptr heroBiosGetPokemonPtr(gptr hero, u16 slot);
 extern u32 pokemonCheckValid(gptr pokemon);

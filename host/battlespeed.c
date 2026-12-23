@@ -439,6 +439,40 @@ u8 __wrap_wazaSequenceEntryUpdate(gptr entry, s32 elapsed)
 /* a sequence's sound effect: not while it is being skipped */
 u8 colo_battle_sound_ok(void) { return !skipping; }
 
+/* A sequence's music. A part of a sequence can play a jingle (an ME: the sound part's flag 1) rather than a sound: the
+ * part starts it in a thread of its own, which pauses the music, plays the jingle to its end and brings the music back
+ * (XD's SoundEntry::Start, soundOpenPlayME; Colosseum's wazaSequenceEntryStart, std130_soundUnk_801653cc), and keeps
+ * that thread in gSoundThread (Colosseum lbl_8047B408). The jingle at the start of a Colosseum round, under the
+ * Colosseum's name in white letters ("Pyrite Colosseum-Final"), is one, in the floor's introduction sequence
+ * (fightActionFlowKaisiPre: fightFloor_GetSyoukaiWzxDataId). Such a sequence ends with its trainer's motion, not with the
+ * jingle (WazaSequence::Update, wazaSequenceUpdate: past its marker 2), and its end stops its parts, the jingle too
+ * (SoundEntry::Stop's GSsndClose, Colosseum's soundKill); next the opponent says their line. At 1x the jingle is over
+ * by then; on a fast clock the motion is over first, so the jingle was cut off under the line. A jingle is music, which
+ * plays in real time: while one plays, the clock stays at normal speed, so its sequence ends where it would at 1x. */
+#if COLO_XD
+#define SEQUENCE_MUSIC_THREAD 0x804EB728u   /* gSoundThread */
+#else
+#define SEQUENCE_MUSIC_THREAD 0x8047B408u   /* lbl_8047B408 */
+#endif
+static int sequence_music(void)
+{
+    extern u8 GSthreadIsRunning(gptr thread);
+    static int was_playing;
+    static u64 started;
+    const gptr thread = rd32(SEQUENCE_MUSIC_THREAD);
+    const int playing = thread && (GSthreadIsRunning(thread) & 0xFF);
+    if (getenv("COLO_BATTLE_SPEED_LOG") && playing != was_playing) {
+        const u64 now = colo_time_ticks();
+        if (playing) started = now;
+        /* (no thread now: its part was stopped while the jingle played) */
+        colo_log("battle speed: a sequence's music %s at frame %u, retrace %u, %.3f s, %.3f s after it started\n",
+                 playing ? "starts" : thread ? "ends" : "is stopped with its sequence", GXPC_FrameCount(), colo_retrace_count(),
+                 (double)now / COLO_TICKS_PER_SECOND, (double)(now - started) / COLO_TICKS_PER_SECOND);
+    }
+    was_playing = playing;
+    return playing;
+}
+
 /* once a frame (VIWaitForRetrace) */
 void colo_battle_speed_frame(void)
 {
@@ -451,7 +485,9 @@ void colo_battle_speed_frame(void)
         last_window = w;
     }
     effects_frame();
+    const int music = sequence_music();
     if (setting == NORMAL_SPEED) { seen = 0; return; }
+    if (music) seen = held = hold = 0;   /* (a jingle plays in real time: above) */
     /* the gap between one sequence and the next is a frame or two: no slowing down for it */
     extern int colo_fps(void);
     const int unlimited = colo_fps() > 120;   /* (its frames are no part of a retrace one could count: whole ones are) */

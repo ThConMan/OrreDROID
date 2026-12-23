@@ -1,0 +1,23 @@
+# Enable pointer selection only on the field party list.
+diff --git a/src/game/menuPokemon.cpp b/src/game/menuPokemon.cpp
+index b069af3..32f88f8 100644
+--- a/src/game/menuPokemon.cpp
++++ b/src/game/menuPokemon.cpp
+@@ -177,6 +177,7 @@ StatusU32 wazaGetStatus(void*, u16, u16, u32);
+ void menuPokemonUpdate(void);
+ void menuPokemonClose(void);
+ s32 colo_follower_party_menu(s8);
++void colo_party_pointer(int rows);
+ }
+
+ static MenuPokemonWork _menuPokemon;
+@@ -738,7 +739,9 @@ static s32 _menuPokemonSub(u8 kind, u32 sel, FIGHT_TRAINER* trainer) {
+     }
+     while (1) {
+         _menuPokemon.listKind = 0;
++        if (_menuPokemon.kind == 1) colo_party_pointer(1);
+         chosen = _menuPokemonOpenList(true);
++        if (_menuPokemon.kind == 1) colo_party_pointer(0);
+         _menuPokemon.sel = chosen;
+         if (chosen == -2) {
+             break;

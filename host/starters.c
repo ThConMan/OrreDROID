@@ -42,6 +42,7 @@
  *
  * COLO_CHOOSE_STARTERS=0 asks nothing (the original game). COLO_STARTERS_LOG=1 logs the picker's steps. */
 #include "colo.h"
+#include "partymoves.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -643,10 +644,10 @@ static void outline(s32 x, s32 y, s32 w, s32 h, s32 t, u32 color)
 }
 
 /* a face, as _menuFaceDispFromID draws one: the picture's first 42x42 texels, texture times vertex colour */
-static int draw_face(u32 species, s32 x, s32 y, s32 size, u32 alpha)
+static int draw_face_texture(gptr tex, s32 x, s32 y, s32 size, u32 alpha, int rare)
 {
-    gptr tex = faces[species];
     if (tex <= 1) return 0;
+    f32 top = rare && GStextureGetYsize(tex) > FACE_TEXELS ? (f32)FACE_TEXELS / GStextureGetYsize(tex) : 0;
     f32 u = (f32)FACE_TEXELS / (f32)GStextureGetXsize(tex), v = (f32)FACE_TEXELS / (f32)GStextureGetYsize(tex);
     GSprimSetBlendMode(1);
     GSgfxSetupRenderAndSelect(GSgfxVFBuildTemp(0, 4, 0, 0, 1, 5, 1, 1, 4));
@@ -657,10 +658,10 @@ static int draw_face(u32 species, s32 x, s32 y, s32 size, u32 alpha)
     GSgfxSelectTexture(0, tex);
     GSgfxSetPrimitiveType(0x80);   /* quads */
     GSgfxBeginSurface(4);
-    GSgfxVertex2f((f32)x, (f32)y);                 GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(0, 0);
-    GSgfxVertex2f((f32)(x + size), (f32)y);        GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(u, 0);
-    GSgfxVertex2f((f32)(x + size), (f32)(y + size)); GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(u, v);
-    GSgfxVertex2f((f32)x, (f32)(y + size));        GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(0, v);
+    GSgfxVertex2f((f32)x, (f32)y);                 GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(0, top);
+    GSgfxVertex2f((f32)(x + size), (f32)y);        GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(u, top);
+    GSgfxVertex2f((f32)(x + size), (f32)(y + size)); GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(u, top + v);
+    GSgfxVertex2f((f32)x, (f32)(y + size));        GSgfxColor4u8(255, 255, 255, (u8)alpha); GSgfxTexCoord2f(0, top + v);
     GSgfxEndSurface();
     return 1;
 }
@@ -711,10 +712,10 @@ static void outline(s32 x, s32 y, s32 w, s32 h, s32 t, u32 color)
 }
 
 /* a face, as faceDrawPokemon draws one: the picture's first 42x42 texels */
-static int draw_face(u32 species, s32 x, s32 y, s32 size, u32 alpha)
+static int draw_face_texture(gptr tex, s32 x, s32 y, s32 size, u32 alpha, int rare)
 {
-    gptr tex = faces[species];
     if (tex <= 1) return 0;
+    f32 top = rare && GStextureGetYsize(tex) > FACE_TEXELS ? (f32)FACE_TEXELS / GStextureGetYsize(tex) : 0;
     f32 u = (f32)FACE_TEXELS / (f32)GStextureGetXsize(tex), v = (f32)FACE_TEXELS / (f32)GStextureGetYsize(tex);
     gfxSetFlags(3);
     gfxClearFlags(4);
@@ -722,14 +723,44 @@ static int draw_face(u32 species, s32 x, s32 y, s32 size, u32 alpha)
     gfxSetPrimitive(6);
     gfxSetVtxDesc(VTX_TEXTURE);
     gfxBegin(4);
-    gfxVtxPos2s16(x, y);               gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, 0, 0);
-    gfxVtxPos2s16(x + size, y);        gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, u, 0);
-    gfxVtxPos2s16(x + size, y + size); gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, u, v);
-    gfxVtxPos2s16(x, y + size);        gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, 0, v);
+    gfxVtxPos2s16(x, y);               gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, 0, top);
+    gfxVtxPos2s16(x + size, y);        gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, u, top);
+    gfxVtxPos2s16(x + size, y + size); gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, u, top + v);
+    gfxVtxPos2s16(x, y + size);        gfxVtxColor4u8(0, 255, 255, 255, alpha); gfxVtxTexCoord(0, 0, top + v);
     gfxEnd();
     return 1;
 }
 #endif
+
+/* Party's faces are already loaded, including the second row of a shiny portrait. */
+void colo_party_face(gptr pokemon, s32 x, s32 y, s32 size)
+{
+#if COLO_XD
+    extern u16 menuFaceGetID(gptr);
+    /* Use the C++ name directly so the compiler adds the platform's symbol prefix. */
+    extern _Bool _Z23menuFaceBiosGetRareFlagt(u16);
+    u16 key = menuFaceGetID(pokemon);
+    if (key && menuFaceIsReady(key) == 1)
+        draw_face_texture(face_texture(key), x, y, size, 255, _Z23menuFaceBiosGetRareFlagt(key));
+#else
+    extern u16 pokemonGetFaceSpriteId(gptr);
+    extern u8 fn_8010C388(u16);
+    u16 key = pokemonGetFaceSpriteId(pokemon);
+    if (!key || menuFaceIsReady(key) != 1) return;
+    gptr res = _menuFaceBiosGetPtr__FUs(key);
+    if (res) draw_face_texture(GSresFindById(res), x, y, size, 255, fn_8010C388(key));
+#endif
+}
+
+void colo_party_sound(int event)
+{
+    menuPlaySe(COLO_XD ? 0x4C : 0x63, event);
+}
+
+void colo_party_rect(s32 x, s32 y, s32 w, s32 h, u32 color)
+{
+    quad(x, y, w, h, color, color);
+}
 
 static void draw_picker(void)
 {
@@ -769,7 +800,7 @@ static void draw_picker(void)
             }
             if (N_PICKS > 1 && pick.step == 1 && pool[i] == pick.chosen[0]) outline(x + 6, y + 6, CELL - 12, CELL - 12, 1, 0xFFFFFF00u | (a / 2));
             s32 fx = x + (CELL - FACE) / 2, fy = y + (CELL - FACE) / 2;
-            if (!draw_face(pool[i], fx, fy, FACE, a)) quad(fx, fy, FACE, FACE, a * 0x70 / 255, a * 0x70 / 255);   /* not loaded yet */
+            if (!draw_face_texture(faces[pool[i]], fx, fy, FACE, a, 0)) quad(fx, fy, FACE, FACE, a * 0x70 / 255, a * 0x70 / 255);   /* not loaded yet */
         }
 
     /* where the rows shown are among all */
@@ -822,14 +853,14 @@ void __wrap_menuOffScreenDraw(void)
 #else
     { extern void colo_xd_player_draw(void); colo_xd_player_draw(); }   /* Play as's picker (host/xd/player.c) */
 #endif
-    if (!pick.shown) return;
+    if (!pick.shown && !colo_party_moves_active()) return;
 #if COLO_XD
     /* in screen coordinates on the menu's layer, as menuDaemon sets it for each window */
     spriteSetOffset(LAYER, 0, 0);
     spriteClearScissor(LAYER);
     spriteSetEnv(LAYER);
-    draw_picker();
-    pick.frames += colo_vi_frame_share();
+    if (pick.shown) { draw_picker(); pick.frames += colo_vi_frame_share(); }
+    else colo_party_moves_draw();
     spriteClearEnv(LAYER);
 #else
     static gptr offset;
@@ -838,8 +869,8 @@ void __wrap_menuOffScreenDraw(void)
     fn_800FE6D0(0, 0);
     fn_800FE35C();
     spriteSetEnv();
-    draw_picker();
-    pick.frames += colo_vi_frame_share();
+    if (pick.shown) { draw_picker(); pick.frames += colo_vi_frame_share(); }
+    else colo_party_moves_draw();
     fn_800FE6D0((s16)rd16(offset), (s16)rd16(offset + 2));
     gfxSetBlendMode(1, 6, 7);
 #endif

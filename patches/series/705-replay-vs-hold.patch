@@ -1,0 +1,23 @@
+# Online replays a turn at a time (host/replay.c): the screen with both trainers and their Pokemon (fn_8005E750's
+# window 0xBA, whose callback fn_8005DFC8 counts down its time in state 3) keeps counting from where it is until the
+# replay is told to go on (colo_online_vs_waits, host/online.c). Anything else goes on as before: the hook says 0 unless a
+# replay plays a turn at a time.
+diff --git a/src/game/menu/menuCB_BattleStart.c b/src/game/menu/menuCB_BattleStart.c
+--- a/src/game/menu/menuCB_BattleStart.c
++++ b/src/game/menu/menuCB_BattleStart.c
+@@ -323,6 +323,15 @@
+         break;
+ 
+     case 3:
++        {
++            /* a replay of an online battle played a turn at a time keeps this screen, both trainers and their Pokemon,
++             * until it's told to go on (host/online.c) */
++            extern int colo_online_vs_waits(void);
++
++            if (colo_online_vs_waits()) {
++                break;
++            }
++        }
+         STATE_F32(0x3B8) += delta_time;
+         if (STATE_F32(0x3B8) >= lbl_8047BF64) {
+             STATE_U32(0x38) = 0xA;

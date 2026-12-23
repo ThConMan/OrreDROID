@@ -1,0 +1,23 @@
+# The Pokemon that follows the player in the field, a port feature (host/follower.c): its model's particles (Charizard's
+# flame) are only a picture, so the generators its animation makes, and their particles, roll from the Shadow aura's own
+# random numbers (host/shadowaura.c), and the game's are drawn as without it.
+diff --git a/src/game/field_range_80117E58.c b/src/game/field_range_80117E58.c
+--- a/src/game/field_range_80117E58.c
++++ b/src/game/field_range_80117E58.c
+@@ -2542,7 +2542,15 @@
+     }
+     entryBytes = (u8*)entry;
+ 
+-    node = gsParticleCreate(texture, arg5, fn_800E3CBC(resource));
++    /* Port: the Pokemon that follows the player (host/follower.c): its particles roll from numbers of their own
++     * (host/shadowaura.c), so the game's go as without it */
++    {
++        extern u32 colo_follower_rolls_begin(void* model);
++        extern void colo_follower_rolls_end(u32 own);
++        u32 own = colo_follower_rolls_begin(resource);
++        node = gsParticleCreate(texture, arg5, fn_800E3CBC(resource));
++        colo_follower_rolls_end(own);
++    }
+     if (node != NULL) {
+         handle = GSmodelGetGSparticleLinkAttachMode(resource);
+         if (*(s32*)(node + 0x44) == 0 && handle != 0) {

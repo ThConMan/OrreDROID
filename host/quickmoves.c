@@ -39,6 +39,7 @@
  * This file also has what the screen where Pokemon are picked before a battle needs (both games): the stick as the
  * Control Pad there, and its buttons as the controller in use shows them. */
 #include "colo.h"
+#include "partymoves.h"
 #if COLO_XD   /* (host/xd/menutex.c: where XD's GX can name a texture) */
 extern gptr colo_xd_texture_alloc(u32 size);
 #define TEX_ALLOC colo_xd_texture_alloc
@@ -247,6 +248,7 @@ gptr __wrap_windowGetKeyInfo(void)
     gptr info = __real_windowGetKeyInfo();
     if (in_daemon && !looked) {
         looked = 1;
+        colo_party_click(info);
         mega_keys(info);
         if (colo_quick_moves_enabled()) change_keys(info);
     }
@@ -463,9 +465,10 @@ static int pick_prompts(void)
 /* Online, the screen has a cursor instead (colo_pick_cursor). A button for each Pokemon is how players at one TV pick
  * without showing each other, and an online player has a screen of their own. A player there picked two with the
  * arrows and found the arrows picked no more: two of the six are Y's and X's. The cursor starts on the first Pokemon;
- * the directions (Control Pad or stick) move it on the screen's three by two, A picks the Pokemon under it, B (as L
- * does) takes back the last one picked, Start is A's "that's all" in XD, and R shows the Pokemon under the cursor. The
- * six button pictures give way to A's on the Pokemon under the cursor, and L's in the bar to B's. */
+ * the directions (Control Pad or stick) move it on the screen's three by two (stopping at its edges), A picks the
+ * Pokemon under it, B (as L does) takes back the last one picked, Start is A's "that's all" in XD, and R shows the
+ * Pokemon under the cursor. The six button pictures give way to A's on the Pokemon under the cursor, and L's in the bar
+ * to B's. */
 extern int colo_online_pick_cursor(void);   /* online.c, host/xd/online.c: an online choosing screen with this player at it */
 enum { PAD_A = 0x100, PAD_B = 0x200, PAD_L = 0x40, PAD_START = 0x1000, PAD_Y = 0x800, PAD_X = 0x400, PICK_COLUMNS = 3,
        GLYPH_A = 0, GLYPH_B = 1, PICK_AWAY = 30 /* retraces without a read: another screen */ };
@@ -489,15 +492,16 @@ u32 colo_pick_cursor(s32 player, u32 buttons, s32 count, s32 still)
     if (count > 6) count = 6;
     if (pick_at >= count) pick_at = count - 1;
     if (still) return buttons & (PAD_A | PAD_B | PAD_START);
+    /* It stops at the edges rather than going round: from the first Pokemon (where it starts), Left went to the third,
+     * so a player's first Left moved it right. */
     int column = pick_at % PICK_COLUMNS, row = pick_at / PICK_COLUMNS, at = pick_at;
-    if (buttons & PAD_LEFT) at = row * PICK_COLUMNS + (column + PICK_COLUMNS - 1) % PICK_COLUMNS;
-    else if (buttons & PAD_RIGHT) at = row * PICK_COLUMNS + (column + 1) % PICK_COLUMNS;
-    else if (buttons & (PAD_UP | PAD_DOWN)) at = (1 - row) * PICK_COLUMNS + column;
+    if ((buttons & PAD_LEFT) && column > 0) at = pick_at - 1;
+    else if ((buttons & PAD_RIGHT) && column < PICK_COLUMNS - 1) at = pick_at + 1;
+    else if ((buttons & PAD_UP) && row > 0) at = pick_at - PICK_COLUMNS;
+    else if ((buttons & PAD_DOWN) && row == 0) at = pick_at + PICK_COLUMNS;
     if (at >= count) {
-        /* past the last Pokemon: to the last one on that row, or stay */
-        if (buttons & (PAD_UP | PAD_DOWN)) at = count - 1;
-        else if (buttons & PAD_RIGHT) at = row * PICK_COLUMNS;
-        else at = count - 1;
+        /* past the last Pokemon: down, to the last one (on the row below); else it stays */
+        at = (buttons & PAD_DOWN) && count - 1 >= PICK_COLUMNS ? count - 1 : pick_at;
     }
     if (at != pick_at) { pick_at = at; menuPlaySe(PICK_WINDOW, 1); }
     u32 out = buttons & PAD_L;

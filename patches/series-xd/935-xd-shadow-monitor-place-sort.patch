@@ -1,0 +1,46 @@
+# The P*DA's Shadow Monitor sorted by place (L or R to "where") lists a Shadow Pokemon snagged into PC box 9 to 32
+# (More PC boxes, host/xd/pcboxes.c), but SortPlace only looked through the original game's 8 boxes. A row it left out
+# was not dropped from the count: the sort copies `total` rows from temp2, so the last ones were whatever temp2 held
+# before (a new heap block), DispList took an id from past the table as a record (darkPokemonGetDarkPokemon gives NULL
+# from 0x80) and crashed in DarkPokemon::isUpdate (Dec 13 report 1c45482f). The boxes pass goes through every box, and
+# any Shadow Pokemon snagged but in no place the passes name goes last, in the order met, so every row is the list's own.
+diff --git a/src/game/menuPdaDPMonitorList.cpp b/src/game/menuPdaDPMonitorList.cpp
+index 4e7819f..259099a 100644
+--- a/src/game/menuPdaDPMonitorList.cpp
++++ b/src/game/menuPdaDPMonitorList.cpp
+@@ -168,6 +168,8 @@ public:
+ /* port: More Shadow Pokemon's extras named in a Shadow purple, and where one not snagged was spotted (host/snaglist.c) */
+ extern "C" s32 colo_xd_snaglist_tint(u32 id, s32 color);
+ extern "C" void colo_xd_snaglist_spotted(u32 id, s32 layer, s32 x, s32 y, u32 color);
++/* port: more PC boxes (host/xd/pcboxes.c): how many boxes the PC has, 32 or the original 8 */
++extern "C" s32 colo_xd_pc_box_count(void);
+ 
+ extern "C" {
+ #ifdef __MWERKS__
+@@ -680,7 +682,7 @@ s32 menuPdaDPMList::SortPlace() {
+             SortSetTemp(temp2, temp, n);
+         }
+     }
+-    for (fl = 0; fl < 8; fl++) {
++    for (fl = 0; fl < colo_xd_pc_box_count(); fl++) {   /* port: every box (the original 8) */
+         for (n = 0, i = 0; i < total; i++) {
+             u16 did = GetDarkPokemonID(i);
+             DarkPokemon* dark = darkPokemonGetDarkPokemon(did);
+@@ -752,6 +754,17 @@ s32 menuPdaDPMList::SortPlace() {
+             SortSetTemp(temp2, temp, n);
+         }
+     }
++    /* port: any the passes above left out (snagged, but in a place none of them names) go last, in the order met, so
++     * each of the rows copied below is one of the list's own, not what temp2 held before */
++    for (i = 0; i < total; i++) {
++        u16 did = GetDarkPokemonID(i);
++        s32 k;
++        for (k = 0; k < tempCount && temp2[k].darkID != did; k++) {
++        }
++        if (k == tempCount) {
++            SortSetTemp(temp2, &sorted[i], 1);
++        }
++    }
+     tempCount = 0;
+     SortSetTemp(sorted, temp2, total);
+     return total;

@@ -253,15 +253,19 @@ int fn_800AAD34(u32 mask) { (void)mask; return 1; }   /* PADReset, unnamed in th
 extern int OSJoinThread(gptr thread, gptr val);
 int fn_800A1E54(gptr thread, gptr val) { return OSJoinThread(thread, val); }
 static gptr pad_sampling_cb;
-/* COLO_TEST_START_HANG=ms (a test aid): the game's thread stops that long as its input starts, its window open and no
- * controller read yet, as a start that stops there would (host/os.c: the stuck check before the first read) */
+/* COLO_TEST_START_HANG=ms[:locks] (a test aid): the game's thread stops that long as its input starts, its window open
+ * and no controller read yet, as a start that stops there would (host/os.c: the stuck check before the first read).
+ * With :locks, another thread takes the log's locks (stderr's and the hang file's) and keeps them, as a thread stopped
+ * inside a write would: the stuck check's first word still reaches the hang file (host/crash.c colo_hang_raw). */
 static void test_start_hang(void)
 {
     static int done;
     const char* e = getenv("COLO_TEST_START_HANG");
     if (done || !e || atoi(e) <= 0) return;
     done = 1;
-    colo_log("test: the game's thread stops %d ms before its first controller read\n", atoi(e));
+    colo_log("test: the game's thread stops %d ms before its first controller read%s\n", atoi(e),
+             strstr(e, ":locks") ? ", the log's locks held meanwhile" : "");
+    if (strstr(e, ":locks")) { extern void colo_test_hold_log_locks(void); colo_test_hold_log_locks(); }
     struct timespec w = {atoi(e) / 1000, (long)(atoi(e) % 1000) * 1000000L};
     while (nanosleep(&w, &w) && errno == EINTR) {}   /* (the stuck check's look at the thread interrupts it) */
     colo_log("test: the game's thread goes on\n");

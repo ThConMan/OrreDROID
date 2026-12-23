@@ -127,6 +127,8 @@ int colo_autosave_take(ColoAutoJob* j)
     heroSetStatus(0, 0x18, heroMoveIsMember(1) != 0);
     if (!colo_shadowtrade_entry(&j->beside[2].bytes, &j->beside[2].size) || !colo_save_anywhere_stamp()) return 0;
     int ok = 1;
+    extern void colo_items_pocket_card(int after);
+    colo_items_pocket_card(0);   /* the Items pocket's 100 slots into the save (host/itemspocket.c) */
     colo_form_rows_card(4, 0);
     colo_pc_boxes_card(4, 0);
     const u32 saves = gamedatasaveGetStatus(0, 4);
@@ -136,5 +138,6 @@ int colo_autosave_take(ColoAutoJob* j)
     for (int i = 0; i < 2; i++) ok = colo_pc_boxes_entry(i, j->body, &j->beside[i].bytes, &j->beside[i].size) && ok;
     colo_pc_boxes_card(4, 1);
     colo_form_rows_card(4, 1);
+    colo_items_pocket_card(1);
     return ok;
 }

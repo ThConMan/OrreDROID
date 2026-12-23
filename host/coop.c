@@ -785,10 +785,15 @@ extern void std078_flagSetFalse(s32 flag);
 #define FLAG_NO_FADE_IN 0xE05   /* on: fightStartEncount doesn't show the field again after its battle, the script does */
 u32 __wrap_fightStartEncount(u32 id)
 {
-    extern void colo_netcoop_battle_starts(u32 id);
+    extern s32 colo_netcoop_battle_starts(u32 id);
     extern int colo_netcoop_battle_induced(void);
-    colo_netcoop_battle_starts(id);
+    const s32 again = colo_netcoop_battle_starts(id);
     { extern void colo_save_anywhere_battle(void); colo_save_anywhere_battle(); }   /* (host/saveanywhere.c: a trainer's flag) */
+    if (again >= 0) {   /* (online co-op: a battle together met again before the other game's script's changes came) */
+        extern void battleSetResult(u16 id);
+        battleSetResult((u16)again);
+        return (u32)again;
+    }
     /* A battle this game went into because the other's began (online co-op) has no script here to show the field again
      * after it. Between battles FLAG_NO_FADE_IN is on (fieldStartEncount, the scripts' battle start, turns it on as it
      * ends, and off only for a battle it's told to fade in from), and a script shows the field again itself after its

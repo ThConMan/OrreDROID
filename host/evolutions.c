@@ -35,18 +35,23 @@
  * them and one of the game's both match, the one of the higher level is taken, so a male Kirlia becomes Gardevoir from
  * 30 and Gallade from 35, and a female Snorunt Froslass from 35 and Glalie from 42, when the player stops the first.
  *
+ * With or without that file, Feebas also evolves into Milotic on a level-up from level 20: neither game can raise the
+ * Beauty it evolves by. The species table stays the disc's, so one with high Beauty still evolves at any level.
+ *
  * The relearner (patches/series/65-move-relearner.patch has the Move Deleter ask colo_move_deleter_*): the Pokemon's
- * level-up moves at or below its level that it doesn't know, in a list of the game's script menu (0xE7), ten to a page;
- * the move is taught by the game's own evolutionWazaLearn, which asks which move to forget when it knows four. It costs
- * MOVE_PRICE Poke Coupons, as XD's Move Teacher's moves do (there, after host's colo_xd_script_mapped): the offer says
- * so, a player with fewer is told and sent off, and they're taken once the Pokemon knows the move.
+ * Egg Moves that it doesn't know (the EGGS chunk's, or the disc's own without one; level-up moves are the Party menu's,
+ * host/partymoves.c), in a list of the game's script menu (0xE7), ten to a page; the move is taught by the game's own
+ * evolutionWazaLearn, which asks which move to forget when it knows four. It costs MOVE_PRICE Poke Coupons, as XD's
+ * Move Teacher's moves do (the disc's script's price): the offer says so, a player with fewer is told and sent off, and
+ * they're taken once the Pokemon knows the move.
  *
  * Test aids: COLO_TEST_PARTY=read;slot:species:level[:move...][;...] makes party Pokemon (moves by number; one past the
  * game's move table goes in as a save made with more moves would hold it; slot 100 + n is the PC's first box's n-th place,
  * 130 + n the second box's...), and
  * COLO_TEST_CATCH=floor makes them the hero's, caught at that floor (pokemonSetCatchStatus, as a snag's heroCatchPokemon
  * does: the summary's memo tests), COLO_TEST_HOLD=slot:item[,...] gives them items to hold, COLO_TEST_LOOK=slot:look[,...] the look the launcher's Pokemon
- * editor forces (host/pokemonlook.c: the 3DS form number, 0x80 for the female model);
+ * editor forces (host/pokemonlook.c: the 3DS form number, 0x80 for the female model), COLO_TEST_SIZE=slot:hundredths[,...] the
+ * size it gives (host/pokemonsize.c: 30 to 200);
  * COLO_TEST_DELETER=read runs the Move Deleter's script native; COLO_TEST_EVOLVE=read[:slot] checks each party Pokemon
  * as a level-up does, and evolves slot's as a purification does; COLO_EVOLUTIONS_LOG=1 logs each check.
  *
@@ -55,11 +60,11 @@
  * XD has a kind 16 of its own (a friendship level-up with an item in the bag: Espeon and Umbreon's shards). XD's own
  * evolutions stay: the chunk's are added to the free places for Pokemon the species doesn't evolve into already, as the
  * launcher adds Platinum's to Colosseum's. XD has a relearner of its own, the Move Teacher in Mt. Battle's Pokemon Center
- * (its script's menuScriptWazaMeijin lists the level-up moves at or below the Pokemon's level), which then offers the
- * later generation's moves; the Move Deleter's (Colosseum's) isn't built for XD. Its test aids run from the field
+ * (menuScriptWazaMeijin uses the shared list via colo_xd_remembered). Its test aids run from the field
  * (host/xd/warp.c's heroMoveMain) with the retrace count as "read", and COLO_TEST_RELEARN=read:slot opens the Move
  * Teacher's list for slot's Pokemon and teaches the move chosen, as its script does. */
 #include "colo.h"
+#include "partymoves.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,13 +72,13 @@
 #if COLO_XD
 #define SPECIES_TABLE 0x804EA638u   /* pokemon_data */
 #define SPECIES_COUNT 0x804EA634u   /* pokemon_data_number */
-enum { SPECIES_ROW = 0x124, SP_EVOLUTIONS = 0xA6, SP_MOVES = 0xC4, KIND_SHIFT = 1 };
+enum { SPECIES_ROW = 0x124, SP_EGG_MOVES = 0x7E, SP_EVOLUTIONS = 0xA6, SP_MOVES = 0xC4, KIND_SHIFT = 1 };
 #else
 #define SPECIES_TABLE 0x80478F94u
 #define SPECIES_COUNT 0x80478F90u
 #define MESSAGES 0x80478B08u
 #define FORGET_SCREEN 0x80262270u   /* fightMenuWazaWasure: the forget-a-move screen, from the field */
-enum { SPECIES_ROW = 0x11C, SP_EVOLUTIONS = 0x9C, SP_MOVES = 0xBA, KIND_SHIFT = 0 };
+enum { SPECIES_ROW = 0x11C, SP_EGG_MOVES = 0x74, SP_EVOLUTIONS = 0x9C, SP_MOVES = 0xBA, KIND_SHIFT = 0 };
 #endif
 
 enum {
@@ -84,8 +89,9 @@ enum {
     KIND_LEVEL_FEMALE = 19 + KIND_SHIFT, KIND_LEVEL_HOLD = 20 + KIND_SHIFT, KIND_FRIEND_TYPE_MOVE = 21 + KIND_SHIFT,
     KIND_LEVEL_DARK = 22 + KIND_SHIFT, KIND_TRADE_FOR = 23 + KIND_SHIFT, SP_TYPES = 0x30, TYPE_DARK = 17,
     EVERSTONE = 0x26, ST_SPECIES = 0x6E, ST_SEX = 0xBA, PAGE = 10, MSG_GROUP = 0x7C7,
-    /* what a move remembered costs, in Poke Coupons: Colosseum's Move Deleter and XD's Move Teacher (the disc's 1000) */
-    MOVE_PRICE = 100, ST_COUPONS = 0xD
+    /* what a move remembered costs in Colosseum, in Poke Coupons: XD's Move Teacher's price on the disc */
+    MOVE_PRICE = 1000, ST_COUPONS = 0xD,
+    FEEBAS = 328, MILOTIC = 329, FEEBAS_LEVEL = 20, KIND_LEVEL = 4
 };
 #define MSG(key) ((u32)MSG_GROUP << 20 | (u32)(key))
 
@@ -96,7 +102,7 @@ static int log_on = -1;
 static u32 be32(const u8* p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
 
 /* The MORE chunk (its bytes stay the caller's): a pointer to each entry, by its species */
-enum { MORE_MAX = 2048, MORE_MOVES = 40 };
+enum { MORE_MAX = 2048, MORE_MOVES = PARTY_LEVEL_MAX - LEVEL_MOVES };
 static const u8* more_at[MORE_MAX];
 static u32 nmore;
 void colo_more_load(const u8* d, u32 n)
@@ -299,6 +305,40 @@ static int port_kind(gptr pokemon, u32 kind, u32 condition, u32 from, u32* level
 static u32 trade_partner;
 void colo_evolutions_trade_partner(u32 species) { trade_partner = species & 0xFFFF; }
 
+/* Optional no-trade evolutions (COLO_NO_TRADE_EVOLUTIONS=1): trade evolutions trigger on level-up
+ * instead (level 36 for plain trades, level-up holding the item for trade-item evolutions, and
+ * level-up with the partner species in the party or at level 36 for Karrablast/Shelmet). */
+enum { TRADE_EVO_LEVEL = 36 };
+static int no_trade_evos(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("COLO_NO_TRADE_EVOLUTIONS");
+        on = e && !strcmp(e, "1");
+        if (on) colo_log("evolutions: no-trade evolutions on\n");
+    }
+    return on;
+}
+
+static int trade_evo_on_level(gptr pokemon, u32 kind, u32 condition, u16 held, u32* level)
+{
+    *level = 0;
+    if (kind == 5) {
+        *level = TRADE_EVO_LEVEL;
+        return pokemonBiosGetLevel(pokemon) >= TRADE_EVO_LEVEL;
+    }
+    if (kind == 6) {
+        *level = pokemonBiosGetLevel(pokemon);
+        return condition != 0 && held == condition;
+    }
+    if (kind == KIND_TRADE_FOR) {
+        if (condition && has_species(condition)) { *level = pokemonBiosGetLevel(pokemon); return 1; }
+        *level = TRADE_EVO_LEVEL;
+        return pokemonBiosGetLevel(pokemon) >= TRADE_EVO_LEVEL;
+    }
+    return 0;
+}
+
 /* pokemonEvolutionCheck(pokemon, mode, trigger, &extra, evolution): mode 0 is a level-up (the game's
  * getEvoPokemonLevelUp), 1 an item used on it, 2 a trade. evolution gets the kind (u8) and condition (u16 at +2) of the
  * one taken. A trade also takes the port's kind 23 when the Pokemon it was traded for is of the row's species. */
@@ -315,6 +355,10 @@ u32 __wrap_pokemonEvolutionCheck(gptr pokemon, s32 mode, u32 trigger, gptr extra
     gptr table = rd32(SPECIES_TABLE), count_p = rd32(SPECIES_COUNT);
     if (!table || !count_p || species >= rd32(count_p)) return into;
     gptr row = table + species * SPECIES_ROW + SP_EVOLUTIONS;
+    if (mode == 0 && !into && species == game_number(FEEBAS) && pokemonBiosGetLevel(pokemon) >= FEEBAS_LEVEL) {
+        into = game_number(MILOTIC);
+        if (evolution) { wr8(evolution, KIND_LEVEL); wr16(evolution + 2, FEEBAS_LEVEL); }
+    }
     u32 best_level = into && evolution ? rd16(evolution + 2) : 0;
     for (u32 i = 0; i < EVOLUTIONS && mode == 2 && !into && trade_partner; i++) {
         u32 kind = rd8(row + i * 6), condition = rd16(row + i * 6 + 2), target = rd16(row + i * 6 + 4);
@@ -324,7 +368,15 @@ u32 __wrap_pokemonEvolutionCheck(gptr pokemon, s32 mode, u32 trigger, gptr extra
     }
     for (u32 i = 0; i < EVOLUTIONS && mode == 0; i++) {
         u32 kind = rd8(row + i * 6), from = rd8(row + i * 6 + 1), condition = rd16(row + i * 6 + 2), target = rd16(row + i * 6 + 4), level;
-        if (kind < KIND_KNOWS_MOVE || !target || !port_kind(pokemon, kind, condition, from, &level)) continue;
+        if (!target) continue;
+        if (no_trade_evos() && (kind == 5 || kind == 6 || kind == KIND_TRADE_FOR)) {
+            if (!trade_evo_on_level(pokemon, kind, condition, item, &level)) continue;
+            if (into && kind != 6 && level < best_level) continue;
+            into = target; best_level = level;
+            if (evolution) { wr8(evolution, KIND_LEVEL); wr16(evolution + 2, (u16)level); }
+            continue;
+        }
+        if (kind < KIND_KNOWS_MOVE || !port_kind(pokemon, kind, condition, from, &level)) continue;
         if (into && level < best_level) continue;
         into = target; best_level = level;
         if (evolution) { wr8(evolution, (u8)kind); wr16(evolution + 2, (u16)condition); }
@@ -342,13 +394,14 @@ u32 __wrap_pokemonEvolutionCheck(gptr pokemon, s32 mode, u32 trigger, gptr extra
         if (!target) continue;
         if (mode == 0) {
             if (kind == 1) match = (pokemonBiosGetFriend(pokemon) & 0xFFFF) >= 220;
-            else if (kind == 4) match = pokemonBiosGetLevel(pokemon) >= condition;
+            else if (kind == KIND_LEVEL) match = pokemonBiosGetLevel(pokemon) >= condition;
+            else if (no_trade_evos() && (kind == 5 || kind == 6 || kind == KIND_TRADE_FOR)) match = trade_evo_on_level(pokemon, kind, condition, item, &level);
             else if (kind >= KIND_KNOWS_MOVE) match = port_kind(pokemon, kind, condition, e[1], &level);
         } else if (mode == 1) match = kind == 7 && (trigger & 0xFFFF) == condition;
         else if (mode == 2) match = kind == 5 || (kind == 6 && item == condition) || (kind == KIND_TRADE_FOR && trade_partner && condition == trade_partner);
         if (!match) continue;
         into = target;
-        if (evolution) { wr8(evolution, (u8)kind); wr16(evolution + 2, (u16)condition); }
+        if (evolution) { wr8(evolution, (u8)(no_trade_evos() && (kind == 5 || kind == 6 || kind == KIND_TRADE_FOR) ? KIND_LEVEL : kind)); wr16(evolution + 2, (u16)(level ? level : condition)); }
     }
     if (log_on > 0) colo_log("evolutions: Pokemon %u at level %u evolves into %u (mode %d, traded for %u)\n", species, pokemonBiosGetLevel(pokemon), into, mode, trade_partner);
     return into;
@@ -371,27 +424,132 @@ static gptr party_pokemon(u32 slot)
     return heroBiosGetPokemonPtr(savedataGetStatus(0, 2), (u16)slot);
 }
 
-/* Test aid (COLO_EVOLUTIONS_LOG=1, with the relearner's test aids): the level-up moves at or below each party
- * Pokemon's level, as a relearner lists them from its species' row */
-static void log_level_moves(void)
+/* EGGS: u16 National number, u16 count, then that many u16 launcher move IDs.
+ * Both games keep the National number at +0x12. The pack bytes stay resident. */
+enum { EGG_MOVES = 32 };
+static const u8* eggs[MORE_MAX];
+static int have_eggs;
+static u16 egg_word(const u8* p) { return (u16)((u32)p[0] << 8 | p[1]); }
+
+void colo_eggs_load(const u8* d, u32 size)
+{
+    memset(eggs, 0, sizeof eggs);
+    have_eggs = 0;
+    while (size >= 4) {
+        u32 national = egg_word(d), count = egg_word(d + 2), bytes = 4 + count * 2;
+        if (bytes > size) break;
+        if (national && national < MORE_MAX && count <= EGG_MOVES) { eggs[national] = d + 2; have_eggs = 1; }
+        d += bytes;
+        size -= bytes;
+    }
+}
+
+static void offer_move(gptr pokemon, u16* out, u32* n, u16 move)
+{
+    if (!move || pokemonSearchWazaDataId(pokemon, move) >= 0) return;
+    for (u32 i = 0; i < *n; i++) if (out[i] == move) return;
+    out[(*n)++] = move;
+}
+
+/* The full list includes known moves so the Party menu can warn about forgetting a move it cannot restore. */
+u32 colo_level_moves(gptr pokemon, u16* out, u8* levels)
+{
+    u32 species = pokemonGetStatus(pokemon, 0, ST_SPECIES, 0) & 0xFFFF, level = pokemonBiosGetLevel(pokemon), n = 0;
+    gptr table = rd32(SPECIES_TABLE), count = rd32(SPECIES_COUNT);
+    if (!table || !count || !species || species >= rd32(count)) return 0;
+    gptr row = table + species * SPECIES_ROW, list = row + SP_MOVES;
+    for (u32 i = 0; i < LEVEL_MOVES + MORE_MOVES; i++) {
+        u32 at = i < LEVEL_MOVES ? rd8(list + i * 4) : colo_more_level_move(species, i, 1);
+        u32 move = i < LEVEL_MOVES ? rd16(list + i * 4 + 2) : colo_more_level_move(species, i, 0);
+        if (!move || (COLO_XD && !at) || at > level) break;
+        u32 k = 0;
+        while (k < n && out[k] != move) k++;
+        if (k < n) continue;
+        levels[n] = (u8)at;
+        out[n++] = (u16)move;
+    }
+    return n;
+}
+
+/* Without an EGGS chunk (XD without the launcher's file, or an older launcher's): the Egg Moves of the species' own row.
+ * A row has eight, and only a first form's has any (Charmander's, not Charizard's), so each form before it is looked at
+ * too, up to three forms in all. A Pokemon the disc hasn't is made from another's row, whose Egg Moves aren't its own. */
+enum { EGG_ROW = 8, EGG_FORMS = 3, DISC_NATIONAL = 386 };
+_Static_assert(EGG_ROW * EGG_FORMS <= EGG_MOVES, "a relearner's list");
+static u32 evolves_from(u32 species)
 {
     gptr table = rd32(SPECIES_TABLE);
+    u32 count = rd32(rd32(SPECIES_COUNT));
+    for (u32 from = 1; from < count; from++)
+        for (u32 i = 0; i < EVOLUTIONS; i++) {
+            gptr e = table + from * SPECIES_ROW + SP_EVOLUTIONS + i * 6;
+            if (rd8(e) && rd16(e + 4) == species) return from;
+        }
+    return 0;
+}
+static u32 disc_eggs(gptr pokemon, u16* out, u32 species)
+{
+    u32 n = 0;
+    for (u32 form = 0; form < EGG_FORMS; form++) {
+        if (form && !(species = evolves_from(species))) break;
+        gptr row = rd32(SPECIES_TABLE) + species * SPECIES_ROW;
+        if (rd16(row + 0x12) > DISC_NATIONAL) continue;
+        for (u32 i = 0; i < EGG_ROW; i++) offer_move(pokemon, out, &n, rd16(row + SP_EGG_MOVES + i * 2));
+    }
+    return n;
+}
+
+/* The teachers at Mt. Battle offer Egg Moves alone */
+static u32 remembered(gptr pokemon, u16* out)
+{
+    u32 n = 0, species = pokemonGetStatus(pokemon, 0, ST_SPECIES, 0) & 0xFFFF;
+    gptr table = rd32(SPECIES_TABLE), count = rd32(SPECIES_COUNT);
+    if (!table || !count || !species || species >= rd32(count)) return 0;
+    if (!have_eggs) return disc_eggs(pokemon, out, species);
+    u32 national = rd16(table + species * SPECIES_ROW + 0x12);
+    const u8* entry = national < MORE_MAX ? eggs[national] : NULL;
+#if COLO_XD
+    gptr move_count = rd32(0x804E87F0u);
+#else
+    gptr move_count = rd32(0x80478DF8u);
+#endif
+    if (entry && move_count) {
+        for (u32 i = 0; i < egg_word(entry); i++) {
+            u32 move = egg_word(entry + 2 + i * 2);
+#if COLO_XD
+            move = colo_xd_move(move);
+#endif
+            if (move < rd32(move_count)) offer_move(pokemon, out, &n, (u16)move);
+        }
+    }
+    return n;
+}
+
+#if COLO_XD
+u32 colo_xd_remembered(gptr pokemon, gptr list, u32 capacity)
+{
+    u16 moves[EGG_MOVES];
+    u32 n = remembered(pokemon, moves);
+    if (n > capacity) n = capacity;
+    for (u32 i = 0; i < n; i++) wr16(list + i * 2, moves[i]);
+    return n;
+}
+#endif
+
+/* COLO_EVOLUTIONS_LOG reports the Egg Moves the menu would offer. */
+static void log_remembered(void)
+{
     if (log_on < 0) log_on = getenv("COLO_EVOLUTIONS_LOG") && !strcmp(getenv("COLO_EVOLUTIONS_LOG"), "1");
-    if (log_on <= 0 || !table) return;
+    if (log_on <= 0) return;
     for (u32 slot = 0; slot < 6; slot++) {
         gptr pokemon = party_pokemon(slot);
-        u32 species = pokemon ? pokemonGetStatus(pokemon, 0, ST_SPECIES, 0) & 0xFFFF : 0;
-        if (!species) continue;
-        u32 level = pokemonBiosGetLevel(pokemon);
-        char text[256];
-        int at = 0;
-        for (u32 i = 0; i < LEVEL_MOVES && at < (int)sizeof text - 12; i++) {
-            gptr e = table + species * SPECIES_ROW + SP_MOVES + i * 4;
-            if (!rd16(e + 2) || rd8(e) > level) break;
-            at += snprintf(text + at, sizeof text - (size_t)at, " %u", rd16(e + 2));
-        }
-        text[at] = 0;
-        colo_log("evolutions: slot %u, Pokemon %u at level %u can remember:%s\n", slot, species, level, text);
+        if (!pokemon || !pokemonCheckValid(pokemon)) continue;
+        u16 moves[EGG_MOVES];
+        u32 n = remembered(pokemon, moves), at = 0;
+        char text[EGG_MOVES * 6 + 1] = {0};
+        for (u32 i = 0; i < n; i++) at += snprintf(text + at, sizeof text - at, " %u", (u32)moves[i]);
+        colo_log("evolutions: slot %u, Pokemon %u at level %u can remember:%s\n", slot,
+                 pokemonGetStatus(pokemon, 0, ST_SPECIES, 0) & 0xFFFF, pokemonBiosGetLevel(pokemon), text);
     }
 }
 
@@ -403,7 +561,7 @@ enum { M_INTRO = 1, M_FORGET, M_REMEMBER, M_CANCEL, M_WHICH_POKEMON, M_WHICH_MOV
 #define ROW "{07:01}{07:01}"
 static const struct { u32 key; const char* text; } texts[] = {
     { M_INTRO, "‱: Uh...{00}Oh, yes, I'm the MOVE DELETER.{03}‱: Don't be shocked, but...{00}I can make POKéMON forget their{00}moves.{03}"
-               "‱: And for {50} POKé COUPONS, I can{00}help a POKéMON remember a move{00}it has forgotten.{03}"
+               "‱: And for {50} POKé COUPONS, I can{00}help a POKéMON remember an{00}Egg Move.{03}"
                "‱: Which would you like me to do?" },
     { M_FORGET, ROW "FORGET A MOVE" },
     { M_REMEMBER, ROW "REMEMBER A MOVE" },
@@ -411,7 +569,7 @@ static const struct { u32 key; const char* text; } texts[] = {
     { M_MORE, ROW "MORE MOVES" },
     { M_WHICH_POKEMON, "‱: Which POKéMON should remember{00}a move?" },
     { M_WHICH_MOVE, "‱: All right.{00}Which move should {32}{00}remember?" },
-    { M_NONE, "‱: Hmmm...{00}There's no move that {32}{00}can remember.{03}‱: Would you like me to help{00}a different POKéMON remember{00}a move?" },
+    { M_NONE, "‱: Hmmm...{00}There's no Egg Move that {32}{00}can remember.{03}‱: Would you like me to help{00}a different POKéMON remember{00}a move?" },
     { M_CANT, "‱: Hmmm...{00}I'm sorry to disappoint you, but{00}there's nothing that I can do for{00}this POKéMON.{03}"
               "‱: Would you like me to help{00}a different POKéMON remember{00}a move?" },
     { M_ANOTHER, "‱: Is there another move a POKéMON{00}should remember?" },
@@ -496,24 +654,6 @@ extern u32 scriptAddPokecoupon(s32 delta);
 
 int colo_relearner_on(void) { return (flags & FLAG_RELEARNER) != 0; }
 
-/* The moves it can remember: its level-up moves at or below its level, each once, that it doesn't know */
-static u32 remembered(gptr pokemon, u16* out)
-{
-    u32 species = pokemonGetStatus(pokemon, 0, ST_SPECIES, 0), level = pokemonBiosGetLevel(pokemon), n = 0;
-    gptr table = rd32(SPECIES_TABLE);
-    if (!table) return 0;
-    gptr list = table + species * SPECIES_ROW + SP_MOVES;
-    for (u32 i = 0; i < LEVEL_MOVES + MORE_MOVES; i++) {   /* (and those past the row's twenty) */
-        u32 at = i < LEVEL_MOVES ? rd8(list + i * 4) : colo_more_level_move(species, i, 1);
-        u32 move = i < LEVEL_MOVES ? rd16(list + i * 4 + 2) : colo_more_level_move(species, i, 0), seen = 0;
-        if (!move) break;
-        if (at > level) break;
-        for (u32 k = 0; k < n; k++) if (out[k] == move) seen = 1;
-        if (!seen && pokemonSearchWazaDataId(pokemon, (u16)move) < 0) out[n++] = (u16)move;
-    }
-    return n;
-}
-
 /* Where the menu goes: its rows end above the field's message window, at the left as the game's YES/NO is */
 enum { MENU_X = 72, MENU_BOTTOM = 272, MENU_ROW = 21 };
 
@@ -566,7 +706,7 @@ static void relearn(void)
             if (yes()) continue;
             break;
         }
-        u16 moves[LEVEL_MOVES + MORE_MOVES];
+        u16 moves[EGG_MOVES];
         u32 n = remembered(pokemon, moves);
         msgctrlSetValue(0x32, pokemonBiosGetNicknamePtr(pokemon));
         if (!n) {
@@ -626,7 +766,7 @@ void colo_evolutions_event(void)
     if (!deleter_pending) return;
     deleter_pending = 0;
     colo_log("test deleter: start\n");
-    log_level_moves();
+    log_remembered();
     heroMoveInitEvent();
     std086_sequenceJump86(0, 0);
     heroMoveTermEvent();
@@ -644,7 +784,7 @@ static void test_relearn(u32 slot)
     extern s32 menuPokemonStatusOpenWazaLearn(gptr pokemon, u16 move);
     extern u8 pokemonGetWazaCount(gptr pokemon);
     gptr pokemon = party_pokemon(slot);
-    log_level_moves();
+    log_remembered();
     s32 move = menuScriptWazaMeijin((s32)slot);
     colo_log("test relearn: slot %u (Pokemon %u at level %u) chose move %d\n", slot, pokemonGetStatus(pokemon, 0, ST_SPECIES, 0),
              pokemonBiosGetLevel(pokemon), move);
@@ -653,46 +793,6 @@ static void test_relearn(u32 slot)
     if (at >= 4) at = menuPokemonStatusOpenWazaLearn(pokemon, (u16)move);
     if (at >= 0 && at < 4) pokemonWazaCreate(pokemon, (u32)at, (u32)move);
     colo_log("test relearn: move %d in slot %d\n", move, at);
-}
-
-/* The Move Teacher's price: 100 Poke Coupons a move, not the disc's 1000. Its script (D2_pc_1F's, the floor's TCOD; the
- * same on the USA, PAL and Japanese discs) has the price as three numbers in its code: "the player's coupons
- * (scriptGetPoint) at least 1000" before it teaches, and "add -1000" (scriptAddPoint) after a move goes into a free
- * slot and after one goes over a move forgotten. Its messages don't say the price; its list of moves (menuScript.cpp's
- * menu 0xE4) shows it beside each move, from a 1000 of the game's code. When a floor's script is mapped
- * (patches/series-xd/520-xd-move-teacher-price.patch) the numbers are made 100 in a script that opens the Move
- * Teacher's list (menuScriptWazaMeijin, Menu 0x40); each is found with the instructions around it, so a disc with its
- * code elsewhere is changed too, and no other. The list shows colo_xd_move_teacher_price (the patch). The Mew tutor's
- * 5000, in the same script, stays. */
-enum { DISC_PRICE = 1000 };
-
-s32 colo_xd_move_teacher_price(void) { return MOVE_PRICE; }
-
-void colo_xd_script_mapped(const void* script)
-{
-    { extern void colo_xd_rewards_script(const void* script); colo_xd_rewards_script(script); }   /* host/rewards.c: coupons */
-    gptr at = GA(script);
-    if (!at || rd32(at) != 0x54434F44u) return;   /* "TCOD" */
-    u32 size = rd32(at + 4), teacher = 0, changed = 0;
-    if (size < 0x20 || size > 0x100000) return;
-    for (u32 i = 0; i + 4 <= size; i += 4)
-        if (rd32(at + i) == 0x09280040u) teacher = 1;   /* method Menu 0x40: menuScriptWazaMeijin */
-    if (!teacher) return;
-    for (u32 i = 0; i + 24 <= size; i += 4) {
-        /* method Hero 0x3D (scriptGetPoint); pop 1; load its result; imm int 1000; >= */
-        if (rd32(at + i) == 0x092B003Du && rd32(at + i + 4) == 0x06010000u && rd32(at + i + 8) == 0x03020000u &&
-            rd32(at + i + 12) == 0x02010000u && rd32(at + i + 16) == DISC_PRICE && rd32(at + i + 20) == 0x01320000u) {
-            wr32(at + i + 16, MOVE_PRICE);
-            changed++;
-        }
-        /* imm int -1000; the hero; method Hero 0x3F (scriptAddPoint) */
-        if (rd32(at + i) == 0x02010000u && rd32(at + i + 4) == (u32)-DISC_PRICE && rd32(at + i + 8) == 0x1103002Bu &&
-            rd32(at + i + 12) == 0x092B003Fu) {
-            wr32(at + i + 4, (u32)-MOVE_PRICE);
-            changed++;
-        }
-    }
-    if (changed) colo_log("move teacher: %u coupons a move (%u of the script's prices)\n", MOVE_PRICE, changed);
 }
 #endif
 
@@ -760,6 +860,14 @@ void colo_evolutions_test(u32 reads)
             const u32 slot = (u32)strtoul(l, NULL, 0), look = strchr(l, ':') ? (u32)strtoul(strchr(l, ':') + 1, NULL, 0) : 0;
             colo_pokemon_force_look(party_pokemon(slot), look);
             colo_log("test party: slot %u looks %x\n", slot, look);
+        }
+        /* COLO_TEST_SIZE=slot:hundredths[,...]: the size the Pokemon editor gives (host/pokemonsize.c; 0: its personality's) */
+        const char* tz = getenv("COLO_TEST_SIZE");
+        for (const char* z = tz; z && *z; z = strchr(z, ',') ? strchr(z, ',') + 1 : NULL) {
+            extern void colo_pokemon_set_size(gptr pokemon, u32 hundredths);
+            const u32 slot = (u32)strtoul(z, NULL, 0), size = strchr(z, ':') ? (u32)strtoul(strchr(z, ':') + 1, NULL, 0) : 0;
+            colo_pokemon_set_size(party_pokemon(slot), size);
+            colo_log("test party: slot %u is size %u\n", slot, size);
         }
     }
 #if COLO_XD

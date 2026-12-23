@@ -152,17 +152,23 @@ extern u32 colo_rules_move(u32 move);
 extern u32 colo_xd_item(u32 item);
 extern u32 colo_rules_item(u32 item);
 _Static_assert(NICKNAME == CROSS_NICKNAME, "host/crossplay.h's nickname length");
+extern void colo_pokemon_set_size(gptr pokemon, u32 hundredths);
 typedef struct {
     int set;
     u32 species, rnd, trainer, ball, ability, item, friendship;
     u32 moves[4], ups[4], ivs[6], evs[6];
     u16 nickname[NICKNAME + 1];
     u16 look;                 /* a look forced on it (the launcher's Pokemon editor's Variant), + 1; 0 none */
+    u32 size;                 /* the size kept with it, in hundredths (host/pokemonsize.c); 0 none: its personality's */
 } Member;
 
 /* crossplay=1: the other game may be Colosseum, and this battle plays by its rules where the two games' battles differ
  * (colo_online_effect_roll_le, colo_online_weight), and both games make their Pokemon by host/crossplay.c's one set */
-typedef struct { int given, doubles, sleep, freeze, selfko, lastmon, hp, turn, battle, pick, crossplay; } Rules;
+typedef struct { int given, doubles, sleep, freeze, selfko, lastmon, hp, turn, battle, pick, crossplay, picktime; } Rules;
+/* picktime: seconds each player has on the choosing screen (rules pick=1), then the first of their party go; 0 for no
+ * limit; PICK_SECONDS when the line doesn't say (a launcher from before it) */
+enum { PICK_SECONDS = 90, MOST_PICK_SECONDS = 600 };
+void GXPC_ExtOverlaySet(int panel, const char* text);
 
 static struct {
     int enabled, sock;
@@ -221,7 +227,7 @@ int colo_online_enabled(void) { return o.enabled; }
 
 /* menuNintendoWarningButton: an online game goes past XD's health warning by itself (as Colosseum's shows no title
  * online, series 51-online-no-title): it can come before the game connects, so it asks whether it will */
-int colo_online_wanted(void) { extern int colo_netcoop_guest(void); return getenv("COLO_ONLINE") != NULL || colo_netcoop_guest(); }
+int colo_online_wanted(void) { extern int colo_netcoop_guest(void); return getenv("COLO_ONLINE") != NULL || getenv("COLO_BATTLE_LAB") != NULL || colo_netcoop_guest(); }
 int colo_online_side(void) { return o.enabled && !o.watching ? o.side : 0; }
 
 /* replay.c: a spectator's game that plays a saved battle */
@@ -231,6 +237,9 @@ extern void colo_replay_hooks(void (*say)(const char*), void (*pump)(void));
 extern void colo_replay_turn(void);
 extern void colo_replay_over(void);
 extern int colo_replay_seeking(void);
+extern int colo_replay_wait_teams(void);
+extern int colo_replay_wait_picks(void);
+extern int colo_replay_wait_turn(void);
 
 static void put(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 static void put(const char* fmt, ...)
@@ -307,10 +316,14 @@ static void take_member(const char* line)
         m->nickname[k] = (u16)(d[0] << 12 | d[1] << 8 | d[2] << 4 | d[3]);
     }
 done:
-    /* then, optionally, look=N: the look its save forces on it (host/pokemonlook.c's variant, 0-255) */
-    while (*line && *line != ' ') line++;
-    while (*line == ' ') line++;
-    { int look = -1; if (sscanf(line, "look=%d", &look) == 1 && look >= 0 && look <= 0xFF) m->look = (u16)(look + 1); }
+    /* then, optionally, look=N: the look its save forces on it (host/pokemonlook.c's variant, 0-255), and size=N: the
+     * size its save keeps with it (host/pokemonsize.c, which takes 30-200) */
+    while ((line = strchr(line, ' ')) != NULL) {
+        int value;
+        line++;
+        if (sscanf(line, "look=%d", &value) == 1 && value >= 0 && value <= 0xFF) m->look = (u16)(value + 1);
+        else if (sscanf(line, "size=%d", &value) == 1 && value > 0) m->size = (u32)value;
+    }
     m->set = 1;
 }
 
@@ -322,6 +335,7 @@ static void take_rules(const char* line)
         {"pick", offsetof(Rules, pick)}, {"crossplay", offsetof(Rules, crossplay)},
     };
     Rules r = {1};
+    r.picktime = PICK_SECONDS;
     for (line += 5; *line;) {
         char key[16]; int value, used = 0;
         while (*line == ' ') line++;
@@ -331,6 +345,7 @@ static void take_rules(const char* line)
             if (!strcmp(key, keys[i].key)) *(int*)((char*)&r + keys[i].at) = value < 0 ? 0 : value > 2 ? 2 : value;
         if (!strcmp(key, "turn")) r.turn = value < 0 ? 0 : value > MOST_SECONDS ? MOST_SECONDS : value;
         if (!strcmp(key, "battle")) r.battle = value < 0 ? 0 : value > MOST_MINUTES ? MOST_MINUTES : value;
+        if (!strcmp(key, "picktime")) r.picktime = value < 0 ? 0 : value > MOST_PICK_SECONDS ? MOST_PICK_SECONDS : value;
     }
     o.rules = r;
 }
@@ -567,8 +582,40 @@ static void pump(void)
     }
 }
 
+static void setup_players(void)
+{
+    o.enabled = 1;
+    colo_replay_hooks(say_line, pump);
+    for (int i = 0; i < 2; i++) o.hero[i] = colo_low_alloc(HERO_SIZE + 8);
+    o.pokemon = colo_low_alloc(0x100);
+    o.name = colo_low_alloc(64);
+    o.nickname = colo_low_alloc(2 * (NICKNAME + 1));
+}
+
+/* Run the same trainer fixtures as Colosseum, offline. The local player's
+ * turn lines use the existing script reader and side 1 uses XD's trainer AI. */
+static void lab_load(const char* file)
+{
+    FILE* f = fopen(file, "r");
+    if (!f) colo_fatal("battle lab: can't read %s\n", file);
+    setup_players();
+    char line[LINE];
+    int cpu = 0;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strcmp(line, "cpu 1")) cpu = 1;
+        else if (!strcmp(line, "double")) o.rules.doubles = 1;
+        else if (!strncmp(line, "config ", 7) || !strncmp(line, "start ", 6) ||
+                 !strncmp(line, "member ", 7) || !strncmp(line, "rules ", 6)) take_line(line);
+    }
+    fclose(f);
+    if (!o.configured || !o.ready || o.side || !cpu) colo_fatal("battle lab: expected config 0, start and cpu 1\n");
+}
+
 static void connect_launcher(void)
 {
+    const char* lab = getenv("COLO_BATTLE_LAB");
+    if (lab) { lab_load(lab); return; }
     const char* port = getenv("COLO_ONLINE");
     if (!port) return;
 #ifdef _WIN32
@@ -590,12 +637,7 @@ static void connect_launcher(void)
 #else
     ioctl(o.sock, FIONBIO, &on);
 #endif
-    o.enabled = 1;
-    colo_replay_hooks(say_line, pump);
-    for (int i = 0; i < 2; i++) o.hero[i] = colo_low_alloc(HERO_SIZE + 8);
-    o.pokemon = colo_low_alloc(0x100);
-    o.name = colo_low_alloc(64);
-    o.nickname = colo_low_alloc(2 * (NICKNAME + 1));
+    setup_players();
     put("hello %d", PROTOCOL);
     colo_log("online: Pokemon XD\n");
 }
@@ -711,6 +753,7 @@ static int later_move(u32 id)
  * 'F' 'V' then the form, in the Pokemon's last bytes, which both games' made Pokemon keep */
 static void put_look(gptr pokemon, const Member* m)
 {
+    colo_pokemon_set_size(pokemon, m->size);   /* (and its size=N) */
     if (!m->look) return;
     wr8(pokemon + 0xC1, 'F'); wr8(pokemon + 0xC1 + 1, 'V'); wr8(pokemon + 0xC1 + 2, (u8)(m->look - 1));
 }
@@ -720,7 +763,7 @@ static void make_theirs(gptr pokemon, const Member* m)
     put_look(pokemon, m);
     pokemonSetStatus(pokemon, 0, 0x6F, 0, m->rnd);
     pokemonSetStatus(pokemon, 0, 0x75, 0, m->trainer);
-    if (m->ball >= 1 && m->ball <= 12) pokemonSetStatus(pokemon, 0, 0x73, 0, m->ball);
+    if (m->ball >= 1 && m->ball <= 16) pokemonSetStatus(pokemon, 0, 0x73, 0, m->ball);
     pokemonSetStatus(pokemon, 0, 0xB7, 0, m->ability == 1 && pokemonGetStatus(0, colo_xd_species(m->species), 0x17, 1) ? 1 : 0);
     /* slot 2: its hidden ability, where the species has one and the rules' mechanics have them (host/species.c) */
     colo_pokemon_set_hidden(pokemon, m->ability == 2 && colo_species_hidden_of(m->species));
@@ -1024,6 +1067,7 @@ int colo_online_versus(void)
     /* the launcher looks for these words to know that this game has timers (Colosseum's says "online: turn timer"; an XD
      * before these had that line without the timers, so the launcher can't go by it for XD) */
     colo_log("online: XD turn timer %d s, battle timer %d min\n", o.rules.turn, o.rules.battle);
+    colo_log("online: time to choose %d s\n", o.rules.picktime);   /* (the launcher's sign of picktime=) */
     /* and for these, to know that the players pick their Pokemon on the game's screen (Colosseum's: "online: picks, ") */
     colo_log("online: XD picks, %s\n", o.rules.pick && o.size < TEAM ? "on the game's screen" : "none");
     colo_log("online: crossplay %s\n", o.rules.crossplay ? "on: Colosseum's rules where the battles differ" : "off");
@@ -1052,7 +1096,20 @@ int colo_online_versus(void)
  * while they're up (the battle itself has the host first in both games), and the second player's choices are the
  * other player's, from their game. */
 enum { PICK_WORK = 0x804351E0u, PICK_TRACK = 0x160, PICK_TRACK_SIZE = 12 * 4, CB_PICK_STATE = 0xB108, CB_PICK_LOOK = 0xB104 };
-enum { SOUND_PICK = 0x19, PICK_EVERY = 12, PICK_SECONDS = 90 };
+enum { SOUND_PICK = 0x19, PICK_EVERY = 12 };
+/* The time this player has left on the choosing screen, at the right of the window (sms_gx's status panel), red in
+ * its last ten seconds: -1 hides it */
+enum { OVERLAY_STATUS = 1, PICK_TIME_RED = 10 };
+static void show_pick_time(int left)
+{
+    static int shown = -1;
+    if (left == shown) return;
+    shown = left;
+    char text[48] = "";
+    if (left >= 0) snprintf(text, sizeof text, left <= PICK_TIME_RED ? "#ff6a6a Time to choose: %d s" : "Time to choose: %d s", left);
+    GXPC_ExtOverlaySet(OVERLAY_STATUS, text);
+}
+
 extern s32 toolentryTaisengetEtnryPokemonOrderNum(s32 player);
 extern s32 toolentryTaisenGetEtnryPokemonOrder(s32 player, s32 index);
 extern u8 GSsndPlay(u32 id, s32 a, u32 b);
@@ -1076,7 +1133,7 @@ static void swap_entries(void)
 void colo_online_screens(s32 stage)
 {
     if (!o.enabled) return;
-    if (stage == 1) o.on_picks = 0;
+    if (stage == 1) { o.on_picks = 0; show_pick_time(-1); }
     if (stage == 2) o.fighting = 0;
     if (o.side == 1 && o.swapped != (stage != 1)) swap_entries();
 }
@@ -1089,6 +1146,13 @@ s32 colo_online_result(s32 result)
     s32 mine = o.winner < 0 ? RESULT_DRAW : o.winner == (o.swapped ? 1 : 0) ? RESULT_WON : RESULT_LOST;
     colo_log("online: results screen: battle's result %d, winner %d, shown as %d\n", result, o.winner, mine);
     return mine;
+}
+
+/* _menuCB_FlashEnd_VS, with both trainers and their Pokemon on the VS screen before it ends (series-xd 705): a replay
+ * played a turn at a time waits there until it's told to go on, the screen as it is meanwhile */
+void colo_online_vs_hold(void)
+{
+    if (o.enabled && o.watching) while (colo_replay_wait_teams()) { pump(); GSthreadSwitch(); }
 }
 
 /* menuCB_PokemonEntry: -1 to show the choosing screen (the room has picks), else 0xB1, the screen's own answer when
@@ -1117,6 +1181,8 @@ s32 colo_online_pick_frame(s32 ready)
     /* a spectator's game: the host's picks are the first player's, all at once when they come (its controller has no
      * say: colo_online_blocks_pad), and the joiner's appear after them as a player sees the other's */
     if (o.watching) {
+        /* (a replay a turn at a time shows the picks once it's told to go on) */
+        if (colo_replay_wait_picks()) return done;
         if (!ready && o.host_picks && (s32)rd32(CB + CB_PICK_STATE) < 1 && (s32)rd32(CB + CB_PICK_LOOK) < 0) {
             for (int i = 0; i < o.host_picks; i++) toolentryTaisenSetEtnryPokemonOrder(0, o.host_pick[i]);
             wr32(CB + CB_PICK_STATE, 2);
@@ -1128,14 +1194,19 @@ s32 colo_online_pick_frame(s32 ready)
     }
     if (!o.pick_from) o.pick_from = colo_time_ticks();
     /* out of time, with the screen still asking (not while it asks whether that's all, or shows a Pokemon) */
-    if (!o.watching && !ready && (s32)rd32(CB + CB_PICK_STATE) < 1 && (s32)rd32(CB + CB_PICK_LOOK) < 0
-        && colo_time_ticks() - o.pick_from > (u64)PICK_SECONDS * TICKS_PER_SECOND) {
+    if (!o.watching && o.rules.picktime && !ready && (s32)rd32(CB + CB_PICK_STATE) < 1 && (s32)rd32(CB + CB_PICK_LOOK) < 0
+        && colo_time_ticks() - o.pick_from > (u64)o.rules.picktime * TICKS_PER_SECOND) {
         for (s32 slot = 0; slot < TEAM; slot++) toolentryTaisenSetEtnryPokemonOrder(0, slot);   /* refused once full, or twice */
         wr32(CB + CB_PICK_STATE, 2);
         ready = 1;
         done |= 2;
-        colo_log("online: no picks in %d s: the first of the party\n", PICK_SECONDS);
+        colo_log("online: no picks in %d s: the first of the party\n", o.rules.picktime);
     }
+    /* how long is left, while this player chooses (none with no limit, nor once they've chosen) */
+    if (!o.watching && o.rules.picktime && !ready) {
+        s64 left = (s64)o.rules.picktime - (s64)((colo_time_ticks() - o.pick_from) / TICKS_PER_SECOND);
+        show_pick_time(left < 0 ? 0 : (int)left);
+    } else show_pick_time(-1);
     if (!ready) return done;
     if (!o.pick_sent) {
         char line[64]; int count = 0, at = 0;
@@ -1677,7 +1748,7 @@ static int script_on(void)
 {
     if (script.on >= 0) return script.on;
     script.on = 0;
-    const char* file = getenv("COLO_ONLINE_SCRIPT");
+    const char* file = getenv(o.sock < 0 ? "COLO_BATTLE_LAB" : "COLO_ONLINE_SCRIPT");
     FILE* f = file ? fopen(file, "r") : NULL;
     if (!f) return 0;
     char line[LINE];
@@ -1747,7 +1818,7 @@ extern u8 fightPokemonCheckFightOut(gptr fp);
 extern gptr fightTrainerCheckFightPokemonFightOut(gptr trainer, gptr fp);
 static s32 script_replace(gptr trainer)
 {
-    int member = script.next_replace < script.nreplaces ? script.replaces[script.next_replace++] : 0;
+    int member = side_of(trainer) == o.side && script.next_replace < script.nreplaces ? script.replaces[script.next_replace++] : 0;
     for (int m = member ? member : 1; m <= TEAM; m++) {
         gptr fp = fightTrainer_GetFightPokemonPtr(trainer, (u32)m - 1);
         /* (one that can fight, and isn't out already: a double battle's other Pokemon) */
@@ -1769,11 +1840,21 @@ static u32 take_act(gptr trainer, int side);
 u32 colo_online_action_remote(gptr trainer, u32 side)
 {
     if (!o.enabled) return 0;
+    if (o.sock < 0) {
+        if (side_of(trainer) == 1) {
+            extern void fightTrainerAiSelectFightAction(gptr trainer, u32 side);
+            fightTrainerAiSelectFightAction(trainer, side);
+            colo_log("battle lab: side 1 chose by the trainer AI\n");
+        } else if (script_on()) script_action(trainer, side);
+        return 1;
+    }
     turn_digest();
     if (o.watching) {
         /* a spectator's game: both are the players' choices, the host's then the joiner's once both have come, the
          * host's under quiet as its own game makes it in its menu (host/online.c's) */
         if (side_of(trainer) == 0) {
+            /* a replay a turn at a time: the turn plays once it's told to go on, the battle as it is meanwhile */
+            while (colo_replay_wait_turn()) { pump(); GSthreadSwitch(); }
             log_hp();
             o.quiet++;
             watch_wait_acts();
@@ -1912,7 +1993,8 @@ static void note(gptr fop, const Choice* choice)
 static int mega_auto(gptr out)
 {
     gptr trainer = out ? fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0, out) : 0;
-    if (!trainer || o.enabled) return 0;
+    if (!trainer) return 0;
+    if (o.enabled) return o.sock < 0 && side_of(trainer) == 1;
     return fightTrainerIsGcHero(trainer) == 0;
 }
 
@@ -1921,6 +2003,11 @@ void colo_online_note_waza(gptr fop, s32 a, s32 kind, s32 c, gptr data, s32 waza
 {
     { extern void colo_netcoop_note(gptr pokemon, int waza, const u32* a, int n); const u32 a_[] = { (u32)a, (u32)kind, (u32)c, (u32)data, (u32)waza, (u32)target, (u32)banme, (u32)autoMake }; colo_netcoop_note(fop, 1, a_, 8); }
     Choice ch = {1, 0, (u32)a, (u32)kind, (u32)c, data, colo_rules_move((u32)waza), target & 0xFFFF, banme & 0xFF, autoMake & 0xFF};
+    if (o.enabled && o.sock < 0 && getenv("COLO_TRAINER_LOG")) {
+        gptr t = fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0, fop);
+        if (t && side_of(t) == 1) colo_log("battle lab: CPU slot %d move %u target %u\n",
+            fightTrainerGetValidFightOutPokemonPtr(t, 0) == fop ? 0 : 1, ch.p6, ch.p7);
+    }
     colo_gen6_mega_chosen(fop, 1, mega_auto(fop));
     colo_gen6_z_chosen(fop, 1, (u32)waza, mega_auto(fop));
     note(fop, &ch);
@@ -1941,6 +2028,7 @@ s32 colo_online_irekae_remote(gptr trainer)
 {
     { extern s32 colo_netcoop_irekae(gptr trainer); const s32 c = colo_netcoop_irekae(trainer); if (c != -2) return c; }
     if (!o.enabled) return -2;
+    if (o.sock < 0) return script_replace(trainer);
     if (o.watching) {
         /* a spectator's game: whichever player it is, their choice from their game */
         int side = side_of(trainer);

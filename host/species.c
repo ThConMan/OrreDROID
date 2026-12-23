@@ -145,10 +145,12 @@ void colo_pokemon_set_hidden(gptr pokemon, int on)
 #endif
 }
 
-/* pokemonCreate, once pokemonInit has run: a new Pokemon has no mark. Neither game's pokemonInit clears the byte the mark
- * is in (XD's flags byte keeps its spare bits, Colosseum's ability flag is set only half the time), so a Pokemon made
- * where another was, or in a stack buffer, would otherwise keep whatever was there. */
-void colo_new_pokemon(void* pokemon_p) { colo_pokemon_set_hidden(GA(pokemon_p), 0); }
+/* pokemonCreate, once pokemonInit has run: a new Pokemon has no mark, and no mint's nature (host/mints.c). Neither game's
+ * pokemonInit clears the byte the mark is in (XD's flags byte keeps its spare bits, Colosseum's ability flag is set only
+ * half the time) or the mint's field, so a Pokemon made where another was, or in a stack buffer, would otherwise keep
+ * whatever was there. */
+extern void colo_mint_forget(gptr pokemon);
+void colo_new_pokemon(void* pokemon_p) { colo_pokemon_set_hidden(GA(pokemon_p), 0); colo_mint_forget(GA(pokemon_p)); }
 
 /* A Pokemon the player can catch or is given (a Shadow Pokemon, one of XD's Poke Spot Pokemon, a gift), once its
  * personality is set: one in ten has its species' hidden ability, as its personality decides (the upper half, mod 10,
@@ -187,9 +189,23 @@ void colo_trainer_hidden_row(void* pokemon_p, const void* row_p)
 }
 #endif
 
+extern int colo_online_enabled(void);
+static int ability_free(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("COLO_NO_ABILITIES");
+        on = e && !strcmp(e, "1");
+        if (on) colo_log("species: ability-free mode on (all abilities treated as Illuminate)\n");
+    }
+    return on && !colo_online_enabled();
+}
+
 /* pokemonGetTokuseiDataId asks first: the Pokemon's hidden ability, or 0 for the game's answer */
 u32 colo_hidden_ability(gptr pokemon)
 {
-    if (!pokemon || !colo_pokemon_hidden(pokemon)) return 0;
+    if (!pokemon) return 0;
+    if (ability_free()) return 35;   /* Illuminate: no effect in battle or the overworld */
+    if (!colo_pokemon_hidden(pokemon)) return 0;
     return colo_species_hidden(pokemonGetStatus(pokemon, 0, ST_SPECIES, 0) & 0xFFFF);
 }

@@ -23,7 +23,7 @@ XD = NAME == 'xd'
 # executable until each has an XD version; XD's own host files are in host/xd/. gen4.c, mechanics.c, evolutions.c, hdtext.c,
 # hdfont.c, battlespeed.c, quickmoves.c, movecategory.c, shiny.c, starters.c, randomizer.c, partner.c, gba.c and gba_virtual.c
 # are shared: XD has a part of them (COLO_XD; the GBA link's XD hooks are host/xd/gbalink.c), and so is language.c
-COLOSSEUM_ONLY = ('autosavegame.c', 'battlelog.c', 'cameraanime.c', 'celebigift.c', 'cheathooks.c', 'coop.c', 'ecard.c', 'gbatrade.c',
+COLOSSEUM_ONLY = ('autosavegame.c', 'battlelog.c', 'menumodelbound.c', 'cameraanime.c', 'celebigift.c', 'cheathooks.c', 'coop.c', 'ecard.c', 'gbatrade.c',
                   'gsthread.c', 'hdmodels.c', 'labalarm.c',
                   'mtbattle.c', 'online.c', 'packcries.c', 'pcboxes.c', 'player.c', 'pokemonpacks.c', 'presence.c', 'purifyall.c',
                   'rel.c', 'saveanywhere.c', 'shadowtrade.c', 'test.c')

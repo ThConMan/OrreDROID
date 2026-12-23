@@ -1,0 +1,46 @@
+# XD's summary's stats in the nature's colours (host/naturecolors.c, colo_summary_nature_color): the stat a Pokemon's
+# nature raises is drawn in red and the one it lowers in blue, as later games' summaries do, so the nature's effect can
+# be read without a table. HP, and every stat of a neutral nature, keep the game's colour; COLO_NATURE_COLORS=0 is the
+# game's.
+diff --git a/src/game/menuPokemonStatus.cpp b/src/game/menuPokemonStatus.cpp
+index 7d9374f..c32e95d 100644
+--- a/src/game/menuPokemonStatus.cpp
++++ b/src/game/menuPokemonStatus.cpp
+@@ -125,6 +125,8 @@ u32 colo_gen6_summary_stat(Pokemon* pokemon, u32 kind, u32 value);
+ u32 colo_gen6_summary_ability(Pokemon* pokemon, u32 id);
+ void colo_ability_text_missing(u32 ability, u32 key);   /* port: an ability with no description text (host/gen4.c) */
+ u32 colo_gen6_summary_type(Pokemon* pokemon, u32 slot, u32 type);
++/* port: the stat the nature raises in red, the one it lowers in blue (host/naturecolors.c) */
++u32 colo_summary_nature_color(Pokemon* pokemon, u32 kind, u32 color);
+ bool menuIsCheck(s32);
+ void menuSetDisp(s32, s32);
+ s32 menuOpen(s32, s32);
+@@ -1386,23 +1388,23 @@ void menuPokemonStatusDrawStatus(tagWINDOW_WORK* win, tagSPRITE_WORK* sprite) {
+         break;
+     case 0x84A:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x8C, pokemonGetStatus(pk, 0, 0x8C, 0)));
+-        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
++        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, colo_summary_nature_color(pk, 0x8C, color), 0x4287);
+         break;
+     case 0x84C:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x8B, pokemonGetStatus(pk, 0, 0x8B, 0)));
+-        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
++        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, colo_summary_nature_color(pk, 0x8B, color), 0x4287);
+         break;
+     case 0x84E:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x8A, pokemonGetStatus(pk, 0, 0x8A, 0)));
+-        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
++        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, colo_summary_nature_color(pk, 0x8A, color), 0x4287);
+         break;
+     case 0x850:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x89, pokemonGetStatus(pk, 0, 0x89, 0)));
+-        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
++        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, colo_summary_nature_color(pk, 0x89, color), 0x4287);
+         break;
+     case 0x852:
+         msgctrlSetValue(0x34, (s16)colo_gen6_summary_stat(pk, 0x88, pokemonGetStatus(pk, 0, 0x88, 0)));
+-        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, color, 0x4287);
++        GSmsgPrintRect(winSpriteGetLayerID(win, sprite), 0, 0, sprite->w, sprite->h, colo_summary_nature_color(pk, 0x88, color), 0x4287);
+         break;
+     case 0x854:
+         msgctrlSetValue(0x34, (s16)pokemonGetStatus(pk, 0, 0x83, 0));

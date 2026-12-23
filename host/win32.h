@@ -22,6 +22,8 @@ void colo_ctx_swap(ColoCtx* from, ColoCtx* to);
 void colo_win32_init(void);
 /* MEM1's addresses are held from the start (win32.c); let go of the hold at `at` just before mapping there */
 void colo_win32_unhold_mem1(gptr at);
+/* the hardware registers' and the locked cache's pages (0xCC000000, 0xE0000000), committed from the start: 1 if `at`'s is the game's */
+int colo_win32_fixed_page(gptr at);
 struct timespec;
 void colo_sleep_until(const struct timespec* t);   /* CLOCK_MONOTONIC */
 #ifdef __cplusplus

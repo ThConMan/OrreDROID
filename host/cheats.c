@@ -70,11 +70,59 @@ static void set_note(const char* text)
     note_serial++;
 }
 
+static void apply_pair(const char* name, const char* val, int allow_action, const char* source)
+{
+    for (int i = 0; i < CHEAT_COUNT; i++) {
+        if (strcmp(name, rows[i].name)) continue;
+        if (!rows[i].row.count) {
+            if (allow_action) {
+                heal_wanted = 1;
+                colo_log("cheats: %s set from %s\n", rows[i].row.label, source);
+            }
+        } else if (val) {
+            int v = atoi(val);
+            if (v < 0) v = 0;
+            if (v >= rows[i].row.count) v = rows[i].row.count - 1;
+            values[i] = v;
+            if (v) colo_log("cheats: %s %s (from %s)\n", rows[i].row.label, rows[i].row.names[v], source);
+        }
+        return;
+    }
+}
+
+static void save_cheats(void)
+{
+    const char* path = getenv("COLO_CHEATS_SAVE");
+    if (!path || !*path) return;
+    FILE* f = fopen(path, "wb");
+    if (!f) return;
+    for (int i = 0; i < CHEAT_COUNT; i++) {
+        if (rows[i].row.count && values[i]) fprintf(f, "%s=%d\n", rows[i].name, values[i]);
+    }
+    fclose(f);
+}
+
 static void read_env(void)
 {
     static int done;
     if (done) return;
     done = 1;
+    const char* save_path = getenv("COLO_CHEATS_SAVE");
+    if (save_path && *save_path) {
+        FILE* f = fopen(save_path, "rb");
+        if (f) {
+            char line[128];
+            while (fgets(line, sizeof line, f)) {
+                char* nl = strpbrk(line, "\r\n");
+                if (nl) *nl = 0;
+                char* eq = strchr(line, '=');
+                if (!eq) continue;
+                *eq = 0;
+                apply_pair(line, eq + 1, 0, "saved cheats");
+            }
+            fclose(f);
+        }
+    }
     const char* e = getenv("COLO_CHEATS");
     if (!e) return;
     char buf[256];
@@ -82,12 +130,7 @@ static void read_env(void)
     for (char* tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
         char* eq = strchr(tok, '=');
         if (eq) *eq = 0;
-        for (int i = 0; i < CHEAT_COUNT; i++) {
-            if (strcmp(tok, rows[i].name)) continue;
-            if (!rows[i].row.count) heal_wanted = 1;
-            else if (eq) values[i] = atoi(eq + 1) < rows[i].row.count ? atoi(eq + 1) : rows[i].row.count - 1;
-            colo_log("cheats: %s set from COLO_CHEATS\n", rows[i].row.label);
-        }
+        apply_pair(tok, eq ? eq + 1 : NULL, 1, "COLO_CHEATS");
     }
 }
 
@@ -171,6 +214,7 @@ void port_cheat_set(int index, int value)
     if ((unsigned)index >= CHEAT_COUNT || !port_cheat_usable(index) || !rows[index].row.count) return;
     if (value < 0 || value >= rows[index].row.count) return;
     values[index] = value;
+    save_cheats();
     colo_log("cheats: %s %s\n", rows[index].row.label, rows[index].row.names[value]);
 }
 

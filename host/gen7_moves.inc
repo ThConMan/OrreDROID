@@ -25,6 +25,7 @@ static struct {
     u16 sap;             /* Strength Sap: the HP it gives back (the target's Attack before its drop) */
     gptr corroding;      /* Corrosion: the user of a status move that poisons, while it's used (host/gen7_abilities.inc) */
     s8 parting[2];       /* Parting Shot: its target's Attack and Sp. Atk stages before its drops */
+    gptr mind_blown;     /* Mind Blown's user, once Damp hasn't stopped it: half its HP goes as the move ends */
 } g7;
 static void g7_lend(gptr out);   /* (host/gen7_abilities.inc) */
 static int g7_moves_on(void) { return colo_gen4_rules() && colo_mechanic(M_GEN7_MOVES); }
@@ -37,7 +38,7 @@ static void x7_outcome(u32 pc, int result)
     pc_set(result == 1 ? rd32(pc + 4) : result == 2 ? rd32(pc + 8) : pc + 12);
 }
 static void ws_x7(u32 sub) { ws_ext(X7_FIRST); ws_b(sub); }
-static gptr s7_say[M7_LAST - M7_FIRST], s7_throat_chop_cant, s7_poisoned, s7_burned, s7_failed;
+static gptr s7_say[M7_LAST - M7_FIRST], s7_throat_chop_cant, s7_poisoned, s7_burned, s7_failed, s7_mind_blown;
 static gptr g7_say(u32 key) { build_scripts(); return key >= M7_FIRST && key < M7_LAST ? s7_say[key - M7_FIRST] : 0; }
 static int g7_stage(gptr out, u32 field) { return (int)(pokemonGetStatus(out, 0, field, 0) & 0xFF) - 6; }
 
@@ -295,19 +296,38 @@ static void cmd7_spectral_thief(gptr attacker, gptr defender, u32 pc)
     x7_branch(pc, !any);
 }
 
-/* -- Mind Blown: fails with Damp out; the user loses half its HP (rounded up), unless it has Magic Guard */
-static void cmd7_mind_blown_damp(u32 pc)
+/* -- Mind Blown: fails with Damp out; else the user loses half its HP (rounded up), unless it has Magic Guard, once
+ * the move is over (g7_mind_blown_recoil): once however many it hit, and even when it missed them all (Showdown's
+ * onAfterMove). Its script runs again for each Pokemon it goes on to (colo_gen4_spread_next), so it only marks the user */
+static void cmd7_mind_blown_damp(gptr attacker, u32 pc)
 {
     int damp = 0;
     for (int i = 0; i < SLOTS; i++) { gptr o = g4.b[i].out; if (o && alive(o) && fightOutPokemonGetTokuseiDataId(o) == AB_DAMP) damp = 1; }
+    if (!damp) g7.mind_blown = attacker;
     x7_branch(pc, damp);
 }
-static void cmd7_mind_blown(gptr attacker, u32 pc)
+static int g7_mind_blown_taken(gptr attacker)
 {
+    int mine = attacker && g7.mind_blown == attacker;
+    g7.mind_blown = 0;
+    return mine;
+}
+static void g7_mind_blown_recoil(gptr attacker)
+{
+    if (!attacker || !alive(attacker) || fightOutPokemonCheckFightOut(attacker) != 1) return;
     Battler a; read_battler(attacker, &a);
-    if (!alive(attacker) || a.ability == AB_MAGIC_GUARD) { x7_branch(pc, 1); return; }
-    wazaSetStatus(pokemonGetStatus(attacker, 0, 0xD9, 0), 0, 0x2D, 0, (a.max_hp + 1) / 2);
-    x7_branch(pc, 0);
+    if (a.ability == AB_MAGIC_GUARD) return;
+    /* the move's state fresh for the HP (a miss keeps the game's HP command from taking any), then back, as Spiky
+     * Shield's hurt does (g6_move_ends) */
+    extern gptr colo_low_alloc(u32 size);
+    static gptr saved;
+    if (!saved) saved = colo_low_alloc(0xC0);
+    build_scripts();
+    gptr waza = pokemonGetStatus(attacker, 0, 0xD9, 0);
+    fightWazaBiosCopy(saved, waza);
+    fightWazaInitJoutai(waza);
+    run_hp_script(attacker, s7_mind_blown, (s32)((a.max_hp + 1) / 2));
+    fightWazaBiosCopy(waza, saved);
 }
 
 /* -- Plasma Fists: a deluge of ions for the rest of the turn, once the hit landed */
@@ -372,8 +392,7 @@ static void g7_command(u32 pc)
     case S7_AURORA_VEIL: cmd7_aurora_veil(attacker, pc); return;
     case S7_SPARKLING_ARIA: cmd7_sparkling_aria(defender, pc); return;
     case S7_SPECTRAL_THIEF: cmd7_spectral_thief(attacker, defender, pc); return;
-    case S7_MIND_BLOWN_DAMP: cmd7_mind_blown_damp(pc); return;
-    case S7_MIND_BLOWN: cmd7_mind_blown(attacker, pc); return;
+    case S7_MIND_BLOWN_DAMP: cmd7_mind_blown_damp(attacker, pc); return;
     case S7_PLASMA_FISTS: cmd7_plasma_fists(pc); return;
     case S7_SHELL_TRAP: cmd7_shell_trap(attacker, pc); return;
     case S7_GEN7: x7_branch(pc, g7_moves_on()); return;   /* (to the label under generation 7's moves) */
@@ -616,22 +635,12 @@ static void g7_build_spectral_thief(const G6Move* m)
     ws_consume_pp();
     ws_hit_damage(g6_after_hit);
 }
-static void after_mind_blown(void)
-{
-    enum { NONE = 47 };
-    ws_x7(S7_MIND_BLOWN); ws_to(L(NONE));
-    ws_set_word_bits(A_FLAGS, 0x100100);
-    ws_apply_damage_and_update_hp(B_ATTACKER);
-    ws_wait_hp_animation(B_ATTACKER);
-    ws_handle_fainted_battler(B_ATTACKER, 0, 0);
-    ws_label(NONE);
-}
 static void g7_build_mind_blown(const G6Move* m)
 {
     enum { FAIL = 46 };
     (void)m;
     ws_x7(S7_MIND_BLOWN_DAMP); ws_to(L(FAIL));
-    ws_hit(after_mind_blown);
+    ws_hit(g6_after_hit);
     ws_label(FAIL);
     ws_fail();
 }
@@ -679,6 +688,20 @@ static void g7_build_scripts(void)
     /* Throat Chop's: the move isn't used (as Taunt stops one) */
     { gptr start = ws_begin(); ws_say(M7_THROAT_CHOP_CANT); ws_end_move(); s7_throat_chop_cant = ws_end(start); }
     { gptr start = ws_begin(); ws_fail(); s7_failed = ws_end(start); }   /* (announced, its PP used: Showdown's onTry) */
+    /* Mind Blown's cost, once the move is over (g7_mind_blown_recoil): the game's weather hurt, without a word */
+    { gptr start = ws_begin();
+      ws_set_word_bits(A_FLAGS, 0x1100120);
+      ws_play_animation(B_ATTACKER, 0x18, 0);
+      ws_wait_animation(5);
+      ws_apply_damage_and_update_hp(B_ATTACKER);
+      ws_animate_damage(B_ATTACKER);
+      ws_wait_hp_animation(B_ATTACKER);
+      ws_wait_animation(6);
+      ws_handle_fainted_battler(B_ATTACKER, 0, 0);
+      ws_check_battle_result_and_switch(0);
+      ws_clear_word_bits(A_FLAGS, 0x1100120);
+      ws_end_sequence();
+      s7_mind_blown = ws_end(start); }
     /* a status given by Baneful Bunker or a heated Beak Blast: its icon and its message, for battler 21 */
     { gptr start = ws_begin(); ws_refresh_status_icon(B_SCRIPT); build_say(MSG(M7_POISONED)); s7_poisoned = ws_end(start); }
     { gptr start = ws_begin(); ws_refresh_status_icon(B_SCRIPT); build_say(MSG(M7_BURNED)); s7_burned = ws_end(start); }
@@ -775,6 +798,7 @@ static void g7_move_starts(gptr attacker, u32 move)
     G6Volatile* v = g6vol(attacker);
     if (v && g7_national(move) == N_BEAK_BLAST) v->heating = 0;   /* (its beak cools as it attacks: Showdown's onAfterMove) */
     g7.corroding = g7a_corrodes(attacker) && g7a_poisons(move) ? attacker : 0;
+    g7.mind_blown = 0;
 }
 /* the move is over: whether it failed (Stomping Tantrum's next), Laser Focus spent, Baneful Bunker's poison, a contact
  * hit on a heated Beak Blast burns, a physical hit on a set Shell Trap springs it */

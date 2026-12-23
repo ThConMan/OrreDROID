@@ -1,0 +1,348 @@
+# XD's units that declared the stick reads (GSinputGetLeftStickXData and the rest) as returning an s8, where the definition
+# returns a u8 (the stick's signed byte), now declare the definition's u8 and cast each call to s8, so each call reads
+# the position the console's did on every compiler. On Apple arm64 the callee zero-extends its u8 into w0 and a caller
+# that declared s8 takes the register as already sign-extended, so a stick pushed left or up (-56 after the game's
+# clamp) read as 200: right and down. x86 (Linux, Windows) extends in the caller and was right. Seen on a Mac with the
+# arrow keys: in the Purification Chamber (CStick::update, menuReliveHall.cpp), whose cursor is the only menu that
+# reads the stick's direction itself, Up from PC/PARTY POKéMON stayed put and Left went to Cancel, where nothing but the
+# Control Pad moved it again. The other units (heroMove, camera, gimmickBox, menuFight, menuPdaMemoXD, script,
+# lightEditor) made the same declaration and are written the same way.
+diff --git a/src/game/maximum/app/gimmick/gimmickBox.cpp b/src/game/maximum/app/gimmick/gimmickBox.cpp
+index 1b33651..501d5db 100644
+--- a/src/game/maximum/app/gimmick/gimmickBox.cpp
++++ b/src/game/maximum/app/gimmick/gimmickBox.cpp
+@@ -54,10 +54,10 @@ bool GScolsys2HitNpcCollision(GSvec* start, GSvec* end, f32 radius, GSvec* hit);
+ f32 GScolsys2HumanGetWalkHighest(GSvec* pos);
+ u8 GSgfxVideoGetVsyncRate();
+ u32 GSinputButtonsPressed(s32 pad);
+-s8 GSinputGetLeftStickXData(s32 pad, s32 mode);
+-s8 GSinputGetLeftStickYData(s32 pad, s32 mode);
+-s8 GSinputGetRightStickXData(s32 pad, s32 mode);
+-s8 GSinputGetRightStickYData(s32 pad, s32 mode);
++u8 GSinputGetLeftStickXData(s32 pad, s32 mode);
++u8 GSinputGetLeftStickYData(s32 pad, s32 mode);
++u8 GSinputGetRightStickXData(s32 pad, s32 mode);
++u8 GSinputGetRightStickYData(s32 pad, s32 mode);
+ void GSlogWrite(const char*, ...);
+ f32 GSmodelGetAnimFrame(GSmodel* m);
+ void GSmodelGetAnimIndex(GSmodel* m, s32* index, s32* blend);
+@@ -1220,10 +1220,10 @@ static s32 _gimmickBoxCheckStickDirection() {
+     f32 ratio;
+     s32 leader = heroMoveGetLeader();
+     power = 0.0f;
+-    lx = GSinputGetLeftStickXData(1, 1);
+-    ly = GSinputGetLeftStickYData(1, 1);
+-    lx0 = GSinputGetLeftStickXData(1, 0);
+-    ly0 = GSinputGetLeftStickYData(1, 0);
++    lx = (s8)GSinputGetLeftStickXData(1, 1);
++    ly = (s8)GSinputGetLeftStickYData(1, 1);
++    lx0 = (s8)GSinputGetLeftStickXData(1, 0);
++    ly0 = (s8)GSinputGetLeftStickYData(1, 0);
+     if (lx == 0 && ly == 0) {
+         if ((GSinputButtonsPressed(1) & 8) != 0) ly = -0x38;
+         if ((GSinputButtonsPressed(1) & 4) != 0) ly = 0x38;
+@@ -1233,19 +1233,19 @@ static s32 _gimmickBoxCheckStickDirection() {
+         ly0 = ly;
+     }
+     if (cameraGetType() != 6 && cameraGetType() != 5 && lx == 0 && ly == 0 && lx0 == 0 && ly0 == 0) {
+-        lx = GSinputGetRightStickXData(1, 1);
++        lx = (s8)GSinputGetRightStickXData(1, 1);
+         if (lx < 0) a1 = -lx;
+         else a1 = lx;
+         if (a1 < 0x10) lx = 0;
+-        ly = GSinputGetRightStickYData(1, 1);
++        ly = (s8)GSinputGetRightStickYData(1, 1);
+         if (ly < 0) a2 = -ly;
+         else a2 = ly;
+         if (a2 < 0x10) ly = 0;
+-        lx0 = GSinputGetRightStickXData(1, 0);
++        lx0 = (s8)GSinputGetRightStickXData(1, 0);
+         if (lx0 < 0) a3 = -lx0;
+         else a3 = lx0;
+         if (a3 < 0x10) lx0 = 0;
+-        ly0 = GSinputGetRightStickYData(1, 0);
++        ly0 = (s8)GSinputGetRightStickYData(1, 0);
+         if (ly0 < 0) a4 = -ly0;
+         else a4 = ly0;
+         if (a4 < 0x10) ly0 = 0;
+diff --git a/src/game/menuFight.cpp b/src/game/menuFight.cpp
+index 91923fa..244bb23 100644
+--- a/src/game/menuFight.cpp
++++ b/src/game/menuFight.cpp
+@@ -209,8 +209,8 @@ s32 winMsgOpen(s8, u32, bool, bool);
+ void winMsgClose(bool);
+ void GSlogWrite(const char*, ...);
+ s32 gbaCommandRequestAction(u32, FIGHT_TRAINER*, PCARG(u16, s32), s32);
+-s8 GSinputGetRightStickXData(s32, s32);
+-s8 GSinputGetRightStickYData(s32, s32);
++u8 GSinputGetRightStickXData(s32, s32);
++u8 GSinputGetRightStickYData(s32, s32);
+ double atan2(double, double);
+ void menuItemBiosSetSelectFlag(s32, u32, bool);
+ tagSPRITE_WORK* windowSearchItemID(tagWINDOW_WORK*, u32);
+@@ -1354,11 +1354,11 @@ static u16 _menuFightGetRightStickInfo(s32 port, bool update)
+     s8 y;
+     s8 x;
+     if (port == 0) {
+-        y = GSinputGetRightStickYData(1, 0);
+-        x = GSinputGetRightStickXData(1, 0);
++        y = (s8)GSinputGetRightStickYData(1, 0);
++        x = (s8)GSinputGetRightStickXData(1, 0);
+     } else {
+-        y = GSinputGetRightStickYData(2, 0);
+-        x = GSinputGetRightStickXData(2, 0);
++        y = (s8)GSinputGetRightStickYData(2, 0);
++        x = (s8)GSinputGetRightStickXData(2, 0);
+     }
+     if ((x < 0 ? -x : x) > 0x20 || (y < 0 ? -y : y) > 0x20) {
+         f32 ang = atan2((double)x, (double)y);
+diff --git a/src/game/menuPdaMemoXD.cpp b/src/game/menuPdaMemoXD.cpp
+index e9faacb..45232a1 100644
+--- a/src/game/menuPdaMemoXD.cpp
++++ b/src/game/menuPdaMemoXD.cpp
+@@ -134,8 +134,8 @@ void __dla__FPv(void*);
+ double atan2(double, double);
+ void PSVECAdd(f32*, f32*, f32*);
+ u32 GSinputButtonsPressed(s32);
+-s8 GSinputGetRightStickXData(s32, s32);
+-s8 GSinputGetRightStickYData(s32, s32);
++u8 GSinputGetRightStickXData(s32, s32);
++u8 GSinputGetRightStickYData(s32, s32);
+ void GSmodelDestroyLinkedParticles(void* model);
+ u32 GSmsgGetCharLength(u16*);
+ u16* GSmsgGetGSchar(u32);
+@@ -345,8 +345,8 @@ void menuPdaMemoXD::CameraControl() {
+     delta[0] = 0.0f;
+     delta[1] = 0.0f;
+     delta[2] = 0.0f;
+-    s8 stickX = GSinputGetRightStickXData(1, 1);
+-    s8 stickY = GSinputGetRightStickYData(1, 1);
++    s8 stickX = (s8)GSinputGetRightStickXData(1, 1);
++    s8 stickY = (s8)GSinputGetRightStickYData(1, 1);
+     atan2((f64)stickY, (f64)stickX);
+     f32 dy = -3.1415927f * (f32)stickY / 128.0f;
+     delta[0] = 0.016666668f * dy;
+@@ -378,8 +378,8 @@ void menuPdaMemoXD::OokisaCameraControl() {
+     delta[0] = 0.0f;
+     delta[1] = 0.0f;
+     delta[2] = 0.0f;
+-    s8 stickX = GSinputGetRightStickXData(1, 1);
+-    s8 stickY = GSinputGetRightStickYData(1, 1);
++    s8 stickX = (s8)GSinputGetRightStickXData(1, 1);
++    s8 stickY = (s8)GSinputGetRightStickYData(1, 1);
+     f32* rot = menuModelGetCameraRotation(menuPdaMemoListGetMenuModelWork());
+     atan2((f64)stickY, (f64)stickX);
+     f32 dy = -3.1415927f * (f32)stickY / 128.0f;
+diff --git a/src/game/menuReliveHall.cpp b/src/game/menuReliveHall.cpp
+index 2c93b41..9bc00db 100644
+--- a/src/game/menuReliveHall.cpp
++++ b/src/game/menuReliveHall.cpp
+@@ -301,10 +301,10 @@ public:
+ 
+ enum MENU_POKEMON_CB_TYPE { MPCB0 };
+ extern "C" {
+-s8 GSinputGetLeftStickXData(s32, s32);
+-s8 GSinputGetLeftStickYData(s32, s32);
+-s8 GSinputGetRightStickXData(s32, s32);
+-s8 GSinputGetRightStickYData(s32, s32);
++u8 GSinputGetLeftStickXData(s32, s32);
++u8 GSinputGetLeftStickYData(s32, s32);
++u8 GSinputGetRightStickXData(s32, s32);
++u8 GSinputGetRightStickYData(s32, s32);
+ bool pokemonCheckValid(Pokemon*);
+ void GSmodelSetTexAnimIndex(s32, s32);
+ void GSmodelSetTexAnimType(s32, s32);
+@@ -2724,10 +2724,10 @@ namespace {
+ void CStick::update()
+ {
+     prev = cur;
+-    s8 ly = GSinputGetLeftStickYData(1, 0);
+-    s8 lx = GSinputGetLeftStickXData(1, 0);
+-    s8 ry = GSinputGetRightStickYData(1, 0);
+-    s8 rx = GSinputGetRightStickXData(1, 0);
++    s8 ly = (s8)GSinputGetLeftStickYData(1, 0);
++    s8 lx = (s8)GSinputGetLeftStickXData(1, 0);
++    s8 ry = (s8)GSinputGetRightStickYData(1, 0);
++    s8 rx = (s8)GSinputGetRightStickXData(1, 0);
+     dir = 0.0f;
+     if ((lx < 0 ? -lx : lx) > 0x20 || (ly < 0 ? -ly : ly) > 0x20) {
+         dir = xy2dir((f32)lx, (f32)ly);
+diff --git a/src/game/pxdvs/app/camera/camera.cpp b/src/game/pxdvs/app/camera/camera.cpp
+index 987cf5a..4142156 100644
+--- a/src/game/pxdvs/app/camera/camera.cpp
++++ b/src/game/pxdvs/app/camera/camera.cpp
+@@ -117,10 +117,10 @@ f32 GSgfxVideoGetLastRenderTime(void);
+ u8 GSgfxVideoGetVsyncRate(void);
+ s32 GSgfxVideoGetLockFrameRate(void);
+ s32 dbgMenuIsOpen(void);
+-s8 GSinputGetLeftStickXData(s32 pad, s32 mode);
+-s8 GSinputGetLeftStickYData(s32 pad, s32 mode);
+-s8 GSinputGetRightStickXData(s32 pad, s32 mode);
+-s8 GSinputGetRightStickYData(s32 pad, s32 mode);
++u8 GSinputGetLeftStickXData(s32 pad, s32 mode);
++u8 GSinputGetLeftStickYData(s32 pad, s32 mode);
++u8 GSinputGetRightStickXData(s32 pad, s32 mode);
++u8 GSinputGetRightStickYData(s32 pad, s32 mode);
+ u32 GSinputButtonsPressed(s32 pad);
+ u32 GSinputButtonsChanged(s32 pad);
+ s32 menuIsCheck(s32 menuID);
+@@ -1136,8 +1136,8 @@ static void _cameraPadRotateUpdate(_GScamera* cam) {
+     if ((u8)dbgMenuIsOpen()) {
+         return;
+     }
+-    s32 rx = (s32)((f32)GSinputGetRightStickXData(1, 1) * GSgfxVideoGetLastRenderTime());   /* port: (s32) of the product, not of the time (0 at 120 fps) */
+-    s32 ry = (s32)((f32)GSinputGetRightStickYData(1, 1) * GSgfxVideoGetLastRenderTime());
++    s32 rx = (s32)((f32)(s8)GSinputGetRightStickXData(1, 1) * GSgfxVideoGetLastRenderTime());   /* port: (s32) of the product, not of the time (0 at 120 fps) */
++    s32 ry = (s32)((f32)(s8)GSinputGetRightStickYData(1, 1) * GSgfxVideoGetLastRenderTime());
+     f32 angle = _cameraGetPitch();
+     f32 dist = _cameraGetLength();
+     if (GSinputButtonsPressed(1) & 0x20) {
+@@ -1200,10 +1200,10 @@ static void _cameraPadMoveUpdate(_GScamera* cam) {
+     PSMTXConcat(my, m, m);
+     PSMTXRotRad(mz, 'Z', pCamWork->rotation.z);
+     PSMTXConcat(mz, m, m);
+-    lx = t * GSinputGetLeftStickXData(1, 0);
+-    ly = t * GSinputGetLeftStickYData(1, 0);
+-    rx = t * GSinputGetRightStickXData(1, 0);
+-    ry = t * GSinputGetRightStickYData(1, 0);
++    lx = t * (s8)GSinputGetLeftStickXData(1, 0);
++    ly = t * (s8)GSinputGetLeftStickYData(1, 0);
++    rx = t * (s8)GSinputGetRightStickXData(1, 0);
++    ry = t * (s8)GSinputGetRightStickYData(1, 0);
+     if (GSinputButtonsPressed(1) & 0x40) {
+         div *= 4.0f;
+     }
+diff --git a/src/game/pxdvs/app/hero/heroMove.cpp b/src/game/pxdvs/app/hero/heroMove.cpp
+index 5255717..6c951ca 100644
+--- a/src/game/pxdvs/app/hero/heroMove.cpp
++++ b/src/game/pxdvs/app/hero/heroMove.cpp
+@@ -216,10 +216,10 @@ char* pokemonBiosGetNicknamePtr(Pokemon*);
+ void msgctrlSetValue(s32, GCuptr);
+ s32 winMsgOpenField(u32, bool, bool);
+ void winMsgCloseField(bool);
+-s8 GSinputGetLeftStickXData(s32, s32);
+-s8 GSinputGetLeftStickYData(s32, s32);
+-s8 GSinputGetRightStickXData(s32, s32);
+-s8 GSinputGetRightStickYData(s32, s32);
++u8 GSinputGetLeftStickXData(s32, s32);
++u8 GSinputGetLeftStickYData(s32, s32);
++u8 GSinputGetRightStickXData(s32, s32);
++u8 GSinputGetRightStickYData(s32, s32);
+ u32 GSinputButtonsPressed(s32);
+ u8 cameraGetType(void);
+ s32 gimmickBoxIsGimmickMoving(void);
+@@ -1856,8 +1856,8 @@ static s32 abs(s8 v) {
+     return (s8)((sign ^ v) - sign);
+ }
+ 
+-static inline s8 _stickLX(s32 m) { return GSinputGetLeftStickXData(1, m); }
+-static inline s8 _stickLY(s32 m) { return GSinputGetLeftStickYData(1, m); }
++static inline s8 _stickLX(s32 m) { return (s8)GSinputGetLeftStickXData(1, m); }
++static inline s8 _stickLY(s32 m) { return (s8)GSinputGetLeftStickYData(1, m); }
+ static void _getStickData(s8& a, s8& b, s8& c, s8& d) {
+     s8 lx;
+     s8 ly;
+@@ -1890,22 +1890,22 @@ static void _getStickData(s8& a, s8& b, s8& c, s8& d) {
+             ry = ly;
+         }
+         if (cameraGetType() != 6 && cameraGetType() != 5 && lx == 0 && ly == 0 && rx == 0 && ry == 0) {
+-            s8 x0 = GSinputGetRightStickXData(1, 1);
++            s8 x0 = (s8)GSinputGetRightStickXData(1, 1);
+             int t0 = x0 < 0 ? -x0 : x0;
+             if (t0 < 0x10) {
+                 x0 = 0;
+             }
+-            s8 y0 = GSinputGetRightStickYData(1, 1);
++            s8 y0 = (s8)GSinputGetRightStickYData(1, 1);
+             int t1 = y0 < 0 ? -y0 : y0;
+             if (t1 < 0x10) {
+                 y0 = 0;
+             }
+-            s8 x1 = GSinputGetRightStickXData(1, 0);
++            s8 x1 = (s8)GSinputGetRightStickXData(1, 0);
+             int t2 = x1 < 0 ? -x1 : x1;
+             if (t2 < 0x10) {
+                 x1 = 0;
+             }
+-            s8 y1 = GSinputGetRightStickYData(1, 0);
++            s8 y1 = (s8)GSinputGetRightStickYData(1, 0);
+             int t3 = y1 < 0 ? -y1 : y1;
+             if (t3 < 0x10) {
+                 y1 = 0;
+diff --git a/src/game/pxdvs/app/light/lightEditor.cpp b/src/game/pxdvs/app/light/lightEditor.cpp
+index b018725..37ae662 100644
+--- a/src/game/pxdvs/app/light/lightEditor.cpp
++++ b/src/game/pxdvs/app/light/lightEditor.cpp
+@@ -141,10 +141,10 @@ f32 GSgfxVideoGetLastRenderTime(void);
+ u32 GSinputButtonsChanged(s32 pad);
+ u32 GSinputButtonsPressed(s32 pad);
+ s32 GSinputButtonsRepeat(s32);
+-s8 GSinputGetLeftStickXData(s32 pad, s32 mode);
+-s8 GSinputGetLeftStickYData(s32 pad, s32 mode);
+-s8 GSinputGetRightStickXData(s32 pad, s32 mode);
+-s8 GSinputGetRightStickYData(s32 pad, s32 mode);
++u8 GSinputGetLeftStickXData(s32 pad, s32 mode);
++u8 GSinputGetLeftStickYData(s32 pad, s32 mode);
++u8 GSinputGetRightStickXData(s32 pad, s32 mode);
++u8 GSinputGetRightStickYData(s32 pad, s32 mode);
+ u8 GSlightCanAnimate(GSlight* light);
+ u8 GSlightGetActive(GSlight* light);
+ void GSlightGetColor(GSlight* light, GXColor* color);
+@@ -796,10 +796,10 @@ void LightEditor::editPosition(GSlight* p0) {
+     vc.y = 0.0f;
+     vc.z = 0.0f;
+     GSlightGetPosition(p0, &pos.x);
+-    dx = dt * (f32) GSinputGetLeftStickXData(1, 0);
+-    dy = dt * (f32) GSinputGetLeftStickYData(1, 0);
+-    rx = dt * (f32) GSinputGetRightStickXData(1, 0);
+-    ry = dt * (f32) GSinputGetRightStickYData(1, 0);
++    dx = dt * (f32) (s8)GSinputGetLeftStickXData(1, 0);
++    dy = dt * (f32) (s8)GSinputGetLeftStickYData(1, 0);
++    rx = dt * (f32) (s8)GSinputGetRightStickXData(1, 0);
++    ry = dt * (f32) (s8)GSinputGetRightStickYData(1, 0);
+     if (rx < 0.0f) {
+         a1 = -rx;
+     } else {
+@@ -919,10 +919,10 @@ void LightEditor::editDirection(GSlight* p0) {
+     dir.y = pos.y;
+     dir.z = pos.z;
+     PSVECNormalize(&dir, &dir);
+-    stepX = dt * (f32) GSinputGetLeftStickXData(1, 0);
+-    stepY = dt * (f32) GSinputGetLeftStickYData(1, 0);
+-    GSinputGetRightStickXData(1, 0);
+-    GSinputGetRightStickYData(1, 0);
++    stepX = dt * (f32) (s8)GSinputGetLeftStickXData(1, 0);
++    stepY = dt * (f32) (s8)GSinputGetLeftStickYData(1, 0);
++    (s8)GSinputGetRightStickXData(1, 0);
++    (s8)GSinputGetRightStickYData(1, 0);
+     if (!(GSinputButtonsPressed(1) & 0x40)) {
+         scale *= 4.0f;
+     }
+diff --git a/src/game/pxdvs/app/script/script.cpp b/src/game/pxdvs/app/script/script.cpp
+index 2120708..2a4b677 100644
+--- a/src/game/pxdvs/app/script/script.cpp
++++ b/src/game/pxdvs/app/script/script.cpp
+@@ -124,8 +124,8 @@ public:
+ 
+ extern "C" {
+ u32 GSinputButtonsPressed(s32);
+-s8 GSinputGetLeftStickXData(s32, s32);
+-s8 GSinputGetLeftStickYData(s32, s32);
++u8 GSinputGetLeftStickXData(s32, s32);
++u8 GSinputGetLeftStickYData(s32, s32);
+ FloorCharacter* floorCharacterBiosGetCurrentPtr(s32);
+ void floorCharacterBiosSetVisibility(FloorCharacter*, u8);
+ void floorCharacterBiosSetPos(FloorCharacter*, GSvec*);
+@@ -304,10 +304,10 @@ s32 scriptIsMoveButtonPush()
+     if (GSinputButtonsPressed(1) & 0xF) {
+         ret = 1;
+     }
+-    if (ABS(GSinputGetLeftStickXData(1, 0)) > 2) {
++    if (ABS((s8)GSinputGetLeftStickXData(1, 0)) > 2) {
+         ret = 1;
+     }
+-    if (ABS(GSinputGetLeftStickYData(1, 0)) > 2) {
++    if (ABS((s8)GSinputGetLeftStickYData(1, 0)) > 2) {
+         ret = 1;
+     }
+     return ret;

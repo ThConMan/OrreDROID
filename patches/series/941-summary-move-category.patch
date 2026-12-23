@@ -1,0 +1,18 @@
+# Each move's category on the summary's moves page and the page a new move is learned on (menuStatusDrawMoveDetail):
+# the row's PP calls colo_summary_category (host/movecategory.c), which draws the symbol of PHYSICAL, SPECIAL or STATUS
+# before the "PP:", as XD's summary has it, under rules with the physical/special split. COLO_MOVE_CATEGORY=0 hides it.
+diff --git a/src/game/gbaCommunication.c b/src/game/gbaCommunication.c
+index f11fd7e..c1b2e62 100644
+--- a/src/game/gbaCommunication.c
++++ b/src/game/gbaCommunication.c
+@@ -603,6 +603,10 @@ void menuStatusDrawMoveDetail(u8* context, u8* sprite)
+             }
+         }
+         x = (*(s16*)(sprite + 0x54) - (s16)(GSmsgGetRect(0x2BD4) >> 16)) / 2;
++        {   /* port: the move's category, as a symbol before its PP (host/movecategory.c) */
++            extern void colo_summary_category(void* window, u8* sprite, u32 move);
++            colo_summary_category(context, sprite, move);
++        }
+         GSmsgPrintColor(x, 0, color, 0x2BD4);
+         switch (move) {
+         case 0:

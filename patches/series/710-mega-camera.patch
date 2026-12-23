@@ -1,46 +1,53 @@
-# The Mega Evolution effect's camera (host/gen6_mega.inc colo_mega_camera_span): battleCameraStartWaza fits its shot of a
-# Pokemon to the Pokemon's size, and the effect's ball, wider than the Pokemon, filled the screen white from it for over a
-# second. While the effect turns the camera to its Pokemon, the shot is fitted to the ball instead: the size the field of
-# view frames, the distances and the camera's heights grow alike, and motion 1 (fixed distances) becomes the slow turn
-# (motion 2). Every other shot is as before.
+# Hold on the effect's centre through Mega Evolution and Primal Reversion, including the reveal pose.
+# The battle camera's usual joint target can be far from the effect or move during the hidden model swap.
 diff --git a/src/game/wazaSequenceCamera.c b/src/game/wazaSequenceCamera.c
 index 0ff0379..82ea732 100644
 --- a/src/game/wazaSequenceCamera.c
 +++ b/src/game/wazaSequenceCamera.c
-@@ -517,8 +517,34 @@ void battleCameraStartWaza(void* owner, void* sequence) {
+@@ -233,4 +233,6 @@ void fn_801D2D28(void)
+-        part = GSmodelGetPart__c231(model, partId);
++        /* Keep the shell centred through the change of model and its reveal pose. */
++        extern int colo_mega_shell_active(void);
++        part = lbl_8047B3F0 == NULL && colo_mega_shell_active() ? NULL : GSmodelGetPart__c231(model, partId);
+         if (part != NULL) {
+             GSpartGetTransform(part, &target, NULL, NULL);
+             if (lbl_8047B3F0 != NULL && *(u16*)((u8*)lbl_8047B3F0 + 0x2E) == 3 &&
+@@ -517,8 +519,27 @@ void battleCameraStartWaza(void* owner, void* sequence) {
  
      _wazaSequenceCameraCalculateParams__FP13ModelSequenceiP24wazaSequenceCameraParams(
          owner, paramsFlags, lbl_804673A0);
 -    _wazaSequenceCameraSelectMotion__FP13ModelSequenceP12WazaSequenceP24wazaSequenceCameraParams(
 -        owner, sequence, lbl_804673A0);
 +    {
-+        /* port: the Mega Evolution effect's shots (host/gen6_mega.inc colo_mega_camera_span): framed as if the Pokemon
-+         * were as big as the effect's ball, which is wider than it, so the ball stays in view. Its size (what the
-+         * field of view is fitted to), the distances and the camera's heights grow alike: the shot the battle takes of
-+         * a Pokemon that big, the same shapes from farther away */
 +        extern f32 colo_mega_camera_span(void);
++        extern void colo_megafx_focus(void);
 +        WazaSequenceCameraParams* megaParams = (WazaSequenceCameraParams*)lbl_804673A0;
 +        f32 megaWant = colo_mega_camera_span();
-+        f32 megaSpan = 0.75f * megaParams->size;
-+        if (megaParams->height > megaSpan) {
-+            megaSpan = megaParams->height;
-+        }
-+        if (megaSpan > 0.0f && megaWant > megaSpan) {
-+            f32 megaScale = megaWant / megaSpan;
-+            megaParams->size *= megaScale;
-+            megaParams->height *= megaScale;
-+            megaParams->distanceMin *= megaScale;
-+            megaParams->distanceMax *= megaScale;
-+            megaParams->heightMin *= megaScale;
-+            megaParams->heightMax *= megaScale;
++        /* Long models can put the camera inside the shell. Frame its diameter at
++         * a consistent angle and aim above the feet, where megafx_core places it. */
++        if (megaWant > 0.0f) {
++            colo_megafx_focus();
++            megaParams->distanceMin = 2.05f * megaWant;
++            megaParams->distanceMax = 2.30f * megaWant;
++            megaParams->heightMin = 0.25f * megaWant;
++            megaParams->heightMax = 0.60f * megaWant;
 +        }
 +        _wazaSequenceCameraSelectMotion__FP13ModelSequenceP12WazaSequenceP24wazaSequenceCameraParams(
 +            owner, sequence, lbl_804673A0);
-+        /* (motion 1, the pass beside it, keeps its own distances, a Pokemon's size: the slow turn about it instead) */
-+        if (megaWant > 0.0f && megaParams->motion == 1) {
++        /* Fixed-distance shots ignore those limits. */
++        if (megaWant > 0.0f) {
 +            megaParams->motion = 2;
 +        }
 +    }
      _wazaSequenceCameraDoPosition__FP13ModelSequenceP24wazaSequenceCameraParamsfb(
          owner, lbl_804673A0, shift, reverse);
      _wazaSequenceCameraDoFOV__FP13ModelSequenceP24wazaSequenceCameraParamsif(
+@@ -970,3 +991,8 @@ static inline void _wazaSequenceCameraFovRange(
+     f32 span = 0.75f * params->scaleMin;
++    extern f32 colo_mega_camera_span(void);
++    if (colo_mega_camera_span() > 0.0f) {
++        *lowFov = *highFov = 46.0f;
++        return;
++    }
+     if (params->scaleMax > span) {
+         span = params->scaleMax;

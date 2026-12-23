@@ -457,10 +457,14 @@ gptr colo_gen6_ui_picture(u32 i)
     return fx && rd32(fx + 4) >= 4 && i < rd32(fx + 0x20) ? fx + rd32(fx + 0x24) + 16 * i : 0;
 }
 gptr colo_gen6_ui_file(void) { return g6m_fx(); }
-/* Colosseum: the running effect's ball (the shell, the jewel): its radius, in GameCube units (port_src/megafx_core.inc
+/* The running effect's ball (the shell, the jewel): its radius, in GameCube units (port_src/megafx_core.inc
  * MFX_BALL, 3, times the size the effect took for the Pokemon), which the camera's shots of it keep in view; 0 when
  * none runs */
 static f32 g6m_fx_radius;
+/* Groudon rears up and Kyogre rises well above the jewel. Reframe at
+ * the break so their poses fit without shrinking the jewel beforehand. */
+static f32 g6m_primal_height;
+f32 colo_mega_primal_height(void) { return g6m_primal_height; }
 void colo_megafx_note(u32 what, u32 a, u32 b, u32 c)
 {
     extern u32 colo_retrace_count(void);
@@ -483,18 +487,18 @@ extern void fn_801D2C74(gptr owner);
 extern void fn_801D2F94(void);
 #endif
 
-#if !COLO_XD
-/* Colosseum's camera keeps the effect's ball in view. Its shot of a Pokemon (battleCameraStartWaza) is fitted to the
- * Pokemon's size, and the ball, wider than the Pokemon so nothing of it shows through, filled the whole screen white
- * from it for over a second. So the shot is fitted to the ball instead (patches/series/710-mega-camera.patch): the
- * size it frames is the ball's width, which then fills a third to two fifths of the screen at most. Asked only while
- * g6m_camera's own call turns the camera; else 0, and the battle frames the Pokemon as before. (XD's held shot keeps
- * its own distance: patches/series-xd/550-xd-mega-camera.patch.) */
+#if COLO_XD
+/* XD asks only during its held shots. */
+f32 colo_mega_camera_span(void) { return g6m_primal_height ? 2.5f * g6m_primal_height : 2.0f * g6m_fx_radius; }
+#else
+/* Hold on the shell or jewel instead of following a joint on the replacement
+ * model. Only our shots change the framing (patches/series/710-mega-camera.patch). */
 static int g6m_camera_turning;
+int colo_mega_shell_active(void) { return g6m_fx_radius > 0.0f; }
 f32 colo_mega_camera_span(void)
 {
-    if (!g6m_camera_turning || g6m_fx_radius <= 0.0f) return 0.0f;
-    return 2.0f * g6m_fx_radius;
+    if (!g6m_camera_turning) return 0.0f;
+    return g6m_primal_height ? 2.0f * g6m_primal_height : 2.0f * g6m_fx_radius;
 }
 static void g6m_camera(gptr owner)
 {
@@ -573,7 +577,7 @@ static void cmd6_mega_swap(u32 pc)
         battleGridUpdate();
         fightOutPokemon_SetSequencePtr(out, made);
         Sequence_Free(old);
-        /* (made hidden, as the game's change makes it: X6_MEGA_SHOW shows it as the effect breaks open) */
+        Sequence_SetVisibility(made, 0);   /* keep even a larger new form inside the closed shell */
         colo_xd_mega_camera(made);         /* the camera on it still (it was on the old one) */
     }
 #else
@@ -584,7 +588,7 @@ static void cmd6_mega_swap(u32 pc)
         battleGridUpdate();
         pokemonSetStatus(out, 0, 0xEE, 0, made);
         wazaSequenceOwnerFree(old);
-        /* (made hidden, as the game's change makes it: X6_MEGA_SHOW shows it as the effect breaks open) */
+        wazaSequenceOwnerSetVisibility(made, 0);
         /* and stands as it does: its idle motion (animation slot 0). Not wazaSequenceOwnerStartMotion, which plays
          * slot 10, the fainting one: Mega Charizard X fell nose first as it was revealed */
         wazaSequenceOwnerPlayIdle(made, 0, 1);
@@ -615,13 +619,62 @@ static void cmd6_mega_cam(u32 pc)
  * Pokemon is inside them, so no head or tail of it shows through from any camera; shown as it breaks open */
 static void g6m_show(int shown)
 {
+    extern u32 fightOutPokemonGetVoiceSndId(gptr out);
+    extern u8 colo_battle_sound_ok(void);
     gptr out = fightFloorGetStatus(0, 0, 0x4B, 0);
 #if COLO_XD
-    gptr seq = out ? fightOutPokemon_GetSequencePtr(out) : 0;
-    if (seq) Sequence_SetVisibility(seq, (u32)shown);
+    extern void Sequence_DoAnimation(gptr seq, s32 section);
+    extern u8 GSsndPlay(u32 id, s32 a, u32 b);
+    gptr owner = out ? fightOutPokemon_GetSequencePtr(out) : 0;
+    if (!owner) return;
+    Sequence_SetVisibility(owner, (u32)shown);
 #else
+    extern u8 wazaSequencePokemonMotionStart(gptr owner, s32 enabled);
+    extern u32 soundStart(u32 id, u32 fade, u32 volume, u32 arg3);
     gptr owner = out ? pokemonGetStatus(out, 0, 0xEE, 0) : 0;
-    if (owner) wazaSequenceOwnerSetVisibility(owner, (u32)shown);
+    if (!owner) return;
+    wazaSequenceOwnerSetVisibility(owner, (u32)shown);
+#endif
+    const G6Mega* m = shown ? g6m_of(out) : NULL;
+    if (!m || m->item == G6_ULTRA_ITEM) return;
+    if (m->primal) {
+#if COLO_XD
+        /* XD targets the model origin. Allow for Kyogre's fins and tail at the top of its dive. */
+        g6m_primal_height = (m->national == 382 ? 1.76f : 1.34f) * g6m_fx_radius;
+        colo_xd_mega_camera(owner);
+#else
+        g6m_primal_height = 1.34f * g6m_fx_radius;
+        g6m_camera(owner);
+#endif
+    }
+    u32 species = figthOutPokemonGetPokemonDataId(out) & 0xFFFF;
+    /* The 3DS form's extra section plays once, then the sequence's own callback resumes idle.
+     * Older conversions have only the standard sections. Leave those models in their idle. */
+    int motion = 0;
+    if (colo_pack_form_model(species, m->form)) {
+#if COLO_XD
+        /* ModelSequence::Load stores the section count in m_modelID. */
+        if (rd32(owner + 8) == 1 && rd8(owner + 0x51) == MEGA_REVEAL_SLOT + 1) {
+            Sequence_DoAnimation(owner, MEGA_REVEAL_SLOT);
+            motion = 1;
+        }
+#else
+        /* The section count and current section in WazaSequenceOwner. A new owner's
+         * section has no lead-in, so MotionStart starts its first track straight away. */
+        if (rd16(owner + 0x14) == MEGA_REVEAL_SLOT + 1 && rd32(owner + 0x2C)) {
+            wr16(owner + 0x32, MEGA_REVEAL_SLOT);
+            motion = wazaSequencePokemonMotionStart(owner, 1);
+        }
+#endif
+    }
+    u32 voice = colo_pack_form_voice(species, m->form);
+    if (!voice) voice = fightOutPokemonGetVoiceSndId(out) & 0xFFFF;
+    if (logging()) colo_log("gen6: mega: %s reveal motion %d, voice %u\n", m->name, motion, voice);
+    if (!voice || !colo_battle_sound_ok()) return;
+#if COLO_XD
+    GSsndPlay(voice, 0, 0);
+#else
+    soundStart(voice, 0, 0xFF, 0);
 #endif
 }
 static void cmd6_mega_hide(u32 pc) { g6m_show(0); pc_set(pc + 2); }
@@ -630,7 +683,7 @@ static void cmd6_mega_show(u32 pc) { g6m_show(1); pc_set(pc + 2); }
 /* X6_MEGA_FX_END: the camera the battle's again */
 static void cmd6_mega_fx_end(u32 pc)
 {
-    g6m_fx_radius = 0.0f;
+    g6m_fx_radius = g6m_primal_height = 0.0f;
 #if COLO_XD
     colo_xd_mega_camera(0);
 #else
@@ -657,12 +710,22 @@ static void g6m_build_scripts(void)
             /* the 3DS's effect; its model made again while the effect hides it (the shell, the jewel), said as the
              * mark shows */
             const u32 swap = rd16(fx + 4), end = rd16(fx + 6), cover = rd16(fx + 8), reveal = rd16(fx + 10);
-            const u32 said = end > swap + 140 ? end - 140 : swap + 1;
+            /* Earlier files reveal at 240 (sphere) or 275 (jewel), while still solid.
+             * Both jewels start separating at 314, much later than the white sphere. */
+            const u32 earliest = k == 1 ? 324 : 266;
+            const u32 open = reveal < earliest ? earliest : reveal;
+            const u32 show = open > swap && open < end ? open : swap;
+            /* Keep the camera through the one-shot, including the message's 64 frames.
+             * Primal Groudon takes 108 frames and Kyogre 120 at 30 Hz. Their poses
+             * outlast the jewel. Mega Sableye takes 110 and finishes just after the mark. */
+            const u32 tail = k == 0 ? 20 : 140;
+            u32 said = end > show + tail ? end - tail : show + 1;
+            if (k == 1) said = show + 2 * 120 - 64;
             /* its moments, in order: hidden under the effect, changed, shown again as it breaks, said; a new shot of
              * the camera every SHOT frames between them */
             const struct { u32 at, command; } moments[] = {
                 { cover < swap ? cover : swap, X6_MEGA_HIDE }, { swap, X6_MEGA_SWAP },
-                { reveal > swap && reveal < said ? reveal : swap, X6_MEGA_SHOW }, { said, X6_MEGA_CAM } };
+                { show, X6_MEGA_SHOW }, { said, X6_MEGA_CAM } };
             u32 at = 0, shot = 0;
             ws_ext(X6_MEGA_FX);
             for (u32 m = 0; m < sizeof moments / sizeof moments[0]; m++) {
@@ -673,6 +736,8 @@ static void g6m_build_scripts(void)
                     if (at == shot + MEGA_SHOT) { shot = at; ws_ext(X6_MEGA_CAM); }
                 }
                 ws_ext(moments[m].command);
+                /* The Primal swap and reveal each start a shot of their own. */
+                if (k == 1 && (at == swap || at == show)) shot = at;
             }
         } else {   /* its model made again (Castform's change: wsCmdE6 and animation 0), then said */
             ws_animate_form_change();

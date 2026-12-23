@@ -1,4 +1,4 @@
-# Pokemon sizes, a port feature (host/pokemonsize.c): a battle Pokemon's model is drawn at the size its personality gives it.
+# Pokemon sizes, a port feature (host/pokemonsize.c): a battle Pokemon's model is drawn at its size (the editor's, or its personality's).
 # Colosseum has no per-frame copy of a model's scale to its joint: GSmodelSetScale and modelSetScl write the joint's
 # scale themselves, so they multiply it by colo_model_size, and the size holds whatever scale an animation gives the
 # model (coming out of the ball, fainting). GSmodel keeps the scale it was given, so what the game reads back is its
@@ -13,7 +13,7 @@ index af00c46..a1dfc4c 100644
  } BattleReplaySecondEntry;
  
  /* Address: 0x802615F4 | Size: 0x114 | Ghidra import */
-+extern void colo_pokemon_size_sequence(void* sequence, u32 personality);   /* Port: host/pokemonsize.c */
++extern void colo_pokemon_size_fight_out(void* sequence, void* fight_out);   /* Port: host/pokemonsize.c */
  u32 fightGSfloorPopData(BattleReplayHeader *header)
  {
      extern s32 GSmodelGetVisibility();
@@ -21,7 +21,7 @@ index af00c46..a1dfc4c 100644
      secondEntry = (BattleReplaySecondEntry *)firstEntry;
      while (secondCount-- != 0) {
          model = (u32)fn_801DE190(secondEntry->modelId, (void*)secondEntry->arg, secondEntry->variant);
-+        colo_pokemon_size_sequence((void*)model, secondEntry->arg);   /* Port: its size again, from the personality it was loaded with */
++        colo_pokemon_size_fight_out((void*)model, (void*)secondEntry->target);   /* Port: its size again: its own, or a Transform target's */
          *(u32 *)(secondEntry->target + 0x600) = model;
          *secondEntry->modelOut = model;
          state = wazaSequenceOwnerGetModel((void*)model);
@@ -33,7 +33,7 @@ index e95aeeb..d538993 100644
  }
  
  #if !defined(FIGHT_OUT_POKEMON_EXACT_80207F5C_ONLY)
-+extern void colo_pokemon_size_sequence(void* sequence, u32 personality);   /* Port: host/pokemonsize.c */
++extern void colo_pokemon_size_fight_out(void* sequence, void* fight_out);   /* Port: host/pokemonsize.c */
  u32 fightOutPokemonCreateSequence(void* r3, u16 r4)
  
  {
@@ -41,7 +41,7 @@ index e95aeeb..d538993 100644
    pokemonSetStatus(bios,0,0x6f,0,rnd);
    pokemonSetStatus(bios,0,0x75,0,rare);
    result = fn_801DE190((u16)(u64)seqNo,rnd,pokemonCheckRare(bios));
-+  colo_pokemon_size_sequence((void*)result, rnd);   /* Port: its size in battle, from the personality it is drawn with */
++  colo_pokemon_size_fight_out((void*)result, r3);   /* Port: its size in battle: its own, or a Transform target's */
    pokemonSetSequenceStatus(bios,result);
    itemGetStatus(0,(u8)(u32)pokemonGetStatus(fightOutPokemonGetPokemonPtrInline(r3),0,0x73,0),0x10,0);
    return result;
@@ -114,7 +114,7 @@ index 21accf2..9c439b6 100644
      return 1;
  }
  
-+extern void colo_pokemon_size_sequence(void* sequence, u32 personality);   /* Port: host/pokemonsize.c */
++extern void colo_pokemon_size_sequence(void* sequence, void* pokemon);   /* Port: host/pokemonsize.c */
  void* pokemonCreateSequence(void* pokemon) {
      extern void fn_801DA36C__c122(void* obj, u32 val);
      extern void fn_801DA3CC__c226(void* obj, u32 val);
@@ -122,7 +122,7 @@ index 21accf2..9c439b6 100644
      }
      value = fn_801DE190(model, value, pokemonSeqIsRare(pokemon));
      sequence = (void*)value;
-+    colo_pokemon_size_sequence(sequence, pokemonGetStatus(pokemon, 0, 0x6f, 0));   /* Port: its size in battle */
++    colo_pokemon_size_sequence(sequence, pokemon);   /* Port: its size in battle */
      if ((u8)pokemonSeqCheckSlot(pokemon, 8) == 1) {
          fn_801DA3CC__c226(sequence, 1);
      }

@@ -7,7 +7,9 @@
 """
 import hashlib, json, os, re, shutil, subprocess, sys
 P = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LAUNCHER_COMMIT = '7cae8a1'   # v0.7.1, whose pinned game is the commit this port starts from
+LAUNCHER_COMMIT = '720e5f2'   # what Orre's Beta was on 2026-12-22, after v0.7.1
+# the game this port is made from, as Beta names it (online rooms tell a Beta game from a Stable one by the name)
+GAME_COMMIT, GAME_DAY = '1e85cd329d779731e1721996e57f2ca36ecd7a20', '2026.12.23'
 DECOMP = {'colosseum': 'pkmn-colosseum', 'xd': 'pkmn-xd'}
 # every file of a game's source the launcher opens or looks for (src/port.js, src/main.js)
 FILES = ['build.sh', 'run.sh', 'tools/befix.py', 'host/colo.h', 'host/language.c', 'host/saveslots.c', 'host/packcries.c', 'host/packlooks.c',
@@ -45,7 +47,8 @@ def main():
             digest.update(name.encode() + data)
         os.makedirs('%s/deps/%s' % (root, DECOMP[game]), exist_ok=True)
         open('%s/deps/%s/configure.py' % (root, DECOMP[game]), 'w').write('# OrreiOS comes with the game built in\n')
-        listed[game] = {'binary': binary}
+        listed[game] = {'binary': binary, 'commit': GAME_COMMIT, 'version': '%s-beta.%s%s' % (GAME_DAY, GAME_COMMIT[:7], '.xd' if game == 'xd' else '')}
+    digest.update((LAUNCHER_COMMIT + GAME_COMMIT).encode())
     json.dump({'stamp': digest.hexdigest()[:16], 'games': listed}, open(out + '/games/games.json', 'w'), indent=1)
     print('launcher: %d files, %.1f MB' % (sum(len(f) for _, _, f in os.walk(out)), sum(os.path.getsize(os.path.join(d, n)) for d, _, f in os.walk(out) for n in f) / 1e6))
 

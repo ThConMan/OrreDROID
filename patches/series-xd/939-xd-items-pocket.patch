@@ -1,0 +1,79 @@
+# The Items pocket holds 100 kinds of item (host/itemspocket.c): heroItemGetItemKindToItemAryPtr, which every bag, shop,
+# PC and battle function asks for a pocket's slots and how many there are, gets the save in use's 100 from there, and
+# heroBiosCopy tells it when the hero is copied (a battle plays with a copy and copies it back), so a copy has them too.
+# The 100 slots are kept in the save's reserve 2, which the game clears for a new save but leaves out of the card's
+# pack: the pack's room for it gets them as a save is written, and a loaded pack gives them back (as series-xd/70 does
+# for reserve 1).
+diff --git a/src/game/pxdvs/app/hero/hero.cpp b/src/game/pxdvs/app/hero/hero.cpp
+index 1bea753..811aad8 100644
+--- a/src/game/pxdvs/app/hero/hero.cpp
++++ b/src/game/pxdvs/app/hero/hero.cpp
+@@ -256,6 +256,8 @@ void* heroItemGetItemDataIdToItemAryPtr(Hero* hero, u32 itemID, u16* outCount, u
+                                            outMax, outFlag1, outFlag2);
+ }
+ 
++extern "C" void* colo_items_pocket(void* items);   /* port: the Items pocket's 100 slots (host/itemspocket.c) */
++
+ void* heroItemGetItemKindToItemAryPtr(Hero* hero, u8 kind, u16* outCount, u16* outMax,
+                                       u8* outFlag1, u8* outFlag2) {
+     void* items = 0;
+@@ -278,6 +280,10 @@ void* heroItemGetItemKindToItemAryPtr(Hero* hero, u8 kind, u16* outCount, u16* o
+         max = 999;
+         flag1 = 0;
+         flag2 = 1;
++        {   /* port: the save in use's Items pocket holds 100 kinds (host/itemspocket.c) */
++            void* more = colo_items_pocket(items);
++            if (more != 0) { items = more; count = 100; }
++        }
+         break;
+     case 3:
+         items = (void*)heroGetStatus(hero, 8, 0);
+diff --git a/src/game/pxdvs/app/hero/heroBios.cpp b/src/game/pxdvs/app/hero/heroBios.cpp
+index 5111716..bb01f53 100644
+--- a/src/game/pxdvs/app/hero/heroBios.cpp
++++ b/src/game/pxdvs/app/hero/heroBios.cpp
+@@ -381,9 +381,12 @@ u16* heroBiosGetNamePtr(Hero* hero) {
+     return hero->name;
+ }
+ 
++void colo_items_pocket_copied(void* dst, void* src);   /* port: the Items pocket's 100 slots go along (host/itemspocket.c) */
++
+ void heroBiosCopy(Hero* dst, Hero* src) {
+     if (dst != NULL && src != NULL) {
+         memcpy(dst, src, sizeof(Hero));
++        colo_items_pocket_copied(dst, src);
+     }
+ }
+ 
+diff --git a/src/game/pxdvs/app/memcard/memcard.cpp b/src/game/pxdvs/app/memcard/memcard.cpp
+index 86c1a20..261e0b2 100644
+--- a/src/game/pxdvs/app/memcard/memcard.cpp
++++ b/src/game/pxdvs/app/memcard/memcard.cpp
+@@ -1,6 +1,9 @@
+ /* port: the randomizer's stamp goes into the save's reserve 1 on the card and back (host/randomizer.c) */
+ extern "C" void colo_randomizer_xd_pack(void* reserve);
+ extern "C" void colo_randomizer_xd_unpack(void* reserve, void* save);
++/* port: the Items pocket's 100 slots go into the save's reserve 2 on the card and back (host/itemspocket.c) */
++extern "C" void colo_xd_items_pocket_pack(void* reserve);
++extern "C" void colo_xd_items_pocket_unpack(void* reserve, void* save);
+ #include <dolphin/types.h>
+ #include <game/gcptr.h>
+ #include <game/statusval.h>
+@@ -1021,6 +1024,7 @@ static void _memcardDuplicateSaveData_multi(void* data)
+             break;
+         case 11:
+             MEMCARD_SET_OFFSET(d, 0x64 / 2, off);
++            colo_xd_items_pocket_pack(MEMCARD_SECTION(data, off));   /* port: the Items pocket's 100 slots */
+             off += 0x810;
+             break;
+         case 12:
+@@ -1201,7 +1205,8 @@ static void _memcardStoreSaveData_multi(void* data)
+     memcpy(dst, tail3, n);
+     /* port: the run's stamp from reserve 1, or none */
+     colo_randomizer_xd_unpack(_memcardGetMultiSaveDataToSTRUCT(data, 0x11), savedataGetStatus(_memcardStatusPtr->savedata, 0x11));
+-    _memcardGetMultiSaveDataToSTRUCT(data, 0x12);
++    /* port: the Items pocket's 100 slots from reserve 2, or none */
++    colo_xd_items_pocket_unpack(_memcardGetMultiSaveDataToSTRUCT(data, 0x12), savedataGetStatus(_memcardStatusPtr->savedata, 0x12));
+     _memcardGetMultiSaveDataToSTRUCT(data, 0x13);
+     _memcardGetMultiSaveDataToSTRUCT(data, 0x14);
+ }

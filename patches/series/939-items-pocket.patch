@@ -1,0 +1,33 @@
+# The Items pocket holds 100 kinds of item (host/itemspocket.c): heroItemGetItemKindToItemAryPtr, which every bag, shop,
+# PC and battle function asks for a pocket's slots and how many there are, gets the save in use's 100 from there, and
+# heroBiosCopy tells it when the hero is copied (a battle plays with a copy and copies it back), so a copy has them too.
+diff --git a/src/game/hero_savedata_exact_80129280.c b/src/game/hero_savedata_exact_80129280.c
+index ad95e36..bae8614 100644
+--- a/src/game/hero_savedata_exact_80129280.c
++++ b/src/game/hero_savedata_exact_80129280.c
+@@ -365,6 +365,11 @@ void* heroItemGetItemKindToItemAryPtr(
+         max = 0x63;
+         flag1 = 0;
+         flag2 = 1;
++        {   /* port: the save in use's Items pocket holds 100 kinds (host/itemspocket.c) */
++            extern void* colo_items_pocket(void* items);
++            void* more = colo_items_pocket(item_array);
++            if (more != NULL) { item_array = more; count = 100; }
++        }
+         break;
+     case 3:
+         item_array = heroGetStatus__c595(hero, 8, 0);
+diff --git a/src/game/hero_bios_exact_8012A450.c b/src/game/hero_bios_exact_8012A450.c
+index 39d8720..472ef23 100644
+--- a/src/game/hero_bios_exact_8012A450.c
++++ b/src/game/hero_bios_exact_8012A450.c
+@@ -508,7 +508,9 @@ typedef struct HeroCopyData {
+ } HeroCopyData;
+ 
+ void heroBiosCopy(u32* dst, u32* src) {
++    extern void colo_items_pocket_copied(void* dst, void* src);   /* port: the Items pocket's 100 slots go along (host/itemspocket.c) */
+     if (dst == NULL) { return; }
+     if (src == NULL) { return; }
+     *(HeroCopyData*)dst = *(HeroCopyData*)src;
++    colo_items_pocket_copied(dst, src);
+ }

@@ -4,12 +4,42 @@
 #include "gen6_megas.h"   /* the Mega Stones and the Red and Blue Orbs, after these (0x2A5 on) */
 #include "gen6_zmoves.h"   /* and the Z-Crystals after them (0x2D6 on) */
 #include "gen7_items.h"   /* and generation 7's held items after those (0x2F8 on: host/gen7_items.inc) */
-/* and last the Ability Capsule (0x310) and Ability Patch (0x311), items used from the bag rather than held:
- * the Capsule with the items mechanic, the Patch with it and hidden abilities (M_HIDDEN_ABILITIES) (host/abilityitems.c) */
+/* and last the items used from the bag rather than held: the Ability Capsule (0x310) and Ability Patch (0x311), the
+ * Capsule with the items mechanic, the Patch with it and hidden abilities (M_HIDDEN_ABILITIES) (host/abilityitems.c), and
+ * generation 8's 21 nature mints after them (0x312 on), under any rules (host/mints.c) */
 enum { G6_FIRST_ITEM = 0x28A, G6_HELD_ITEMS = 27, G6_MEGA_ROW = NEW_ITEMS + ROWLESS_ITEMS + G6_HELD_ITEMS,
        G6_Z_ROW = G6_MEGA_ROW + G6_MEGA_ITEMS, G7_ROW = G6_Z_ROW + G6_Z_ITEMS, G6_CAPSULE_ROW = G7_ROW + G7_HELD_ITEMS,
-       G6_ABILITY_CAPSULE = G7_FIRST_ITEM + G7_HELD_ITEMS, G6_ABILITY_PATCH, G6_USED_ITEMS = 2,
+       G6_ABILITY_CAPSULE = G7_FIRST_ITEM + G7_HELD_ITEMS, G6_ABILITY_PATCH, G6_FIRST_MINT, G6_MINTS = 21,
+       G6_MINT_ROW = G6_CAPSULE_ROW + 2, G6_USED_ITEMS = 2 + G6_MINTS,
        G6_NEW_ITEMS = G6_HELD_ITEMS + G6_MEGA_ITEMS + G6_Z_ITEMS + G7_HELD_ITEMS + G6_USED_ITEMS };
+/* The mints (host/mints.c), Sword and Shield's 21 in their order: each one's index, name, nature (the game's numbers,
+ * Hardy 0 to Quirky 24: it raises stat nature / 5 and lowers nature % 5, of Attack, Defense, Speed, Sp. Atk and Sp. Def),
+ * for its row, its texts and its nature (below). No hold effect; a vitamin's price (HP UP's, 9800):
+ * the shop that sells vitamins sells them (Agate Village's in Colosseum, Phenac City's in XD: host/mints.c). */
+#define G6_MINT_LIST(X) \
+    X( 0, "LONELY",   1) \
+    X( 1, "ADAMANT",  3) \
+    X( 2, "NAUGHTY",  4) \
+    X( 3, "BRAVE",    2) \
+    X( 4, "BOLD",     5) \
+    X( 5, "IMPISH",   8) \
+    X( 6, "LAX",      9) \
+    X( 7, "RELAXED",  7) \
+    X( 8, "MODEST",  15) \
+    X( 9, "MILD",    16) \
+    X(10, "RASH",    19) \
+    X(11, "QUIET",   17) \
+    X(12, "CALM",    20) \
+    X(13, "GENTLE",  21) \
+    X(14, "CAREFUL", 23) \
+    X(15, "SASSY",   22) \
+    X(16, "TIMID",   10) \
+    X(17, "HASTY",   11) \
+    X(18, "JOLLY",   13) \
+    X(19, "NAIVE",   14) \
+    X(20, "SERIOUS", 12)
+#define G6_MINT_ROW_OF(i, name, nature) { G6_FIRST_MINT + i, G6_MINT_ROW + i, 0, 0, 10, 0, 0, 255, 0, 9800, 0 },
+
 enum { G6_HOLD_ASSAULT_VEST = 150, G6_HOLD_EVIOLITE, G6_HOLD_ROCKY_HELMET, G6_HOLD_WEAKNESS_POLICY,
        G6_HOLD_AIR_BALLOON, G6_HOLD_RED_CARD, G6_HOLD_RING_TARGET, G6_HOLD_BINDING_BAND, G6_HOLD_ABSORB_BULB, G6_HOLD_CELL_BATTERY, G6_HOLD_EJECT_BUTTON, G6_HOLD_FLOAT_STONE, G6_HOLD_LUMINOUS_MOSS, G6_HOLD_SNOWBALL, G6_HOLD_SAFETY_GOGGLES, G6_HOLD_NORMAL_GEM, G6_HOLD_PIXIE_PLATE, G6_HOLD_ROSELI_BERRY, G6_HOLD_KEE_BERRY, G6_HOLD_MARANGA_BERRY, G6_HOLD_DOUSE_DRIVE, G6_HOLD_SHOCK_DRIVE, G6_HOLD_BURN_DRIVE, G6_HOLD_CHILL_DRIVE, G6_HOLD_PRISM_SCALE, G6_HOLD_WHIPPED_DREAM, G6_HOLD_SACHET,
        G6_HOLD_MEGA_STONE, G6_HOLD_RED_ORB, G6_HOLD_BLUE_ORB, G6_HOLD_Z_CRYSTAL,
@@ -51,8 +81,14 @@ static const G4Item g6_items[] = {
     /* no hold effect; bought with Poke Coupons at Mt. Battle (host/abilityitems.c) */
     { G6_ABILITY_CAPSULE, G6_CAPSULE_ROW, 0, 0, 30, 0, 0, 255, 0, 10000, 3000 },     /* Ability Capsule */
     { G6_ABILITY_PATCH, G6_CAPSULE_ROW + 1, 0, 0, 30, 0, 0, 255, 0, 10000, 6000 },   /* Ability Patch */
+    G6_MINT_LIST(G6_MINT_ROW_OF)   /* the mints (host/mints.c) */
 };
-_Static_assert(G6_CAPSULE_ROW + G6_USED_ITEMS <= 0x100, "the item rows' names and descriptions are 0x400 and 0x500 past their rows");
+/* An item row's name and description keys: 0x400 and 0x500 past its row, or for a row from G6_LOW_ROWS on (the last
+ * mints'), where the Game Corner balls' keys start (host/tmbag.h), 0x40000 and 0x50000 past it (host/gen4.c item_text).
+ * Items added after the mints need these too, not 0x400 + row. */
+enum { G6_LOW_ROWS = BALL_NAME - 0x400 };
+#define G6_ITEM_NAME(row) ((row) < G6_LOW_ROWS ? 0x400 + (row) : 0x40000 + (row))
+#define G6_ITEM_DOC(row) ((row) < G6_LOW_ROWS ? 0x500 + (row) : 0x50000 + (row))
 #define G6_CAPSULE_TEXTS \
     { 0x400 + G6_CAPSULE_ROW, "ABILITY CAPSULE" }, { 0x500 + G6_CAPSULE_ROW, "Swaps a POKéMON's{00}ABILITY for its{00}other usual one." }, \
     { 0x400 + G6_CAPSULE_ROW + 1, "ABILITY PATCH" }, { 0x500 + G6_CAPSULE_ROW + 1, "Switches a POKéMON{00}to or from its{00}hidden ABILITY." },
@@ -61,6 +97,15 @@ enum { M_ABILITY_ASK = 0xE00, M_ABILITY_CHANGED };
 #define ABILITY_ITEM_MESSAGES \
     { M_ABILITY_ASK, "Change {32}'s ABILITY{00}to {4D}?" }, \
     { M_ABILITY_CHANGED, "{32}'s ABILITY became{00}{4D}!{03}" },
+#define G6_MINT_TEXT_OF(i, name, nature) \
+    { G6_ITEM_NAME(G6_MINT_ROW + i), name " MINT" }, { G6_ITEM_DOC(G6_MINT_ROW + i), "Gives a POKéMON{00}the " name " nature." },
+#define G6_MINT_TEXTS G6_MINT_LIST(G6_MINT_TEXT_OF)
+#define G6_MINT_NATURE_OF(i, name, nature) nature,
+static const u8 g6_mint_natures[G6_MINTS] = { G6_MINT_LIST(G6_MINT_NATURE_OF) };
+/* what using one says ({32}: the Pokemon's nickname, {4D}: its nature's name) */
+enum { M_MINT_CHANGED = M_ABILITY_CHANGED + 1 };
+#define MINT_MESSAGES \
+    { M_MINT_CHANGED, "{32}'s nature became{00}{4D}!{03}" },
 #define G6_ITEM_TEXTS \
     { 0x400 + NEW_ITEMS + ROWLESS_ITEMS + 0, "ASSAULT VEST" }, { 0x500 + NEW_ITEMS + ROWLESS_ITEMS + 0, "An item to be held by a Pokémon. It{00}raises Sp. Def, but the holder can't{00}use status moves." }, \
     { 0x400 + NEW_ITEMS + ROWLESS_ITEMS + 1, "EVIOLITE" }, { 0x500 + NEW_ITEMS + ROWLESS_ITEMS + 1, "A mysterious evolutionary lump. It{00}raises the Defense and Sp. Def of a{00}Pokémon that can still evolve." }, \

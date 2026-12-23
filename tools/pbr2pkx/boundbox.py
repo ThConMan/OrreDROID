@@ -8,6 +8,7 @@ skin-sample preparation, and exact 3D extreme-point pruning for rigid single-bon
 """
 import math
 import struct
+from types import SimpleNamespace
 
 
 def _multiply(a, b):
@@ -433,6 +434,10 @@ def _box_groups(single_groups, multi_groups, world, skin, init=None):
     return x0, y0, z0, x1, y1, z1
 
 
+def _union(a, b):
+    return (min(a[0], b[0]), min(a[1], b[1]), min(a[2], b[2]), max(a[3], b[3]), max(a[4], b[4]), max(a[5], b[5]))
+
+
 # convert.build's: the boxes of the model compose last made, as (its IR model, boxes), and boxes to use for the next
 # model instead of working them out, as (that model, boxes): a shiny model of the same shape has its normal one's
 given = None
@@ -451,92 +456,133 @@ def install(compose):
             per_set = given[1]
             last = (model, per_set)
             return make(per_set)
-        single_by_bone, multi_by_env, inv_bind = _build_skin_samples_fast(model, SkinType)
-        if not single_by_bone and not multi_by_env:
-            return None
         anim_sets = model.bone_animations or []
-        per_set = []
+        # A mesh an animation hides (convert.visibility_tracks: its material's alpha, Honchkrow's spread wings in its
+        # idle) is still drawn by the game's bound pass and was boxed on every frame, so the menus framed a Honchkrow
+        # three times as wide as the one they showed. Each such mesh is boxed by itself and counts only on the frames
+        # it shows on.
+        hideable = sorted({t.material_mesh_name for s in anim_sets for t in (getattr(s, 'material_tracks', None) or [])
+                           if getattr(t, 'alpha', None)})
+        hideable = [h for h in hideable if any(getattr(m, 'id', None) == h for m in model.meshes)] if anim_sets else []
+        part = lambda meshes: _build_skin_samples_fast(SimpleNamespace(bones=model.bones, meshes=meshes), SkinType)
+        single_by_bone, multi_by_env, inv_bind = part([m for m in model.meshes if getattr(m, 'id', None) not in hideable])
+        own = [(h, part([m for m in model.meshes if getattr(m, 'id', None) == h])) for h in hideable]
+        if not single_by_bone and not multi_by_env and not any(o[1][0] or o[1][1] for o in own):
+            return None
         bones = model.bones
         n_bones = len(bones)
         parents = [b.parent_index if (b.parent_index is not None and 0 <= b.parent_index < i) else -1 for i, b in enumerate(bones)]
-        multi_bones_all = sorted({b for env, _ in multi_by_env for b, _ in env})
-        if not anim_sets:
-            ident = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
-            world = [_flat(b.world_matrix) if b.world_matrix else ident for b in bones]
-            skin = [None] * n_bones
-            for b in multi_bones_all:
-                skin[b] = _multiply(world[b], inv_bind[b])
-            per_set.append([_PACK_6F(*_box_groups(single_by_bone, multi_by_env, world, skin))])
-        else:
-            rest_locals = [_srt(b.scale, b.rotation, b.position) for b in bones]
-            srt_cache = {}
+
+        def set_boxes(single_by_bone, multi_by_env):
+            """The box of these sample groups on every frame of every animation set (6 floats each)."""
+            multi_bones_all = sorted({b for env, _ in multi_by_env for b, _ in env})
+            per_set = []
+            if not anim_sets:
+                ident = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+                world = [_flat(b.world_matrix) if b.world_matrix else ident for b in bones]
+                skin = [None] * n_bones
+                for b in multi_bones_all:
+                    skin[b] = _multiply(world[b], inv_bind[b])
+                per_set.append([_box_groups(single_by_bone, multi_by_env, world, skin)])
+            else:
+                rest_locals = [_srt(b.scale, b.rotation, b.position) for b in bones]
+                srt_cache = {}
+                for anim_set in anim_sets:
+                    count = max(1, max((int(t.end_frame) for t in anim_set.tracks), default=1) + 1)
+                    tracks = {t.bone_index: t for t in anim_set.tracks}
+                    # Pre-sample animated bone local channels for 0..count-1 in O(count + keys)
+                    sampled_bone = [None] * n_bones
+                    world_varies = [False] * n_bones
+                    for i, b in enumerate(bones):
+                        tr = tracks.get(i)
+                        if tr is not None:
+                            sampled_bone[i] = (
+                                _sample_channel(tr.scale[0], count, b.scale[0]),
+                                _sample_channel(tr.scale[1], count, b.scale[1]),
+                                _sample_channel(tr.scale[2], count, b.scale[2]),
+                                _sample_channel(tr.rotation[0], count, b.rotation[0]),
+                                _sample_channel(tr.rotation[1], count, b.rotation[1]),
+                                _sample_channel(tr.rotation[2], count, b.rotation[2]),
+                                _sample_channel(tr.location[0], count, b.position[0]),
+                                _sample_channel(tr.location[1], count, b.position[1]),
+                                _sample_channel(tr.location[2], count, b.position[2]),
+                            )
+                            world_varies[i] = True
+                        else:
+                            p = parents[i]
+                            if p >= 0 and world_varies[p]:
+                                world_varies[i] = True
+
+                    # Precompute static world & skin matrices for bones whose ancestors never move in this anim_set
+                    world = [None] * n_bones
+                    skin = [None] * n_bones
+                    for i in range(n_bones):
+                        if not world_varies[i]:
+                            p = parents[i]
+                            world[i] = _multiply(world[p], rest_locals[i]) if p >= 0 else rest_locals[i]
+                    for b in multi_bones_all:
+                        if not world_varies[b]:
+                            skin[b] = _multiply(world[b], inv_bind[b])
+
+                    # Split groups into static (constant over the whole anim_set) vs dynamic
+                    static_single = [g for g in single_by_bone if not world_varies[g[0]]]
+                    dyn_single = [g for g in single_by_bone if world_varies[g[0]]]
+                    static_multi = [g for g in multi_by_env if not any(world_varies[b] for b, _ in g[0])]
+                    dyn_multi = [g for g in multi_by_env if any(world_varies[b] for b, _ in g[0])]
+                    static_box = _box_groups(static_single, static_multi, world, skin) if (static_single or static_multi) else None
+
+                    if not dyn_single and not dyn_multi:
+                        per_set.append([static_box] * count)
+                        continue
+
+                    dyn_skin_bones = sorted({b for env, _ in dyn_multi for b, _ in env if world_varies[b]})
+                    moving_bones = [i for i in range(n_bones) if world_varies[i]]
+                    frames_out = []
+                    for f in range(count):
+                        for i in moving_bones:
+                            sb = sampled_bone[i]
+                            if sb is not None:
+                                key = (sb[0][f], sb[1][f], sb[2][f], sb[3][f], sb[4][f], sb[5][f], sb[6][f], sb[7][f], sb[8][f])
+                                local = srt_cache.get(key)
+                                if local is None:
+                                    local = srt_cache[key] = _srt(key[:3], key[3:6], key[6:])
+                            else:
+                                local = rest_locals[i]
+                            p = parents[i]
+                            world[i] = _multiply(world[p], local) if p >= 0 else local
+                        for b in dyn_skin_bones:
+                            skin[b] = _multiply(world[b], inv_bind[b])
+                        frames_out.append(_box_groups(dyn_single, dyn_multi, world, skin, static_box))
+                    per_set.append(frames_out)
+            return per_set
+
+        per_set = set_boxes(single_by_bone, multi_by_env)
+        if own:
+            inf = float('inf')
+            empty = (inf, inf, inf, -inf, -inf, -inf)
+            shown = []
             for anim_set in anim_sets:
                 count = max(1, max((int(t.end_frame) for t in anim_set.tracks), default=1) + 1)
-                tracks = {t.bone_index: t for t in anim_set.tracks}
-                # Pre-sample animated bone local channels for 0..count-1 in O(count + keys)
-                sampled_bone = [None] * n_bones
-                world_varies = [False] * n_bones
-                for i, b in enumerate(bones):
-                    tr = tracks.get(i)
-                    if tr is not None:
-                        sampled_bone[i] = (
-                            _sample_channel(tr.scale[0], count, b.scale[0]),
-                            _sample_channel(tr.scale[1], count, b.scale[1]),
-                            _sample_channel(tr.scale[2], count, b.scale[2]),
-                            _sample_channel(tr.rotation[0], count, b.rotation[0]),
-                            _sample_channel(tr.rotation[1], count, b.rotation[1]),
-                            _sample_channel(tr.rotation[2], count, b.rotation[2]),
-                            _sample_channel(tr.location[0], count, b.position[0]),
-                            _sample_channel(tr.location[1], count, b.position[1]),
-                            _sample_channel(tr.location[2], count, b.position[2]),
-                        )
-                        world_varies[i] = True
-                    else:
-                        p = parents[i]
-                        if p >= 0 and world_varies[p]:
-                            world_varies[i] = True
-
-                # Precompute static world & skin matrices for bones whose ancestors never move in this anim_set
-                world = [None] * n_bones
-                skin = [None] * n_bones
-                for i in range(n_bones):
-                    if not world_varies[i]:
-                        p = parents[i]
-                        world[i] = _multiply(world[p], rest_locals[i]) if p >= 0 else rest_locals[i]
-                for b in multi_bones_all:
-                    if not world_varies[b]:
-                        skin[b] = _multiply(world[b], inv_bind[b])
-
-                # Split groups into static (constant over the whole anim_set) vs dynamic
-                static_single = [g for g in single_by_bone if not world_varies[g[0]]]
-                dyn_single = [g for g in single_by_bone if world_varies[g[0]]]
-                static_multi = [g for g in multi_by_env if not any(world_varies[b] for b, _ in g[0])]
-                dyn_multi = [g for g in multi_by_env if any(world_varies[b] for b, _ in g[0])]
-                static_box = _box_groups(static_single, static_multi, world, skin) if (static_single or static_multi) else None
-
-                if not dyn_single and not dyn_multi:
-                    per_set.append([_PACK_6F(*static_box)] * count)
-                    continue
-
-                dyn_skin_bones = sorted({b for env, _ in dyn_multi for b, _ in env if world_varies[b]})
-                moving_bones = [i for i in range(n_bones) if world_varies[i]]
-                frames_out = []
-                for f in range(count):
-                    for i in moving_bones:
-                        sb = sampled_bone[i]
-                        if sb is not None:
-                            key = (sb[0][f], sb[1][f], sb[2][f], sb[3][f], sb[4][f], sb[5][f], sb[6][f], sb[7][f], sb[8][f])
-                            local = srt_cache.get(key)
-                            if local is None:
-                                local = srt_cache[key] = _srt(key[:3], key[3:6], key[6:])
-                        else:
-                            local = rest_locals[i]
-                        p = parents[i]
-                        world[i] = _multiply(world[p], local) if p >= 0 else local
-                    for b in dyn_skin_bones:
-                        skin[b] = _multiply(world[b], inv_bind[b])
-                    frames_out.append(_PACK_6F(*_box_groups(dyn_single, dyn_multi, world, skin, static_box)))
-                per_set.append(frames_out)
+                tracks = {t.material_mesh_name: t.alpha for t in (getattr(anim_set, 'material_tracks', None) or []) if getattr(t, 'alpha', None)}
+                # (the game's alpha key is a transparency, written / 255: a shown mesh's is 0, a hidden one's 1 / 255)
+                shown.append({h: [v * 255.0 < 0.5 for v in _sample_channel(tracks[h], count, 0.0)] if h in tracks else [True] * count
+                              for h in hideable})
+            parts = [(h, set_boxes(single, multi)) for h, (single, multi, _) in own if single or multi]
+            merged = []
+            for s, frames in enumerate(per_set):
+                out = []
+                for f, box in enumerate(frames):
+                    every = box if box else empty
+                    for h, boxes in parts:
+                        b = boxes[s][f] if f < len(boxes[s]) else boxes[s][-1]
+                        if shown[s][h][f]:
+                            box = _union(box if box else empty, b)
+                        every = _union(every, b)
+                    # (a frame with nothing shown keeps the box of everything)
+                    out.append(box if box and box[0] <= box[3] else every)
+                merged.append(out)
+            per_set = merged
+        per_set = [[_PACK_6F(*box) for box in frames] for frames in per_set]
         last = (model, per_set)
         return make(per_set)
 

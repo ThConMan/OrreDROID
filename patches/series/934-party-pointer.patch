@@ -1,0 +1,16 @@
+# Enable pointer selection only on the field party list.
+diff --git a/src/game/menuPokemon.c b/src/game/menuPokemon.c
+index c376801..8f4eb39 100644
+--- a/src/game/menuPokemon.c
++++ b/src/game/menuPokemon.c
+@@ -2906,7 +2906,10 @@ s32 menuPokemonSub() {
+     while (1) {
+         lbl_803A1D40[0x14] = 0;
+         cursorArg = *cursor;
++        extern void colo_party_pointer(int rows);
++        if (lbl_803A1D40[0] == 1) colo_party_pointer(1);
+         selection = menuOpenCustom(0x63, 0, &cursorArg, 0, 1, 1, lbl_803A1C20);
++        if (lbl_803A1D40[0] == 1) colo_party_pointer(0);
+         if (((u8*)work)[1] == 0) {
+             selection = -2;
+         }

@@ -64,7 +64,7 @@
 enum {
     MAGIC = 0x43504B4D /* CPKM */, VERSION = 2, TAG_SPEC = 0x53504543, TAG_MOVE = 0x4D4F5645, TAG_MECH = 0x4D454348,
     TAG_ROWS = 0x524F5753,
-    TAG_CRYS = 0x43525953, TAG_ICON = 0x49434F4E, TAG_FORM = 0x464F524D, TAG_FFAC = 0x46464143, TAG_FBOX = 0x46424F58, TAG_LOOK = 0x4C4F4F4B, TAG_TYPE = 0x54595045, TAG_SPCH = 0x53504348, TAG_SPEX = 0x53504558, TAG_MORE = 0x4D4F5245, TAG_FROW = 0x46524F57,
+    TAG_CRYS = 0x43525953, TAG_ICON = 0x49434F4E, TAG_FORM = 0x464F524D, TAG_FFAC = 0x46464143, TAG_FBOX = 0x46424F58, TAG_LOOK = 0x4C4F4F4B, TAG_TYPE = 0x54595045, TAG_SPCH = 0x53504348, TAG_SPEX = 0x53504558, TAG_MORE = 0x4D4F5245, TAG_EGGS = 0x45474753, TAG_FROW = 0x46524F57,
     COLOSSEUM_EFFECTS = 214, XD_EFFECTS = 218 /* WazaEffectTbl's (host/gen4_game.h GAME_EFFECTS) */, MAX_PACKED = 2048, RETAIL_SPECIES_MIN = 413,
     C_SPECIES = 0x11C, X_SPECIES = 0x124, MOVE_ROW = 0x38, MSG_GROUP = 0x7C5, DOC_GROUP = 0x7CF, MSG_MOVE_NAME = 0x10000, MSG_MOVE_DOC = 0x20000,
     A_MODEL = 0, A_MODEL_SHINY, A_BODY, A_BODY_SHINY, A_FACE, A_FACE_SHINY, ASSETS,
@@ -272,6 +272,7 @@ static void load(void)
     extern void colo_species_load(const u8* d, u32 n);
     extern void colo_species_exp_load(const u8* d, u32 n);
     extern void colo_form_rows_load(const u8* d, u32 n);
+    extern void colo_eggs_load(const u8* d, u32 n);
     extern void colo_more_load(const u8* d, u32 n);
     extern void colo_evolutions_load(const u8* d, u32 n);
     extern void colo_xd_cries_load(const u8* d, u32 n);
@@ -308,6 +309,7 @@ static void load(void)
         if (tag == TAG_SPCH) colo_species_load(d, size);
         if (tag == TAG_SPEX) colo_species_exp_load(d, size);
         if (tag == TAG_FROW) colo_form_rows_load(d, size);
+        if (tag == TAG_EGGS) colo_eggs_load(d, size);
         if (tag == TAG_MORE) colo_more_load(d, size);
         if (tag == TAG_ROWS) colo_evolutions_load(d, size);
         if (tag == TAG_CRYS) colo_xd_cries_load(d, size);
@@ -376,10 +378,12 @@ static u8* xd_pkx(const u8* c, u32 n, u32 species, u32* out_n)
     u32 dat = be32(c), gpt = be32(c + 4), count = be32(c + 8);
     u32 gpt_at = C_HEAD + align32(dat), meta = gpt_at + align32(gpt);
     if (!dat || count > 64 || dat > n || gpt > n || (u64)meta + count * ENTRY > n) return NULL;
-    u32 head = align32(X_HEAD + X_ENTRIES * ENTRY), size = head + align32(gpt) + align32(dat);
+    /* The 3DS converter appends the one-shot Mega reveal after the standard sections. */
+    u32 entries = count == MEGA_REVEAL_SLOT + 1 ? count : X_ENTRIES;
+    u32 head = align32(X_HEAD + entries * ENTRY), size = head + align32(gpt) + align32(dat);
     u8* x = calloc(1, size);
     if (!x) return NULL;
-    put32(x, dat); put32(x + 8, gpt); put32(x + 0x10, X_ENTRIES); memcpy(x + 0x14, c + 0xC, 4);
+    put32(x, dat); put32(x + 8, gpt); put32(x + 0x10, entries); memcpy(x + 0x14, c + 0xC, 4);
     put16(x + 0x18, (u16)species); put16(x + 0x1A, 0x000C);
     for (int k = 0; k < 4; k++) {   /* the part animations: the eyes' (above) */
         u8* part = x + 0x1C + k * 19;
@@ -394,7 +398,7 @@ static u8* xd_pkx(const u8* c, u32 n, u32 species, u32* out_n)
     } else {   /* (none, as some of retail's separate shiny models have: the colours as they are) */
         for (int k = 0; k < 4; k++) { put32(x + 0x70 + k * 4, (u32)k); x[0x80 + k] = 0x7F; }
     }
-    for (u32 i = 0; i < X_ENTRIES; i++) {
+    for (u32 i = 0; i < entries; i++) {
         u8* e = x + X_HEAD + i * ENTRY;
         if (i >= count) {   /* an unused slot, as the add-on writes one */
             put32(e, 4); put32(e + 4, 1);
@@ -1044,8 +1048,7 @@ static void make_species_row(const Packed* p, int index, gptr table, u8* x)
     for (int k = 0; k < 5; k++) colo_xd_evolution(x + 0xA6 + k * 6);   /* evolutions (host/evolutions.c) */
     put32(x + 0x18, (u32)MSG_GROUP << 20 | (u32)(index + 1));
     /* its own looks and cry (host/xd/cries.c), where it has them */
-    extern u16 colo_xd_cry_voice(u32 species);
-    u16 voice = colo_xd_cry_voice(p->species);
+    u16 voice = colo_pack_form_voice(p->species, 0);
     if (voice) put16(x + SP_VOICE, voice);
     if (p->handle[0]) put32(x + SP_PKX, model_id(p->species));
     else if (p->flags & DOLL_FLAG) put32(x + SP_PKX, DOLL_MODEL);   /* Substitute's doll (host/pokemonpacks.c DOLL_FLAG) */
@@ -1093,14 +1096,20 @@ static u16 base_voice(u32 species)
 {
     Packed* p = pack_of(species);
     gptr table = rd32(SPECIES_TABLE);
-    if (!p || !table) return 0;
+    if (!table) return 0;
+    if (!p) {   /* a Mega form of a disc species */
+        gptr count = rd32(SPECIES_COUNT);
+        return count && species < rd32(count) ? rd16(table + species * X_SPECIES + SP_VOICE) : 0;
+    }
     u32 base = p->base && p->base < (species_from ? species_from : RETAIL_SPECIES_MIN) ? p->base : 1;
     return rd16(table + base * X_SPECIES + SP_VOICE);
 }
 
 static void sync_species(void)
 {
+    extern void colo_xd_cries_sync(u16 (*voice_of)(u32 species));
     faces_ready();
+    colo_xd_cries_sync(base_voice);
     if (!npacked) return;
     u32 highest = 0;
     for (int i = 0; i < npacked; i++) if (packed[i].species > highest) highest = packed[i].species;
@@ -1113,7 +1122,6 @@ static void sync_species(void)
     } else if (!species_from) species_from = rd32(count_p);
     table = rd32(SPECIES_TABLE);
     sync_faces();
-    { extern void colo_xd_cries_sync(u16 (*voice_of)(u32 species)); colo_xd_cries_sync(base_voice); }
     for (int i = 0; i < npacked; i++) {
         if (packed[i].species < 1 || packed[i].species >= rd32(rd32(SPECIES_COUNT))) continue;
         u8 row[X_SPECIES];
@@ -1202,15 +1210,15 @@ void colo_xd_packs_frame(void)
     if (!loaded) load();
     sync_moves();
     colo_mechanics_sync();
-    if (!npacked && !nmoves && !form_faces_added) { colo_evolutions_sync(); return; }
+    if (!npacked && !nmoves && !form_faces_added && !looks_added) { colo_evolutions_sync(); return; }
     if (!rd32(SPECIES_TABLE)) return;
     if (npacked || nmoves) {
         if (!msg_group) make_names();
         sync_names();
         fit_docs();
     }
-    if (npacked) sync_species();
-    else if (form_faces_added) sync_faces();
+    if (npacked || looks_added) sync_species();
+    if (!npacked && form_faces_added) sync_faces();
     colo_evolutions_sync();   /* (the game's own Pokemon: host/evolutions.c) */
 }
 
@@ -1238,6 +1246,7 @@ void __wrap_pokemonCreate(void* pokemon, u32 species, u32 level, u32 trainer)
     if (to != species) colo_log("test species: %u made as %u (level %u)\n", species, to, level);
     __real_pokemonCreate(pokemon, to, level, trainer);
     { extern void colo_form_move_give(gptr pokemon); colo_form_move_give((gptr)(uintptr_t)pokemon); }   /* (a Rotom form's own move: host/randomizer.c) */
+    { extern void colo_pokemon_size_roll(gptr pokemon); colo_pokemon_size_roll((gptr)(uintptr_t)pokemon); }   /* (host/pokemonsize.c) */
 }
 extern void __real_pokemonWazaCreate(void* pokemon, u32 slot, u32 move);
 void __wrap_pokemonWazaCreate(void* pokemon, u32 slot, u32 move)

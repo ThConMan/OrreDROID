@@ -1,0 +1,64 @@
+# A Pokemon's nature a mint gave it (host/mints.c): XD's three nature lookups (_pokemonGetSeikaku, which
+# pokemonGetStatus's 0xBF gives; pokemon_GetSeikaku, which its stats and battles read; Pokemon::getSeikaku, a deck's)
+# ask colo_pokemon_nature, which gives that one instead of the personality's, so the personality (and the size, gender,
+# shininess and Wurmple's evolution it decides) stays as it was. (pokemonGetSeikakuAsRnd itself stays: a new Pokemon's
+# personality is drawn to fit a nature with it.)
+diff --git a/src/game/pxdvs/app/pokemon/pokemon.cpp b/src/game/pxdvs/app/pokemon/pokemon.cpp
+index 28de1e9..9da3aa8 100644
+--- a/src/game/pxdvs/app/pokemon/pokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemon.cpp
+@@ -6,6 +6,7 @@ unsigned int colo_pokemon_display_name(void* pokemon, void* fallback);
+ void colo_menu_status_write_name_face(unsigned int src, void* dst, unsigned short faceId);
+ }
+ #include <game/pcret.h>
++extern "C" unsigned int colo_pokemon_nature(void* pokemon, unsigned int natural);   /* port: a mint's nature (host/mints.c) */
+ #include <global.h>
+ #include <game/gcptr.h>
+ #include <game/statusval.h>
+@@ -923,7 +924,7 @@ u8 pokemonGetSeikakuAsRnd(u32 rnd)
+ 
+ static u8 _pokemonGetSeikaku(Pokemon* pokemon)
+ {
+-    return pokemonGetSeikakuAsRnd(pokemon_GetRnd(pokemon));
++    return colo_pokemon_nature(pokemon, pokemonGetSeikakuAsRnd(pokemon_GetRnd(pokemon)));   /* port: or a mint's */
+ }
+ 
+ extern "C" {
+diff --git a/src/game/pxdvs/app/pokemon/pokemonDB.cpp b/src/game/pxdvs/app/pokemon/pokemonDB.cpp
+index 23ed6ca..ecee711 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonDB.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonDB.cpp
+@@ -1,4 +1,5 @@
+ #include <game/pcret.h>
++extern "C" unsigned int colo_pokemon_nature(void* pokemon, unsigned int natural);   /* port: a mint's nature (host/mints.c) */
+ #include <game/fightfloor.h>
+ #include <game/pxdvs/app/pokemon/pokemon.hpp>
+ #include <game/bitfield.h>
+@@ -1743,7 +1744,7 @@ PCRET(u8) pokemon_GetSeikaku(Pokemon* poke) {
+     if (poke == nullptr) {
+         return 0;
+     }
+-    return pokemonGetSeikakuAsRnd(pokemon_GetRnd(poke));
++    return colo_pokemon_nature(poke, pokemonGetSeikakuAsRnd(pokemon_GetRnd(poke)));   /* port: or a mint's */
+ }
+ 
+ bool pokemon_GetFuseiFlag(Pokemon* poke) {
+diff --git a/src/game/pxdvs/app/pokemon/pokemonStatusPokemon.cpp b/src/game/pxdvs/app/pokemon/pokemonStatusPokemon.cpp
+index 506e30b..c63164b 100644
+--- a/src/game/pxdvs/app/pokemon/pokemonStatusPokemon.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonStatusPokemon.cpp
+@@ -1,4 +1,5 @@
+ #include <game/pxdvs/app/pokemon/pokemon.hpp>
++extern "C" unsigned int colo_pokemon_nature(void* pokemon, unsigned int natural);   /* port: a mint's nature (host/mints.c) */
+ #include <game/gcdata.h>
+ #include <game/bitfield.h>
+ #include <game/pxdvs/app/pokemon/pokemonBios.hpp>
+@@ -692,7 +693,7 @@ bool Pokemon::isRare() const {
+     return isRareParam(getCatchTrainerRnd(), getRnd());
+ }
+ u8 Pokemon::getSeikaku() const {
+-    return getRnd() % 25;
++    return colo_pokemon_nature((void*)this, getRnd() % 25);   /* port: or a mint's */
+ }
+ void Pokemon::initCondition() {
+     condition = 0;

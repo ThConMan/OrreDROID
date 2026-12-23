@@ -1,0 +1,29 @@
+# Shadow Pokemon's stored EXP as XD has it, a quality-of-life change: the battle script's EXP award (wsCmd23) stores four
+# fifths of a Shadow Pokemon's EXP whatever its heart gauge shows, where Colosseum stored all of it only once the gauge was
+# below 60% and threw it away before that, so a Pokemon snagged early and purified late had little to show for it. Its
+# declaration of the gauge's stage (pokemonGetDarkPokemonLevel), used only there, goes too.
+diff --git a/src/game/fight_range_80211A00.c b/src/game/fight_range_80211A00.c
+--- a/src/game/fight_range_80211A00.c
++++ b/src/game/fight_range_80211A00.c
+@@ -15612,7 +15612,6 @@ void wsCmd23(void) {
+     extern void menuFightStatusStartAnimEXP(u32 arg1, u32 target);
+     extern u32 menuFightStatusWaitAnimeEXP(u32 arg1, u8 arg2);
+     extern void msgctrlSetValue(u32 id, u32 value);
+-    extern s32 pokemonGetDarkPokemonLevel(u8* pokemon);
+     extern u32 pokemonGetStatus__c1009(u8* obj, u32 id, u32 selector, u32 d);
+     extern u8 pokemonIsDarkPokemon(u8* pokemon);
+     extern void pokemonSetStatus__c1043(u8* obj, u32 id, u32 selector, u32 subindex, u32 value);
+@@ -15773,9 +15772,11 @@ void wsCmd23(void) {
+                             pokemonPtrResult = (u32)fightPokemonGetPokemonPtr((void*)pokemon);
+                             pokemonPtr = pokemonPtrResult;
+                             if ((u8)pokemonIsDarkPokemon((u8*)pokemonPtr) == 1) {
+-                                if ((u8)pokemonGetDarkPokemonLevel((u8*)pokemonPtr) >= 3) {
++                                /* as XD has it: four fifths of it stored at any heart gauge, not all of it once the
++                                   gauge is below 60% (stage 3 or more) and none before */
++                                {
+                                     darkExp = pokemonGetStatus__c1009((u8*)pokemonPtr, 0, 0xc6, 0);
+-                                    darkExp += expGain;
++                                    darkExp += expGain * 80 / 100;
+                                     pokemonSetStatus__c1043((u8*)pokemonPtr, 0, 0xc6, 0, darkExp);
+                                     fightOut = (u32)fightTrainerCheckFightPokemonFightOut((void*)trainer, (void*)pokemon);
+                                     if (fightOut != 0 &&

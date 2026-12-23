@@ -146,6 +146,7 @@ void __wrap_GSgfxRender(void)
 {
     { extern void colo_xd_packs_frame(void); colo_xd_packs_frame(); }   /* (host/xd/packs.c) */
     { extern void colo_randomizer_sync(void); colo_randomizer_sync(); }   /* (host/randomizer.c, after the packs' rows) */
+    { extern void colo_items_pocket_sync(void); colo_items_pocket_sync(); }   /* (host/itemspocket.c) */
     { extern void colo_story_edits_frame(void); colo_story_edits_frame(); }   /* (host/storyedits.c: the shops' lists) */
     colo_presence_frame();
     { extern void colo_launcher_frame(void); colo_launcher_frame(); }   /* (host/launcherlink.c) */
@@ -155,6 +156,7 @@ void __wrap_GSgfxRender(void)
     { extern void colo_xd_warp_watchdog(void); colo_xd_warp_watchdog(); }   /* (host/xd/warp.c: COLO_XD_WARP's tour) */
     { extern void colo_xd_hq_music_frame(void); colo_xd_hq_music_frame(); }   /* (host/xd/hqmusic.c) */
     { extern void colo_battle_light_frame(void); colo_battle_light_frame(); }   /* (host/battlelight.c) */
+    { extern void colo_follower_frame(void); colo_follower_frame(); }   /* (host/follower.c) */
     {   /* test aid: COLO_INPUT's wID entries (host/testpad.c) count a menu window taking the keys as its opening */
         extern u32 windowGetActiveID(void);
         extern void colo_test_window_opened(u32 id);

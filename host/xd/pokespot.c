@@ -35,8 +35,10 @@
  * Test aids: COLO_POKESPOT_LOG=1 logs each draw and field model. COLO_XD_TEST_POKESPOT=N:PLACE:SPECIES puts that
  * species at that spot (esabaSetPokemon, as the debug menu's dbgMenuMenuTestEsabaSet does) with 10 Poke Snacks after N
  * field frames (N:PLACE:SPECIES:shiny, with a personality that makes it shiny); its notice waits for A.
- * COLO_XD_TEST_POKESPOT=N:PLACE:draw:K makes K draws at it instead (the last one stays) and logs them. Several, with
- * ';' between them, are each made once. */
+ * COLO_XD_TEST_POKESPOT=N:PLACE:draw:K makes K draws at it instead (the last one stays) and logs them.
+ * COLO_XD_TEST_POKESPOT=N:PLACE:arrive:S empties the spot, puts S Poke Snacks in it and sets its step count so the
+ * player's next step brings a visitor as in play (_esabaAppearPokemon), then logs the spot's snacks and visitor each
+ * time they change (the last arrive's spot only). Several, with ';' between them, are each made once. */
 #include "../colo.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,6 +58,12 @@ enum {
 static const u32 SPOT_TABLE[SPOTS] = { 0x804E89BCu, 0x804E89B0u, 0x804E89A4u };
 static const u32 SPOT_COUNT[SPOTS] = { 0x804E89B8u, 0x804E89ACu, 0x804E89A0u };
 static const char* const SPOT_NAME[SPOTS] = { "Rock", "Oasis", "Cave" };
+/* each spot's state: esabadata's 0x1C-byte rows of flag ids (snacks, steps at +4, ..., species at +0xC); the flags'
+ * table (6 bytes each, the width in the first); esabaappdata (a visitor comes once the steps reach limitB, at +2) */
+#define ESABA_DATA 0x804E898Cu
+#define ESABA_FLAGS 0x804E8A14u
+#define ESABA_APP 0x804E89C4u
+enum { SPOT_DATA_SIZE = 0x1C, D_STEPS = 0x4, D_SPECIES = 0xC, APP_LIMIT_B = 0x2 };
 
 static const u16 LEGENDARIES[] = { 144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386,
     480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493,
@@ -69,7 +77,11 @@ extern u32 HSD_Rand(void);
 extern int colo_pokemon_packs_species(u32 id);
 extern int colo_pokemon_packs_generation_species(u32 id);
 
+extern u32 esabaGetEsaNum(s32 place);
+extern u16 esabaGetPokemonID(s32 place);
+
 static int on = -1, log_on = -1;
+static int watching = -1;   /* the spot COLO_XD_TEST_POKESPOT's arrive watches */
 static u8 evolved[MAX_SPECIES];
 
 static gptr row(u32 id) { return rd32(SPECIES_TABLE) + id * SPECIES_SIZE; }
@@ -90,6 +102,19 @@ int colo_pokespot_pool_on(void)
         if (on) colo_log("pokespot: more Poke Spot Pokemon\n");
     }
     return on;
+}
+
+/* patches/series-xd/930: a visitor eats one Poke Snack as it comes and stays until the player meets it, instead of
+ * eating one every so many steps and leaving with the last (on unless COLO_POKESPOT_STAY=0, which keeps the disc's) */
+int colo_pokespot_stay(void)
+{
+    static int stay = -1;
+    if (stay < 0) {
+        const char* e = getenv("COLO_POKESPOT_STAY");
+        stay = !(e && !strcmp(e, "0"));
+        if (stay) colo_log("pokespot: visitors eat one snack and stay\n");
+    }
+    return stay;
 }
 
 static int listed(const u16* list, u32 n, u32 number)
@@ -152,7 +177,15 @@ static u32 weight(u32 place, u32 id)
 /* patches/series-xd/370: the species a Poke Spot's new visitor is, or 0 for the disc's own draw */
 u16 colo_pokespot_pick(u16 place)
 {
-    if (!colo_pokespot_pool_on() || place >= SPOTS) return 0;
+    extern u16 colo_story_spot(u32 place);
+    int pool = colo_pokespot_pool_on();
+    if (place >= SPOTS) return 0;
+    u16 edited = colo_story_spot(place);
+    if (edited) {
+        if (log_on) colo_log("pokespot: %s spot draws species %u from the Story editor\n", SPOT_NAME[place], edited);
+        return edited;
+    }
+    if (!pool) return 0;
     u32 count = species_count(), total = 0, n = 0;
     if (!count) return 0;
     mark_evolved(count);
@@ -176,24 +209,35 @@ static int test_one(const char* e, int frames)
     int after = 0;
     unsigned place = 0;
     char what[16] = { 0 };
-    if (sscanf(e, "%d:%u:%15[^:]", &after, &place, what) < 3 || frames <= after || place >= SPOTS) return 0;
+    int count = -1;   /* draw's K, arrive's S */
+    if (sscanf(e, "%d:%u:%15[^:]:%d", &after, &place, what, &count) < 3 || frames <= after || place >= SPOTS) return 0;
     colo_pokespot_pool_on();
     extern void esabaSetPokemon(u16 place, u16 id);
     extern void esabaSetEsaNum(s32 place, s32 n);
     extern u32 GSflagGet(u32 id);
+    extern void GSflagSet(u32 id, u32 value);
+    gptr data = rd32(ESABA_DATA);
     {   /* where each spot keeps its state (esabadata's flags: snacks, steps, species, personality) and their widths */
-        gptr data = rd32(0x804E898Cu), flags = rd32(0x804E8A14u);
+        gptr flags = rd32(ESABA_FLAGS);
         for (u32 p = 0; data && p < SPOTS; p++) {
-            gptr d = data + p * 0x1C;
-            u32 id = rd32(d + 0xC);
+            u32 id = rd32(data + p * SPOT_DATA_SIZE + D_SPECIES);
             colo_log("pokespot: %s spot: own %u species, species flag %u (%u bits), now %u\n", SPOT_NAME[p], spot_count(p), id,
                      flags ? rd8(flags + id * 6) & 0x3F : 0, GSflagGet(id));
         }
     }
-    esabaSetEsaNum((s32)place, 10);
+    esabaSetEsaNum((s32)place, !strcmp(what, "arrive") && count >= 0 ? count : 10);
+    if (!strcmp(what, "arrive") && data) {
+        /* no visitor, and the step count at limitB: the player's next step calls _esabaAppearPokemon */
+        u32 limit = rd16(rd32(ESABA_APP) + APP_LIMIT_B);
+        esabaSetPokemon((u16)place, 0);
+        GSflagSet(rd32(data + place * SPOT_DATA_SIZE + D_STEPS), limit);
+        watching = (int)place;
+        colo_log("pokespot: test: %u snacks at the %s spot and its steps at %u, a visitor comes with the next step\n",
+                 esabaGetEsaNum((s32)place), SPOT_NAME[place], limit);
+        return 1;
+    }
     if (!strcmp(what, "draw")) {
-        const char* k = strchr(strchr(strchr(e, ':') + 1, ':') + 1, ':');
-        int draws = k ? atoi(k + 1) : 1, was = log_on;
+        int draws = count >= 0 ? count : 1, was = log_on;
         u16 last = 0;
         log_on = 1;
         for (int i = 0; i < draws; i++) { u16 s = colo_pokespot_pick((u16)place); if (s) last = s; }
@@ -227,6 +271,15 @@ void colo_pokespot_test(int frames)
         if (!(done & 1u << k) && test_one(one, frames)) done |= 1u << k;
         all = end ? end + 1 : NULL;
     }
+    if (watching >= 0) {   /* arrive: log the watched spot's snacks and visitor as they change */
+        static u32 last_snacks = ~0u, last_species = ~0u;
+        u32 snacks = esabaGetEsaNum(watching), species = esabaGetPokemonID(watching);
+        if (snacks != last_snacks || species != last_species) {
+            last_snacks = snacks;
+            last_species = species;
+            colo_log("pokespot: test: frame %d, %s spot: %u snacks, visitor %u\n", frames, SPOT_NAME[watching], snacks, species);
+        }
+    }
 }
 
 /* ---- a visitor's field model ---- */
@@ -237,7 +290,7 @@ enum {
     PEOPLE_TYPE = 2,                 /* a people model's fsys type (people_archive's entries') */
     FIELD_ID_BASE = 0xA000,          /* our models' resource ids: FIELD_ID, with a people model's type bits */
     PKX_TYPE_XD = 0xC, PKX_HEAD = 0x84, PKX_SECTION = 0xD0, SECTION_COUNT = 4, SECTION_MOTIONS = 0x8C, MOTIONS = 8,
-    PKX_SWAP = 0x70, PKX_MOD = 0x80, UNOWN = 0xC9, RARE_ROW = 12,
+    PKX_SWAP = 0x70, PKX_MOD = 0x80, UNOWN = 0xC9, DEOXYS = 0x19A, RARE_ROW = 12,
     S_MODELS = 0, SET_ANIMS = 4, SET_LISTS = 3   /* a model set's joint, then its animation, material and shape lists */
 };
 #define FIELD_ID(species) ((u32)(FIELD_ID_BASE + (species)) << 16 | 0x0400u)
@@ -247,6 +300,10 @@ enum {
 #define UNOWN_COUNT 0x804E8510u
 #define RARE_TABLE 0x8040FDE8u     /* rare_pokemon_pkx_data: {model id, -, group, resource}, separate shiny models */
 #define RARE_COUNT 0x804E8518u
+#define DEOXYS_TABLE 0x80412F60u      /* deoxys_pokemon_pkx_data: Deoxys's forms, then its shiny ones */
+#define DEOXYS_COUNT 0x804E8520u
+#define RARE_DEOXYS_TABLE 0x80412F80u
+#define RARE_DEOXYS_COUNT 0x804E8528u
 #define EX_TABLE 0x804E8998u       /* esabapokemondata_EX: Munchlax and Bonsly */
 #define EX_COUNT 0x804E8994u
 #define SP_PKX 0x2C                /* a species row's model id */
@@ -254,7 +311,6 @@ enum {
 static const u32 SPOT_GROUP[SPOTS] = { 0x82B, 0x82C, 0x82D };
 static const u32 SPOT_PERSON[SPOTS] = { 3, 1, 3 };
 
-extern u16 esabaGetPokemonID(s32 place);
 extern u8 esabaGetPokemonIsRare(s32 place);
 extern u32 esabaGetPokemonRnd(s32 place);
 extern u8 pokemonGetAnnonKatati(u32 rnd);
@@ -395,12 +451,13 @@ static u8* archive_entry(const u8* f, u32 n, u32 id, u32* out_n)
     return NULL;
 }
 
-/* The battle model (an XD pkx) the game would load for a species, as ModelSequence picks it (a pack's or a Battle
- * Revolution model first: host/xd/packs.c's colo_pack_model). *own_shiny: it's a shiny model of its own, shown as it
- * is. The caller's to free, or NULL. */
-static u8* battle_model(u32 species, int rare, u32 rnd, int* own_shiny, u32* out_n)
+/* The battle model (an XD pkx) the game would load for a model id (a species row's, or a form's: host/pokemonlook.c),
+ * as ModelSequence picks it (a pack's or a Battle Revolution model first: host/xd/packs.c's colo_pack_model). rnd: the
+ * personality (Unown's letter, Deoxys's form). *own_shiny: it's a shiny model of its own, shown as it is. The caller's
+ * to free, or NULL. */
+u8* colo_battle_pkx(u32 id, int rare, u32 rnd, int* own_shiny, u32* out_n)
 {
-    u32 id = rd32(row(species) + SP_PKX) & 0xFFFF, group = 0, resource = 0;
+    u32 group = 0, resource = 0;
     *own_shiny = 0;
     if (!scratch) scratch = colo_low_alloc(16);
     u32 pack = scratch ? colo_pack_model(id, (u32)rare, scratch, scratch + 4) : 0;
@@ -408,8 +465,10 @@ static u8* battle_model(u32 species, int rare, u32 rnd, int* own_shiny, u32* out
     else if (id && id < rd32(MODEL_COUNT)) {
         gptr at = MODEL_TABLE + id * 8;
         if (id == UNOWN && rd32(UNOWN_COUNT)) at = UNOWN_TABLE + (pokemonGetAnnonKatati(rnd) % rd32(UNOWN_COUNT)) * 8;
+        else if (id == DEOXYS && rare && rd32(RARE_DEOXYS_COUNT)) { at = RARE_DEOXYS_TABLE + (rnd % rd32(RARE_DEOXYS_COUNT)) * 8; *own_shiny = 1; }
+        else if (id == DEOXYS && rd32(DEOXYS_COUNT)) at = DEOXYS_TABLE + (rnd % rd32(DEOXYS_COUNT)) * 8;
         group = rd32(at); resource = rd32(at + 4);
-        for (u32 i = 0; rare && i < rd32(RARE_COUNT); i++) {
+        for (u32 i = 0; rare && !*own_shiny && i < rd32(RARE_COUNT); i++) {
             gptr r = RARE_TABLE + i * RARE_ROW;
             if (rd16(r) == id && rd32(r + 4) && rd32(r + 8)) { group = rd32(r + 4); resource = rd32(r + 8); *own_shiny = 1; break; }
         }
@@ -420,6 +479,12 @@ static u8* battle_model(u32 species, int rare, u32 rnd, int* own_shiny, u32* out
     u8* pkx = f ? archive_entry(f, fn, resource, out_n) : NULL;
     free(f);
     return pkx;
+}
+
+/* a species' */
+static u8* battle_model(u32 species, int rare, u32 rnd, int* own_shiny, u32* out_n)
+{
+    return colo_battle_pkx(rd32(row(species) + SP_PKX) & 0xFFFF, rare, rnd, own_shiny, out_n);
 }
 
 /* The game's own battle model of a species (Colosseum's numbers), never a pack's or a Battle Revolution model: the model

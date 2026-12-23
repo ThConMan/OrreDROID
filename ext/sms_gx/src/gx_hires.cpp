@@ -28,6 +28,9 @@
 #include "gx_glcache.h"
 #include "gx_glthread.h"
 #include "gx_path.h"
+#ifdef SMS_GX_HAVE_VULKAN
+#include "vk/glvk.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -1714,15 +1717,50 @@ void hiresPreload() {
 // quarters of it. One sampled since the previous frame is never freed; a
 // freed one is read again the next time its texture is. The whole pack
 // (SMS_TEXTURE_PACK_PRELOAD=all) is kept.
+//
+// On Vulkan the budget is also no more than the video memory the driver
+// leaves the game, less what the rest of the renderer uses and an eighth of it
+// kept free. Report 91609947 (Dec 13, Colosseum, Intel(R) Graphics, a 4318 MiB
+// heap shared with the system): the launcher's 3000 MiB budget for the
+// Battle Revolution and 3DS packs was more than the device could hold beside
+// the rest (budget 3726 MiB, used 3830), so a 128x128 image could not be made
+// and the device was lost going into a battle.
+static size_t deviceBudget(size_t budget) {
+#ifdef SMS_GX_HAVE_VULKAN
+    uint64_t vb = 0, used = 0;
+    if (!glvk::videoMemory(&vb, &used)) return budget;
+    const uint64_t others = used > s_bytes ? used - s_bytes : 0, keep = vb / 8;
+    const uint64_t fits = std::max<uint64_t>(vb > others + keep ? vb - others - keep : 0, uint64_t(256) << 20);
+    if (fits >= budget) return budget;
+    static size_t told = 0;  // the device's budget last logged, in MiB
+    const size_t mib = size_t(fits >> 20);
+    if (!told || mib < told / 4 * 3) {  // (first, then each time it falls by a quarter)
+        told = mib;
+        logmsg("texture pack: %zu MiB of HD textures fit beside the rest in this device's %zu MiB budget (%zu MiB of it "
+               "used), under the %zu MiB asked for", mib, size_t(vb >> 20), size_t(used >> 20), budget >> 20);
+    }
+    return size_t(fits);
+#else
+    return budget;
+#endif
+}
+
 void hiresEndFrame() {
     if (s_state == 1 && !syncLoading()) uploadPending(false);
     s_frame++;
-    static size_t budget = 0;
-    if (!budget) {
+    static size_t asked = 0;
+    if (!asked) {
         const char* e = getenv("SMS_TEXTURE_PACK_MB");
-        budget = size_t(e && atoi(e) > 0 ? atoi(e) : 1536) << 20;
+        asked = size_t(e && atoi(e) > 0 ? atoi(e) : 1536) << 20;
     }
-    if (s_bytes <= budget || preloadMode() == 2) return;
+    if (s_bytes <= std::min<size_t>(asked, 256u << 20) || preloadMode() == 2) return;
+    // The device's figures are a present or 30 old and a freed texture goes some frames later, so after freeing the
+    // budget stays as it was for 120 frames: read at once, what was freed would look like the rest of the renderer's
+    // and free more again
+    static size_t held = 0;
+    static uint32_t holdUntil = 0;
+    const size_t budget = s_frame < holdUntil ? held : deviceBudget(asked);
+    if (s_bytes <= budget) return;
     std::vector<std::pair<uint32_t, const std::string*>> old;
     for (auto& kv : s_repl)
         if (kv.second.state == Replacement::READY && kv.second.used + 1 < s_frame) old.emplace_back(kv.second.used, &kv.first);
@@ -1744,7 +1782,11 @@ void hiresEndFrame() {
         n++;
     }
     s_bytes -= freed;
-    if (n) logmsg("texture pack: freed %zu replacements (%zu MiB) over the %zu MiB budget", n, freed >> 20, budget >> 20);
+    if (n) {
+        held = budget;
+        holdUntil = s_frame + 120;
+        logmsg("texture pack: freed %zu replacements (%zu MiB) over the %zu MiB budget", n, freed >> 20, budget >> 20);
+    }
 }
 
 void hiresShutdown() {

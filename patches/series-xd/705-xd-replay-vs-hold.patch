@@ -1,0 +1,26 @@
+# Online replays a turn at a time (host/replay.c), XD: the VS screen with both trainers and their Pokemon waits, still
+# shown, until the replay is told to go on (colo_online_vs_hold, host/xd/online.c), where _menuCB_FlashEnd_VS lets it
+# end. Anything else goes on as before: the hook does nothing unless a replay plays a turn at a time.
+diff --git a/src/game/menuToolBattle.cpp b/src/game/menuToolBattle.cpp
+--- a/src/game/menuToolBattle.cpp
++++ b/src/game/menuToolBattle.cpp
+@@ -63,6 +63,7 @@
+ #ifdef COLO_XD
+ /* online (host/xd/online.c): the screens around the battle show each game's own player first; the result is theirs */
+ extern "C" void colo_online_screens(s32 stage);
++extern "C" void colo_online_vs_hold(void);
+ extern "C" s32 colo_online_result(s32 result);
+ #endif
+ 
+@@ -110,6 +111,11 @@
+             GSthreadSwitch();
+         } while (winSeqCheckMove(0x113));
+     } else {
++#ifdef COLO_XD
++        /* a replay of an online battle played a turn at a time waits here, with both trainers' Pokemon on the
++         * screen, until it's told to go on (host/xd/online.c) */
++        colo_online_vs_hold();
++#endif
+         _CB.unkB174 = 1;
+     }
+ }

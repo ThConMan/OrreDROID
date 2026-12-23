@@ -29,8 +29,10 @@
  * tab: the row below it has the accuracy up to the picture's left.
  *
  * XD's summary (its moves page) shows the tag too, for the move under the cursor, left of its description's box:
- * colo_xd_summary_category. There the word has the category's symbol before it, a shape drawn here. */
+ * colo_xd_summary_category. There the word has the category's symbol before it, a shape drawn here. Colosseum's shows
+ * every move's symbol in its row, before its PP: colo_summary_category. */
 #include "colo.h"
+#include "mechanics.h"
 #if COLO_XD   /* (host/xd/menutex.c: where XD's GX can name a texture) */
 extern gptr colo_xd_texture_alloc(u32 size);
 #define TEX_ALLOC colo_xd_texture_alloc
@@ -707,6 +709,46 @@ void __wrap_menuFightDrawType(gptr window, gptr sprite)
     draw_tag(window, sprite, category, key, (s16)rd16(sprite + 0x54) - w, 2 - TAG_RISE, w, TAG_H);
 }
 
+/* The category's symbol, white on the pill: an outlined burst for physical, a ring round a dot for special, a half-filled circle
+ * for status. Shapes of the port's own, drawn here (32 x 32, each texel the share of 4 x 4 samples inside). */
+enum { SYMBOL_TEX = 32, SYMBOL_PICTURES = 0x20 };   /* (tex_quad's numbers: after the tabs' 0x10..) */
+static int symbol_inside(u32 c, float u, float v)   /* u, v in -1..1, v down */
+{
+    const float r = __builtin_sqrtf(u * u + v * v);
+    if (c == 1) {   /* an outlined burst of eight spikes: its edge goes in and out between radius 1 and 0.46 as the angle
+                     * turns, and the inside of a burst 0.55 its size is left out */
+        float t = __builtin_atan2f(v, u) / 6.2831853f * 8.0f + 0.25f;
+        t -= __builtin_floorf(t);
+        const float edge = 0.46f + 0.54f * __builtin_fabsf(1.0f - 2.0f * t);
+        return r < edge && r > edge * 0.55f;
+    }
+    if (c == 2) return (r > 0.62f && r < 0.96f) || r < 0.32f;
+    if (c == 3) return r < 0.96f && (r > 0.72f || u < 0.0f);
+    return 0;
+}
+/* category c's symbol (SYMBOL_TEX square) */
+static gptr symbol_texture(u32 c)
+{
+    static gptr made[3];
+    if (c < 1 || c > 3) return 0;
+    if (made[c - 1]) return made[c - 1];
+    static u8 px[SYMBOL_TEX * SYMBOL_TEX * 4];
+    for (int y = 0; y < SYMBOL_TEX; y++)
+        for (int x = 0; x < SYMBOL_TEX; x++) {
+            int in = 0;
+            for (int sy = 0; sy < 4; sy++)
+                for (int sx = 0; sx < 4; sx++) {
+                    const float u = ((float)x + (sx + 0.5f) / 4.0f) / SYMBOL_TEX * 2.0f - 1.0f;
+                    const float v = ((float)y + (sy + 0.5f) / 4.0f) / SYMBOL_TEX * 2.0f - 1.0f;
+                    in += symbol_inside(c, u * 1.06f, v * 1.06f);   /* (a texel's room at the edge) */
+                }
+            u8* o = px + (y * SYMBOL_TEX + x) * 4;
+            o[0] = o[1] = o[2] = 255;
+            o[3] = (u8)(in * 255 / 16);
+        }
+    return made[c - 1] = make_texture(SYMBOL_TEX, SYMBOL_TEX, px);
+}
+
 #if COLO_XD
 /* Quick Battle's move details (0x114, 0x115): the window's first parameter is the panel's id, the second points at
  * the move's slot */
@@ -760,46 +802,6 @@ enum { SUMMARY_BOX_LEFT = -12, SUMMARY_GAP = 10, SUMMARY_POWER_ROW = -19, SUMMAR
        SUMMARY_WORD_DROP = 2,     /* the word a little below the pill's middle: its capitals sit high in their line */
        SUMMARY_SYMBOL = 14, SUMMARY_SYMBOL_LEFT = 6, SUMMARY_SYMBOL_GAP = 4 };   /* the category's symbol, before it */
 
-/* The category's symbol, white on the pill: an outlined burst for physical, a ring round a dot for special, a half-filled circle
- * for status. Shapes of the port's own, drawn here (32 x 32, each texel the share of 4 x 4 samples inside). */
-enum { SYMBOL_TEX = 32, SYMBOL_PICTURES = 0x20 };   /* (tex_quad's numbers: after the tabs' 0x10..) */
-static int symbol_inside(u32 c, float u, float v)   /* u, v in -1..1, v down */
-{
-    const float r = __builtin_sqrtf(u * u + v * v);
-    if (c == 1) {   /* an outlined burst of eight spikes: its edge goes in and out between radius 1 and 0.46 as the angle
-                     * turns, and the inside of a burst 0.55 its size is left out */
-        float t = __builtin_atan2f(v, u) / 6.2831853f * 8.0f + 0.25f;
-        t -= __builtin_floorf(t);
-        const float edge = 0.46f + 0.54f * __builtin_fabsf(1.0f - 2.0f * t);
-        return r < edge && r > edge * 0.55f;
-    }
-    if (c == 2) return (r > 0.62f && r < 0.96f) || r < 0.32f;
-    if (c == 3) return r < 0.96f && (r > 0.72f || u < 0.0f);
-    return 0;
-}
-/* category c's symbol (SYMBOL_TEX square) */
-static gptr symbol_texture(u32 c)
-{
-    static gptr made[3];
-    if (c < 1 || c > 3) return 0;
-    if (made[c - 1]) return made[c - 1];
-    static u8 px[SYMBOL_TEX * SYMBOL_TEX * 4];
-    for (int y = 0; y < SYMBOL_TEX; y++)
-        for (int x = 0; x < SYMBOL_TEX; x++) {
-            int in = 0;
-            for (int sy = 0; sy < 4; sy++)
-                for (int sx = 0; sx < 4; sx++) {
-                    const float u = ((float)x + (sx + 0.5f) / 4.0f) / SYMBOL_TEX * 2.0f - 1.0f;
-                    const float v = ((float)y + (sy + 0.5f) / 4.0f) / SYMBOL_TEX * 2.0f - 1.0f;
-                    in += symbol_inside(c, u * 1.06f, v * 1.06f);   /* (a texel's room at the edge) */
-                }
-            u8* o = px + (y * SYMBOL_TEX + x) * 4;
-            o[0] = o[1] = o[2] = 255;
-            o[3] = (u8)(in * 255 / 16);
-        }
-    return made[c - 1] = make_texture(SYMBOL_TEX, SYMBOL_TEX, px);
-}
-
 void colo_xd_summary_category(gptr window, gptr sprite, u32 move)
 {
     extern void colo_xd_menu_texture(gptr window, gptr sprite, u32 n, gptr tex, s32 x, s32 y, s32 w, s32 h, s32 u, s32 uw, s32 th);
@@ -834,5 +836,43 @@ void colo_xd_summary_category(gptr window, gptr sprite, u32 move)
                  y + (h - SUMMARY_SYMBOL) / 2, SUMMARY_SYMBOL, SUMMARY_SYMBOL, 0, SYMBOL_TEX, 0xFFFFFFu, 255);
     }
     GSmsgPrint2(winSpriteGetLayerID(window, sprite), x + lead, y + (h - (s16)rect) / 2 + SUMMARY_WORD_DROP, menuSubCalcColor(window, sprite), key);
+}
+#else
+/* The summary's moves page and the page a new move is learned on (menuStatusDrawMoveDetail): each row is the move's
+ * type, its name, "PP:" and its PP. Where a row can have its category's symbol, on a small pill of its colour, the symbol
+ * goes before the "PP:", and the "PP:", an item of its own far left of the numbers, goes up against them to make room; with
+ * no split, or COLO_MOVE_CATEGORY=0, the row stays the game's. The places are worked out from the words' widths, so a
+ * language pack's "PP:" fits too. patches/series/941-summary-move-category.patch calls colo_summary_category from a
+ * row's PP, its place the origin. */
+enum { MSG_PP = 0x2BE8, MSG_ROW_SLASH = 0x2BD4,
+       LEARN_PP = 0x196, LEARN_LABEL = 0x19B, MOVES_PP = 0x1DD, MOVES_LABEL = 0x1E1,   /* (a page's PP items, and its labels, in one order) */
+       ROW_LABEL_GAP = 5, ROW_PILL_GAP = 6, ROW_PILL_Y = 0, ROW_PILL_W = 32, ROW_PILL_H = 22, ROW_SYMBOL = 18 };
+
+void colo_summary_category(gptr window, gptr sprite, u32 move)
+{
+    move &= 0xFFFF;
+    if (!enabled() || !colo_mechanic(M_SPLIT)) return;
+    const u32 item = rd16(sprite + 6);
+    gptr label = item_sprite(window, item < MOVES_PP ? item - LEARN_PP + LEARN_LABEL : item - MOVES_PP + MOVES_LABEL);
+    if (!label) return;
+    /* the PP left ends at the "/", which is in the item's middle: "PP:" ends before two digits of it */
+    msgctrlSetValue(VALUE_NUMBER, 88);
+    const s32 slash = (s16)(GSmsgGetRect(MSG_ROW_SLASH) >> 16), number = (s16)(GSmsgGetRect(MSG_NUMBER) >> 16);
+    const s32 x = ((s16)rd16(sprite + 0x54) - slash) / 2 - number - ROW_LABEL_GAP - (s16)(GSmsgGetRect(MSG_PP) >> 16);
+    wr16(label + 0x50, (u16)((s16)rd16(sprite + 0x50) + x));
+    if (move == 0x164 || move == 0x165) return;   /* (Shadow Rush, whose type and PP the row doesn't show either, and one
+                                                   * not remembered yet) */
+    const u32 category = colo_move_category_shown(move), alpha = rd8(window + 0x8B);
+    if (getenv("COLO_MOVE_CATEGORY_LOG")) {
+        static u32 last[8];   /* (by the row's item: a page's are in a run) */
+        u32* row = &last[item & 7];
+        if (*row != (move << 4 | category)) { *row = move << 4 | category; colo_log("move category: summary: item %#x, move %u, category %u\n", item, move, category); }
+    }
+    gptr pill = pill_texture(category), symbol = symbol_texture(category);
+    if (!pill || !symbol) return;   /* (no move) */
+    const s32 px = x - ROW_PILL_GAP - ROW_PILL_W;
+    draw_pill(pill, px, ROW_PILL_Y, ROW_PILL_W, ROW_PILL_H, alpha);
+    tex_quad(window, sprite, SYMBOL_PICTURES + category, symbol, SYMBOL_TEX, SYMBOL_TEX, px + (ROW_PILL_W - ROW_SYMBOL) / 2,
+             ROW_PILL_Y + (ROW_PILL_H - ROW_SYMBOL) / 2, ROW_SYMBOL, ROW_SYMBOL, 0, SYMBOL_TEX, 0xFFFFFFu, alpha);
 }
 #endif

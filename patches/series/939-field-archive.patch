@@ -1,0 +1,54 @@
+# A fragmented heap left the Outskirt Stand shop without its map and objects in co-op.
+# Borrow port buffers for these archives if needed. A missing map cannot be searched for particle models.
+diff --git a/src/game/field_range_exact_80114CA8.c b/src/game/field_range_exact_80114CA8.c
+index 58cf991..af13cb1 100644
+--- a/src/game/field_range_exact_80114CA8.c
++++ b/src/game/field_range_exact_80114CA8.c
+@@ -49,7 +49,10 @@ u32 _unloadMsg__FPvUlUl(void* data, u32 group, u32 id);
+ void* floorReadMapPreFunc(u32 group, u32 id, u32 size) {
+     u32 total = ((size + 0x1F) & ~0x1F) + 0x60;
+     u8* archive = GSresAllocResourceAlign(total, 0x20, group, id, NULL);
+-
++    if (archive == NULL) {
++        extern void* colo_field_archive(u32 group, u32 id, u32 total);
++        archive = colo_field_archive(group, id, total);
++    }
+     if (archive == NULL) {
+         GSlogWrite(lbl_802724E8, total);
+         return NULL;
+diff --git a/src/game/gs_field_resource.c b/src/game/gs_field_resource.c
+index 2d2190c..0b39c85 100644
+--- a/src/game/gs_field_resource.c
++++ b/src/game/gs_field_resource.c
+@@ -197,6 +197,7 @@ void* floorReadParticlePostFunc(u32 resId, u32 param) {
+     u32 modelOffset;
+     void* result;
+     void* particleBank;
++    void* map;
+     FloorData* floorData;
+     SceneData* sceneData;
+     u32 i = 0;
+@@ -208,9 +209,9 @@ void* floorReadParticlePostFunc(u32 resId, u32 param) {
+                               (void*)_unloadParticles__FPvUlUl);
+         nullValue = (void*)0;
+         floorData = floorDataBiosGetCurrentPtr();
+-        sceneData = HSD_ArchiveGetPublicAddress(
+-            GSresGetResource(std093_getCurrentGroupID(), floorData->resourceFlags),
+-            lbl_802722AC);
++        map = GSresGetResource(std093_getCurrentGroupID(), floorData->resourceFlags);
++        if (map == nullValue) return nullValue;
++        sceneData = HSD_ArchiveGetPublicAddress(map, lbl_802722AC);
+         if (sceneData == nullValue) {
+             return nullValue;
+         }
+@@ -394,6 +395,10 @@ void* floorReadObjPreFunc(void* owner, u32 param, u32 alloc_size) {
+     HSDArchiveBuffer* archive = colo_player_field_buffer((u32)owner, param, total);
+     if (archive == (void*)0)
+         archive = GSresAllocResourceAlign(total, 0x20, (u32)owner, param, (void*)0);
++    if (archive == (void*)0) {
++        extern void* colo_field_archive(u32 group, u32 id, u32 total);
++        archive = colo_field_archive((u32)owner, param, total);
++    }
+     if (archive == (void*)0) {
+         GSlogWrite(lbl_80272460, total);
+         return (void*)0;

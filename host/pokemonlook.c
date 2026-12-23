@@ -40,7 +40,8 @@ static u32 national_move(u32 move) { return move >= 358 ? move - 3 : move; }
 #endif
 enum { TYPE_NONE_ = 0xFF, ITEM_GRISEOUS_ORB = 0x243, ITEM_DOUSE_DRIVE = 0x29E, ITEM_CHILL_DRIVE = 0x2A1, MOVE_SECRET_SWORD = 548 };
 
-/* the form its own nature gives it (0 none): what it holds or knows, the season, its personality */
+/* the form its own nature gives it (0 none): what it holds or knows, the season, its personality (those from its
+ * personality are in the launcher's src/battle-personality.js too) */
 static u32 natural_form(gptr pokemon, u32 national, int in_battle)
 {
     u32 item = item_number(pokemonGetStatus(pokemon, 0, 0x82, 0) & 0xFFFF), rnd = pokemonGetStatus(pokemon, 0, 0x6F, 0);

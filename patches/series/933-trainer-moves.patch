@@ -1,0 +1,13 @@
+# Difficulty's smarter trainers decide together once the game has reserved forced actions, switches and items.
+diff --git a/src/game/fight_range_exact_80233DB0.c b/src/game/fight_range_exact_80233DB0.c
+--- a/src/game/fight_range_exact_80233DB0.c
++++ b/src/game/fight_range_exact_80233DB0.c
+@@ -593,6 +593,8 @@ void fightTrainerAiSelectFightAction(u32 trainer, u32 fightType) {
+     if (selectedCount != 0) {
++        extern int colo_trainer_moves(u32, u32, u32, u32);
+         fightFloorSortFightOutPokemonPtrArySub(0, noAction, 8, 0);
++        if (selectedCount <= 2 && colo_trainer_moves(trainer, fightType, noAction[0], noAction[1])) return;
+         for (count = 0; (u16)count < selectedCount; count++) {
+             if (noAction[(u16)count] != 0) {
+                 fightTrainerAiSelectWaza(trainer, noAction[(u16)count], fightType);
+             }

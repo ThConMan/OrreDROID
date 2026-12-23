@@ -1,8 +1,8 @@
 /* Skip the level-up move prompt (COLO_SKIP_MOVE_PROMPT=1), both games: when a Pokemon that already knows four moves
  * reaches a level at which it would learn a new one, the game doesn't ask whether to forget a move for it ("... is
  * trying to learn ..."), and the Pokemon doesn't learn it: its moves stay as they are. It can still be taught the move
- * later (the Move Relearner, TMs, tutors). A Pokemon with a free move slot still learns its new move as before, with
- * its message, and nothing else changes: TMs, tutors and the relearner ask as they always have.
+ * later (Remember Moves in the Party menu, TMs, tutors). A Pokemon with a free move slot still learns its new move as before, with
+ * its message, and nothing else changes: TMs, tutors and the relearners ask as they always have.
  *
  * The game offers a level-up move in four places, each asked here before its prompt:
  *   - in battle, the level-up's script (WS_WAZAOBOE_CHECK, both games, also after Exp All's panel): the move is passed

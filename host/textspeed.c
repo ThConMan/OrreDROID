@@ -16,6 +16,10 @@
 
 enum { FAST_CHARS = 3 };
 
+#if !COLO_XD
+extern volatile u16 colo_pad_now;   /* pad.cpp: GameCube button mask (BTN_B = 0x0200) */
+#endif
+
 /* characters a step prints: 1 as the game does, more for fast, 0 for every one up to the next stop */
 s32 colo_text_chars(void)
 {
@@ -27,5 +31,9 @@ s32 colo_text_chars(void)
         else if (e && !strcmp(e, "instant")) chars = 0;
         if (chars != 1) colo_log("text speed: %s\n", e);
     }
+#if !COLO_XD
+    /* Hold B in Colosseum to fast-forward dialogue printing, as in XD. */
+    if (chars == 1 && (colo_pad_now & 0x0200)) return FAST_CHARS;
+#endif
     return chars;
 }

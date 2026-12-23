@@ -70,13 +70,29 @@ typedef struct HThread {
     u64 order;           /* FIFO among equal priorities */
     gptr stack;
     u32 stack_size;
+    int pooled;          /* its stack is OSCreateThread's: handed on (spare_locked) as its host thread ends */
     colo_jmp_buf exit_jb;   /* back to thread_main when cancelled */
+    unsigned long os_id;    /* the system's id of its thread (the stuck check's notes: beside the window's) */
 } HThread;
 
 static pthread_mutex_t L = PTHREAD_MUTEX_INITIALIZER;
 static void colo_det_poll_now(void);
 static pthread_cond_t ev_cv = PTHREAD_COND_INITIALIZER;
 static HThread threads[MAX_THREADS];
+/* The stacks of OSCreateThread's host threads that have ended, for the next ones. The game makes a thread for many
+ * short jobs: each Colosseum movie makes three (the THP reader and the video and audio decoders), and the title's
+ * attract demo plays one every three minutes. With a new 1 MiB stack apiece, a game left at the title
+ * filled the stacks' region (256 MiB) in about four hours: "low_alloc 100000 failed" (a Dec 11 report). A host thread
+ * puts its stack here as the last thing it does under L, while it still runs on it; the next OSCreateThread joins
+ * that host thread (so it has really ended) before it starts another on the stack. The guard below each stack stays. */
+typedef struct { pthread_t pt; gptr stack; } Spare;
+static Spare spares[MAX_THREADS];
+static int nspares;
+unsigned colo_threads_made, colo_thread_stacks_made;
+static void spare_locked(gptr stack)
+{
+    if (stack && nspares < MAX_THREADS) spares[nspares++] = (Spare){ pthread_self(), stack };
+}
 static int nthreads;
 static HThread* cur;
 static u64 order_ctr;
@@ -150,7 +166,9 @@ gptr colo_low_alloc(u32 size)
     pthread_mutex_lock(&L);
     gptr a = low_next; low_next += size + 0x10000;
     pthread_mutex_unlock(&L);
-    if ((u64)a + size > COLO_LOW_END) colo_fatal("low_alloc: the game's region %x-%x is full (%#x bytes wanted at %x)", COLO_LOW_BASE, COLO_LOW_END, size, a);
+    if ((u64)a + size > COLO_LOW_END)
+        colo_fatal("low_alloc %x failed: the game's thread stack region %x-%x is full after %u game threads (%u stacks made for "
+                   "them; the rest is the port's buffers)", size, COLO_LOW_BASE, COLO_LOW_END, colo_threads_made, colo_thread_stacks_made);
 #ifdef __APPLE__
     /* the region is reserved (colo_macos_load_game); what is not handed out stays a guard */
     int ok = mprotect(G(a), size, PROT_READ | PROT_WRITE) == 0;
@@ -161,7 +179,8 @@ gptr colo_low_alloc(u32 size)
     if (!ok) {
         int err = errno;
         colo_crash_mark(a, size);   /* the report shows what is in the way */
-        colo_fatal("low_alloc %x failed: %#x bytes, %#x already used from %x: %s", a, size, a - COLO_LOW_BASE, COLO_LOW_BASE, strerror(err));
+        colo_fatal("low_alloc %x failed: %#x bytes, %#x already used from %x (%u game threads, %u stacks): %s", a, size,
+                   a - COLO_LOW_BASE, COLO_LOW_BASE, colo_threads_made, colo_thread_stacks_made, strerror(err));
     }
     return a;
 }
@@ -235,6 +254,15 @@ static void deliver_locked(void);
 int alarm_due(void);
 
 /* ---------------------------------------------------------------- scheduling */
+#ifdef _WIN32
+extern unsigned long colo_os_thread_id(void);   /* win32.c */
+#elif defined(__APPLE__)
+static unsigned long colo_os_thread_id(void) { uint64_t id = 0; pthread_threadid_np(NULL, &id); return (unsigned long)id; }
+#else
+#include <sys/syscall.h>
+static unsigned long colo_os_thread_id(void) { return (unsigned long)syscall(SYS_gettid); }
+#endif
+
 static HThread* find(gptr g)
 {
     for (int i = 0; i < nthreads; i++)
@@ -547,8 +575,10 @@ static void* thread_main(void* p)
 #if COLO_ANDROID
     t->tid = gettid();
 #endif
+    t->os_id = colo_os_thread_id();
     pthread_mutex_lock(&L);
     if (colo_setjmp(t->exit_jb)) {   /* cancelled (wait_turn): the slot is free once this thread is gone */
+        spare_locked(self->pooled ? self->stack : 0);
         self->state = 0;
         pthread_mutex_unlock(&L);
         return NULL;
@@ -604,8 +634,18 @@ int OSCreateThread(gptr thread, gptr func, gptr param, gptr stack, u32 stackSize
     HThread* t = new_thread(thread, func, param, prio, attr);
     t->state = TS_READY; t->suspend = 1;
     t->stack_size = 1u << 20;
+    t->pooled = 1;
+    colo_threads_made++;
+    Spare spare = { 0 };
+    if (nspares) spare = spares[--nspares];
     pthread_mutex_unlock(&L);
-    t->stack = colo_low_alloc(t->stack_size);
+    if (spare.stack) {
+        pthread_join(spare.pt, NULL);   /* it has ended, or is a step from it: nothing runs on the stack any more */
+        t->stack = spare.stack;
+    } else {
+        t->stack = colo_low_alloc(t->stack_size);
+        colo_thread_stacks_made++;
+    }
     wr16(thread + 0x2CA, attr); wr32(thread + 0x2D4, (u32)prio);
     wr32(thread + 0x304, stack); wr32(thread + 0x308, stack - stackSize);
     guest_sync(t);
@@ -704,11 +744,15 @@ void OSExitThread(u32 val)
     HThread* me = self;
     me->exitval = val;
     me->state = TS_MORIBUND;
+    /* (taken now: once it is moribund and reschedule lets go of L, a join can free the slot for another thread) */
+    const gptr stack = me->pooled ? me->stack : 0;
+    me->pooled = 0;
     guest_sync(me);
     wake_queue_locked(me->guest + 0x2E8);
     if (cur == me) cur = NULL;
     reschedule();
-    if (me->detached) me->state = 0;
+    if (me->detached && me->state == TS_MORIBUND) me->state = 0;   /* (not the slot's next thread's) */
+    spare_locked(stack);
     pthread_mutex_unlock(&L);
 #ifdef _WIN32
     colo_thread_exit();
@@ -952,6 +996,7 @@ static void* boot_main(void* p)
 #if COLO_ANDROID
     self->tid = gettid();
 #endif
+    t->os_id = colo_os_thread_id();
     pthread_mutex_lock(&L);
     cur = t; t->state = TS_RUNNING;
     pthread_mutex_unlock(&L);
@@ -997,8 +1042,8 @@ static int colo_thread_pc_sp(pthread_t t, u64* pc, u64* sp)
     sigaction(SIGRTMIN + 5, &sa, NULL);
     sig_done = 0;
     if (pthread_kill(t, SIGRTMIN + 5)) return 0;
-    for (int i = 0; i < 200 && !__atomic_load_n(&sig_done, __ATOMIC_SEQ_CST); i++) { struct timespec w = {0, 5000000}; nanosleep(&w, NULL); }
-    if (!sig_done) return 0;
+    for (int i = 0; i < 60 && !__atomic_load_n(&sig_done, __ATOMIC_SEQ_CST); i++) { struct timespec w = {0, 5000000}; nanosleep(&w, NULL); }
+    if (!sig_done) return -1;
     *pc = sig_pc; *sp = sig_sp;
     return 1;
 }
@@ -1020,19 +1065,29 @@ static int gl_thread_pc_sp(u64* pc, u64* sp)
     return colo_thread_pc_sp((pthread_t)t, pc, sp);
 #endif
 }
-static void stuck_report(int seconds, int ever_read)
+enum { STUCK_NEVER_READ, STUCK_STOPPED, STUCK_WINDOWS_HUNG };
+/* why a thread's registers weren't read, for the report: colo_thread_pc_sp's -1 */
+static const char* not_stopped(int r)
+{
+    return r < 0 ? " (it didn't stop to be looked at: it is inside a system call, the graphics driver's or the window system's)" : "";
+}
+static void stuck_report(int seconds, int kind)
 {
     char d[300];
     /* (nothing here takes L: the stopped thread may hold it) */
     HThread* c = cur;
-    /* the GL thread's registers first: describing the game thread's stack takes a second or two, and a wait may be
-     * over by then */
-    u64 gl_pc = 0, gl_sp = 0;
+    /* the first word before anything that may wait: reading a thread's registers waits for it to stop (bounded, see
+     * win32.c colo_handle_pc_sp: Stable 0.7.1's report waited there first and said nothing) */
     const double gl_wait = sms_gx_gl_wait_now();
-    const int gl_where = gl_wait > 0 && gl_thread_pc_sp(&gl_pc, &gl_sp);
-    if (ever_read) colo_log("stuck check: the game hasn't read the controller for %d s, so its main loop has stopped. For a bug report:\n", seconds);
-    else colo_log("stuck check: the game hasn't read its controllers once in the %d s since it started, so it stopped on its "
-                  "way in. For a bug report:\n", seconds);
+    if (kind == STUCK_STOPPED) colo_log("stuck check: the game hasn't read the controller for %d s, so its main loop has stopped. For a bug report:\n", seconds);
+    else if (kind == STUCK_NEVER_READ) colo_log("stuck check: the game hasn't read its controllers once in the %d s since it started, so it stopped on its "
+                                                 "way in. For a bug report:\n", seconds);
+    else colo_log("windows check: Windows takes the game's window as not responding, and the game last read its controllers %d s "
+                  "ago. For a bug report:\n", seconds);
+    /* then the GL thread's registers: describing the game thread's stack takes a second or two, and a wait may be over
+     * by then */
+    u64 gl_pc = 0, gl_sp = 0;
+    const int gl_where = gl_wait > 0 ? gl_thread_pc_sp(&gl_pc, &gl_sp) : 0;
     colo_log("  thread %08x has the turn; interrupts %s; %s; %d pending, %u retraces waiting; scheduler %s; a completion %s\n",
              c ? c->guest : 0, c && c->ie ? "on" : "off", in_interrupt ? "in an interrupt" : "no interrupt running", pending,
              retrace_pending, sched_disabled ? "off" : "on", async_busy ? "running beside" : "not running");
@@ -1045,13 +1100,15 @@ static void stuck_report(int seconds, int ever_read)
                  t->prio, t->ie ? "on" : "off", t->suspend, t->waitq, t->func ? colo_fn_name(t->func) : "(boot)");
     }
     u64 pc = 0, sp = 0;
-    if (c && colo_thread_pc_sp(c->pt, &pc, &sp)) {
+    const int where = c ? colo_thread_pc_sp(c->pt, &pc, &sp) : 0;
+    if (where > 0) {
         colo_log("  where thread %08x is (innermost first; some are stale):\n", c->guest);
         colo_log_stack_scan(pc, sp, 32);
-    }
+    } else if (where < 0) colo_log("  where thread %08x is: not known%s\n", c->guest, not_stopped(where));
     if (gl_wait > 0) {
-        colo_log("  the game's thread has waited %.1f s for the GL thread (which makes the graphics driver's calls)\n", gl_wait);
-        if (gl_where) {
+        colo_log("  the game's thread has waited %.1f s for the GL thread (which makes the graphics driver's calls)%s%s\n", gl_wait,
+                 gl_where < 0 ? "; where the GL thread is: not known" : "", not_stopped(gl_where));
+        if (gl_where > 0) {
             colo_log("  where the GL thread was then (innermost first; some are stale):\n");
             colo_log_stack_scan(gl_pc, gl_sp, 32);
         }
@@ -1087,26 +1144,141 @@ static volatile sig_atomic_t report_asked;
 #ifndef _WIN32
 static void ask_report(int sig) { (void)sig; report_asked = 1; }
 #endif
+/* The checks' first word: what they see, written with nothing any other thread can hold (host/crash.c colo_rawfmt and
+ * colo_hang_raw: no C library lock, no lock of the game's), before anything goes through the log, which does take
+ * them. Three XD reports (fd616db4 Dec 6, 69b7a2d6 Dec 9, 28f45785 Dec 11, the last with the 3 s checks) closed as Not
+ * Responding with nothing from any check and no hang file. */
+extern void colo_hang_open(void);
+extern int colo_hang_raw(const char* s);
+extern size_t colo_rawfmt(char* o, size_t n, const char* fmt, ...);
+extern unsigned long sms_gx_window_thread(void);
+extern u32 colo_retrace_count(void);
+extern void* sms_gx_window_native(void);
+extern int colo_crash_reporting(unsigned long* thread, unsigned* ms);   /* host/crash.c */
+#ifdef _WIN32
+extern int colo_win32_windows(char* out, size_t n);   /* win32.c: the game's windows, and how many Windows takes as hung */
+extern int colo_win32_window_hung(void* hwnd);
+#else
+static int colo_win32_windows(char* out, size_t n) { if (n) out[0] = 0; return -1; }
+static int colo_win32_window_hung(void* hwnd) { (void)hwnd; return 0; }
+#endif
+enum { J_SAY, J_WINDOW, J_STUCK, J_HUNG, J_LOG, J_WINDOWS };   /* the speaker's jobs (below) */
+static void speak(int kind, int tee, int a, int b, double x, const char* text);
+static void raw_state(const char* what, double still, double quiet, u32 r)
+{
+    char b[2000];
+    HThread* c = cur;
+    size_t at = colo_rawfmt(b, sizeof b, "%s: %.1f s since the last controller read (%u reads, retrace %u); ", what, still, r,
+                            colo_retrace_count());
+    if (quiet >= 0) at += colo_rawfmt(b + at, sizeof b - at, "the window's thread (%lu) took its messages %.1f s ago; ",
+                                      sms_gx_window_thread(), quiet);
+    else at += colo_rawfmt(b + at, sizeof b - at, "no window that took its messages yet; ");
+    at += colo_rawfmt(b + at, sizeof b - at, "thread %08x has the turn (system thread %lu), interrupts %s, %s; %d pending, %u "
+                      "retraces waiting", c ? c->guest : 0, c ? c->os_id : 0ul, c && c->ie ? "on" : "off",
+                      in_interrupt ? "in an interrupt" : "no interrupt running", pending, retrace_pending);
+    unsigned long rt; unsigned rms;
+    if (colo_crash_reporting(&rt, &rms))
+        at += colo_rawfmt(b + at, sizeof b - at, "; a crash report has been under way %u ms, on system thread %lu", rms, rt);
+    colo_rawfmt(b + at, sizeof b - at, "\n");
+    colo_hang_raw(b);
+    /* then the game's windows as Windows sees them, the speaker's (EnumWindows takes the heap's lock) */
+    speak(J_WINDOWS, 0, 0, 0, 0, NULL);
+}
+
+/* The speaker: what the checks say through the log and the C library (stuck_report, the window's reasons, the log
+ * check's lines), on a thread of its own. Those take locks a stopped thread may hold (stderr's, the hang file's, the
+ * C library's), so the checks (stuck_thread) only decide, write their first word (raw_state) and hand the rest over
+ * here: should the speaker wait forever, the checks go on looking and noting. */
+typedef struct { int kind, tee, a, b; double x; char text[400]; } SpeakJob;
+static SpeakJob speak_jobs[16];
+static volatile u32 speak_put, speak_took;
+static void speak(int kind, int tee, int a, int b, double x, const char* text)
+{
+    const u32 put = __atomic_load_n(&speak_put, __ATOMIC_ACQUIRE);
+    if (put - __atomic_load_n(&speak_took, __ATOMIC_ACQUIRE) >= 16) return;   /* (the speaker is stuck: the raw notes stand) */
+    SpeakJob* j = &speak_jobs[put % 16];
+    j->kind = kind; j->tee = tee; j->a = a; j->b = b; j->x = x;
+    size_t i = 0;
+    if (text) for (; text[i] && i + 1 < sizeof j->text; i++) j->text[i] = text[i];
+    j->text[i] = 0;
+    __atomic_store_n(&speak_put, put + 1, __ATOMIC_RELEASE);
+}
+static void* speaker_thread(void* p)
+{
+    (void)p;
+    char why[900], wins[1000];
+    for (;;) {
+        struct timespec w = {0, 50000000}; nanosleep(&w, NULL);
+        while (__atomic_load_n(&speak_took, __ATOMIC_ACQUIRE) != __atomic_load_n(&speak_put, __ATOMIC_ACQUIRE)) {
+            const SpeakJob* j = &speak_jobs[speak_took % 16];
+            colo_log_tee(j->tee);
+            switch (j->kind) {
+            case J_SAY: colo_log("%s", j->text); break;
+            case J_WINDOWS:
+                if (colo_win32_windows(wins, sizeof wins) >= 0) { char b[1100]; colo_rawfmt(b, sizeof b, "  windows: %s\n", wins); colo_hang_raw(b); }
+                break;
+            case J_WINDOW:
+                sms_gx_window_quiet(why, sizeof why);
+                colo_log("window check: the game runs (it reads its controllers) but its window hasn't taken its messages "
+                         "for %.0f s, so Windows takes it as Not Responding. For a bug report: %s\n", j->x, why);
+                break;
+            case J_STUCK: {
+                stuck_report(j->a, j->b);
+                const double q = sms_gx_window_quiet(why, sizeof why);
+                if (j->x > 0) colo_log("  window: %s, so Windows takes it as Not Responding\n", why);
+                else if (q >= 0) colo_log("  window: %s\n", why);
+                break;
+            }
+            case J_HUNG:
+                colo_win32_windows(wins, sizeof wins);
+                colo_log("windows check: %s\n", wins);
+                if (j->b) {
+                    stuck_report(j->a, STUCK_WINDOWS_HUNG);
+                    if (sms_gx_window_quiet(why, sizeof why) >= 0) colo_log("  window: %s\n", why);
+                }
+                break;
+            case J_LOG: {
+                const double q = sms_gx_window_quiet(why, sizeof why);
+                hang_note("log check: a line the game logged has waited %.0f s to be written: what reads the game's output "
+                          "(the launcher) has stopped taking it, and each of the game's threads that logs waits for it. The "
+                          "game %s its controllers.\n", j->x, j->a ? "still reads" : "has stopped reading");
+                if (q >= 0) hang_note("  window: %s\n", why);
+                colo_hang_recent(60);
+                break;
+            }
+            }
+            colo_log_tee(0);
+            __atomic_store_n(&speak_took, speak_took + 1, __ATOMIC_RELEASE);
+        }
+    }
+    return NULL;
+}
+
 static void* stuck_thread(void* p)
 {
     /* Windows calls a window Not Responding after 5 s without its messages taken, and a player who has been pressing
      * on a frozen game closes it from there at once: a report has to be out before that. These look four times a
      * second and speak at quiet_limit, 3 s. Until Dec 9 they looked once a second and the stuck check spoke at 5 s of
      * the window quiet as counted in whole seconds, 6 or 7 s after the game stopped, too late for the player reports
-     * below. never_limit: before the game's first controller read, a start with no window to go quiet (or none yet). */
+     * below. never_limit: before the game's first controller read, a start with no window to go quiet (or none yet).
+     * Nothing here takes a lock: each look reads atomics (the window's state as sms_gx keeps it, no text made), a
+     * note's first word is raw_state's, and the log's lines are the speaker's. */
     const int limit = (int)(intptr_t)p, quiet_limit = limit < 3 ? limit : 3, never_limit = 6 * limit;
 #ifdef _WIN32
     const int window_check = 1;
 #else
     const int window_check = getenv("COLO_WINDOW_CHECK") && atoi(getenv("COLO_WINDOW_CHECK")) > 0;
 #endif
-    u32 last = 0; int logged = 0, window_noted = 0, log_noted = 0;
+    u32 last = 0; int logged = 0, window_noted = 0, log_noted = 0, alive_noted = 0, hung_noted = 0, looks = 0;
     double changed = stuck_now();   /* when the game last read its controllers (at first, when it started) */
-    char why[900];
+    char line[400], wins[1000];
+    colo_hang_open();
+    colo_win32_windows(wins, sizeof wins);   /* (on Windows: this thread's first user32 call, here and not in a hang) */
     colo_log_probe_start();
 #ifndef _WIN32
     signal(SIGUSR2, ask_report);
 #endif
+    { pthread_t sp; pthread_create(&sp, NULL, speaker_thread, NULL); }
     while (!colo_quit) {
         struct timespec w = {0, 250000000}; nanosleep(&w, NULL);
         const double now = stuck_now();
@@ -1117,39 +1289,49 @@ static void* stuck_thread(void* p)
             stuck_report(0, 1);
         }
         if (colo_away || colo_background) { changed = now; continue; }   /* (the phone's launcher is over it: touch.c) */
+        const double blocked = colo_log_blocked();
+        const int tee = blocked > 1 ? 2 : 1;   /* (with the log's output waiting, the lines go to the hang file alone) */
         if (r != last) {
-            if (logged && last) colo_log("stuck check: the game read the controller again, after %.0f s\n", now - changed);
-            else if (logged) colo_log("stuck check: the game read its controllers at last, %.0f s after it started\n", now - changed);
+            if (logged) {
+                colo_rawfmt(line, sizeof line, last ? "stuck check: the game read the controller again, after %.1f s\n"
+                                                    : "stuck check: the game read its controllers at last, %.1f s after it started\n", now - changed);
+                colo_hang_raw(line);
+                speak(J_SAY, 0, 0, 0, 0, line);
+            }
             last = r; changed = now; logged = 0;
         }
         const double still = now - changed;
         const int reading = r && still < 1;   /* the game read its controllers this last second */
-        const double blocked = colo_log_blocked();
+        const double quiet = window_check ? sms_gx_window_quiet(NULL, 0) : -1;
+        /* Windows' own view, once a second: the game's window, if Windows takes it as not responding, whatever the
+         * game's threads seem to do */
+        const int hung = ++looks % 4 ? hung_noted : colo_win32_window_hung(sms_gx_window_native());
+        /* checks alive: once a session, the first time the controllers or the window look odd, so a report whose
+         * checks never said more shows that they were looking */
+        if (!alive_noted && ((r && still >= 2) || quiet >= 2 || hung)) {
+            alive_noted = 1;
+            raw_state("checks alive", still, quiet, r);
+            colo_rawfmt(line, sizeof line, "checks alive: %.1f s since the last controller read, the window quiet %.1f s%s\n", still,
+                        quiet, hung ? ", Windows takes the game's window as not responding" : "");
+            speak(J_SAY, 0, 0, 0, 0, line);
+        }
         if (blocked >= quiet_limit && !log_noted) {
             log_noted = 1;
-            const double quiet = sms_gx_window_quiet(why, sizeof why);
-            hang_note("log check: a line the game logged has waited %.0f s to be written: what reads the game's output (the "
-                      "launcher) has stopped taking it, and each of the game's threads that logs waits for it. The game %s "
-                      "its controllers.\n", blocked, reading ? "still reads" : "has stopped reading");
-            if (quiet >= 0) hang_note("  window: %s\n", why);
-            colo_hang_recent(60);
+            raw_state("log check", still, quiet, r);
+            speak(J_LOG, 0, reading, 0, blocked, NULL);
         } else if (log_noted && blocked == 0) {
             log_noted = 0;
-            colo_log_tee(1);
-            colo_log("log check: the game's log is written again\n");
-            colo_log_tee(0);
+            speak(J_SAY, 1, 0, 0, 0, "log check: the game's log is written again\n");
         }
-        /* (with the log's output waiting, these lines go to the hang file alone) */
-        colo_log_tee(blocked > 1 ? 2 : 1);
-        const double quiet = window_check ? sms_gx_window_quiet(why, sizeof why) : -1;
         if (window_check) {
             if (quiet >= quiet_limit && reading && !window_noted) {
                 window_noted = 1;
-                colo_log("window check: the game runs (it reads its controllers) but its window hasn't taken its messages "
-                         "for %.0f s, so Windows takes it as Not Responding. For a bug report: %s\n", quiet, why);
+                raw_state("window check", still, quiet, r);
+                speak(J_WINDOW, tee, 0, 0, quiet, NULL);
             } else if (window_noted && quiet >= 0 && quiet < 1) {
                 window_noted = 0;
-                colo_log("window check: the window takes its messages again\n");
+                colo_hang_raw("window check: the window takes its messages again\n");
+                speak(J_SAY, tee, 0, 0, 0, "window check: the window takes its messages again\n");
             }
         }
         /* The main loop has stopped: at `limit`, or at quiet_limit when its window is that quiet too, as nothing else
@@ -1163,11 +1345,21 @@ static void* stuck_thread(void* p)
         const int due = r ? still >= limit : still >= never_limit, quiet_too = still >= quiet_limit && quiet >= quiet_limit;
         if (!logged && (due || quiet_too)) {
             logged = 1;
-            stuck_report((int)(still + 0.5), r != 0);
-            if (quiet_too) colo_log("  window: %s, so Windows takes it as Not Responding\n", why);
-            else if (window_check ? quiet >= 0 : sms_gx_window_quiet(why, sizeof why) >= 0) colo_log("  window: %s\n", why);
+            raw_state("stuck check", still, quiet, r);
+            speak(J_STUCK, tee, (int)(still + 0.5), r ? STUCK_STOPPED : STUCK_NEVER_READ, quiet_too ? 1 : 0, NULL);
         }
-        colo_log_tee(0);
+        /* Windows takes the game's window as hung while nothing above has spoken: the game reads its controllers and its
+         * window's thread pumps, as far as the game can tell */
+        if (hung && !hung_noted) {
+            hung_noted = 1;
+            raw_state("windows check: Windows takes the game's window as not responding", still, quiet, r);
+            speak(J_HUNG, tee, (int)(still + 0.5), !logged, 0, NULL);
+            logged = 1;
+        } else if (hung_noted && !(looks % 4) && !hung) {
+            hung_noted = 0;
+            colo_hang_raw("windows check: Windows takes the game's window as answering again\n");
+            speak(J_SAY, tee, 0, 0, 0, "windows check: Windows takes the game's window as answering again\n");
+        }
     }
     return NULL;
 }

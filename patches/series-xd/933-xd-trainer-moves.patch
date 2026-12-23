@@ -1,0 +1,24 @@
+# Difficulty's smarter trainers decide together for the Pokemon left after fixed actions, items and switches, before trainer-specific combos.
+diff --git a/src/game/pxdvs/app/fight/fightTrainerAi.cpp b/src/game/pxdvs/app/fight/fightTrainerAi.cpp
+--- a/src/game/pxdvs/app/fight/fightTrainerAi.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainerAi.cpp
+@@ -3494,3 +3494,5 @@
+ void fightTrainerAiSelectFightActionWaza(FIGHT_TRAINER* trainer, FightOutPokemon* pokemon, void* target);
++int colo_trainer_plans(void);
++int colo_trainer_moves(FIGHT_TRAINER*, void*, FightOutPokemon*, FightOutPokemon*);
+
+ void fightTrainerAiSelectFightAction(FIGHT_TRAINER* trainer, void* target) {
+@@ -3554,4 +3556,4 @@
+     }
+-    if (count) {
++    if (count && !colo_trainer_plans()) {
+         fightAiCombo_Act(trainer, list, (u16)count, target);
+     }
+@@ -3566,6 +3568,7 @@
+     if (count) {
+         fightFloorSortFightOutPokemonPtrArySub(0, list, 8, 0);
++        if (count <= 2 && colo_trainer_moves(trainer, target, list[0], list[1])) return;
+         for (i = 0; i < count; i++) {
+             if (list[i]) {
+                 fightTrainerAiSelectFightActionWaza(trainer, list[i], target);
+             }

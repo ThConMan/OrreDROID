@@ -1,0 +1,20 @@
+# A Pokemon's nature a mint gave it (host/mints.c): pokemonGetStatus's 0xBF, the nature every part of the game reads (its
+# stats, the summary, purification's rates), asks colo_pokemon_nature, which gives that one instead of the personality's,
+# so the personality (and the size, gender, shininess and Wurmple's evolution it decides) stays as it was.
+diff --git a/src/game/pokemon_get_status_exact_8012640C.c b/src/game/pokemon_get_status_exact_8012640C.c
+index ede3133..b27e1a3 100644
+--- a/src/game/pokemon_get_status_exact_8012640C.c
++++ b/src/game/pokemon_get_status_exact_8012640C.c
+@@ -536,9 +536,10 @@ u32 pokemonGetStatus(u8* obj, u32 id, u32 selector, u32 d)
+     case 0xBD: return (u32)(u16)pokemonBiosGetPara1Amari(obj);
+     case 0xBE: return (u32)(u16)pokemonBiosGetAmari(obj);
+ 
+-    case 0xBF: { /* nature = personality % 25 */
++    case 0xBF: { /* nature = personality % 25, or the one a mint gave it */
++        extern u32 colo_pokemon_nature(void* pokemon, u32 natural);   /* port: host/mints.c */
+         u32 pv = pokemonGetStatus(obj, 0, 0x6F, 0);
+-        return (u32)(u8)(pv % 25);
++        return (u32)(u8)colo_pokemon_nature(obj, pv % 25);
+     }
+ 
+     case 0xC0: return pokemonGetLevelFromExp(obj);

@@ -214,6 +214,18 @@ static int open_as(int h)
     return 1;
 }
 
+/* Player 2 away. A hero's field model (FIELD_ID) is one resource, which player 1's hero draws from too when it is the
+ * same hero: their person is under Michael's id (floorOpenObject gives the hero's model in its place,
+ * colo_player_object), so the people code counted player 2 alone as using it and freed it with them, from under player
+ * 1, who then drew freed textures (report 05924730, Dec 16, Beta: player 2 went through the heroes to player 1's, then
+ * on, and HSD_TObjSetup panicked at tobj.c:1790 a few seconds later). That one stays loaded for player 1. */
+static void close_p2(void)
+{
+    const int shared = hero >= 0 && hero != MICHAEL && hero == colo_xd_player_hero();
+    peopleClose(P2_GROUP, P2_ID, shared ? 0 : 1);
+    if (shared && logging()) colo_log("coop: player 2 closed, leaving %s's model to player 1\n", NAMES[hero]);
+}
+
 static void open_p2(void)
 {
     if (!joined || p2_open() || !field_floor() || fightIsFight() || !hero_model()) return;
@@ -231,7 +243,7 @@ static void join(int on)
     joined = on;
     colo_log("coop: player 2 %s @%u\n", on ? "joined" : "left", VIGetRetraceCount());
     if (on) { notice("Player 2 joined"); open_p2(); }
-    else { if (p2_open()) peopleClose(P2_GROUP, P2_ID, 1); notice("Player 2 left"); }
+    else { if (p2_open()) close_p2(); notice("Player 2 left"); }
 }
 
 static void switch_hero(void)
@@ -244,7 +256,7 @@ static void switch_hero(void)
     int next = pick_hero();
     do next = (next + 1) % NHEROES; while (!colo_xd_coop_has_hero(next) && next != hero);
     if (next == hero) return;
-    peopleClose(P2_GROUP, P2_ID, 1);
+    close_p2();
     if (!open_as(next)) { open_as(hero); next = hero; }
     hero = next;
     setv(vec(10), p); peopleSetPos(P2_GROUP, P2_ID, vec(10));
@@ -530,7 +542,7 @@ void colo_xd_coop_field(void)
     }
     if (was_online) {
         was_online = 0;
-        if (p2_open()) peopleClose(P2_GROUP, P2_ID, 1);
+        if (p2_open()) close_p2();
         joined = 0;
         hero = saved_hero;
     }
@@ -605,13 +617,13 @@ static void online_field(void)
     colo_netcoop_field(free && hm, me, myrot[1], colo_xd_player_hero(), (int)fightIsFight(), hero_work ? rdf32(hero_work + 0x28) : 0.0f);
     u32 floor; f32 p[3], r; int h, fl;
     if (!colo_netcoop_remote(&floor, p, &r, &h, &fl) || !field_floor() || fightIsFight() || !hm || floor != GSfloorGetCurrent()) {
-        if (p2_open()) peopleClose(P2_GROUP, P2_ID, 1);
+        if (p2_open()) close_p2();
         joined = 0;
         return;
     }
     if (h < 0 || h >= NHEROES || !colo_xd_coop_has_hero(h)) h = MICHAEL;
     if (h != hero || !p2_open()) {
-        if (p2_open()) peopleClose(P2_GROUP, P2_ID, 1);
+        if (p2_open()) close_p2();
         hero = h; joined = 1;
         if (!open_as(h)) return;
         setv(vec(2), p); peopleSetPos(P2_GROUP, P2_ID, vec(2));
@@ -701,12 +713,18 @@ int colo_xd_test_script_fade;   /* (warp.c's test battle :scriptfade: this battl
 extern void fadeSet(s32 type, f32 time);
 u32 __wrap_fightEncount(u32 id)
 {
-    extern void colo_netcoop_battle_starts(u32 id);
+    extern s32 colo_netcoop_battle_starts(u32 id);
     extern int colo_netcoop_battle_induced(void);
     const int test_script = colo_xd_test_script_fade;
     colo_xd_test_script_fade = 0;
     if (test_script) GSflagSet(FLAG_NO_FADE_IN, 1);
-    colo_netcoop_battle_starts(id & 0xFFFF);
+    const s32 again = colo_netcoop_battle_starts(id & 0xFFFF);
+    if (again >= 0) {   /* (online co-op: a battle together met again before the other game's script's changes came) */
+        extern void fightSetFightResultId(u16 id);
+        fightSetFightResultId((u16)again);
+        if (test_script) GSflagSet(FLAG_NO_FADE_IN, 0);
+        return (u32)again;
+    }
     /* A battle this game went into because the other's began (online co-op) has no script here to show the field again
      * after it. A script that does that itself sets FLAG_NO_FADE_IN before its battle (scriptEncount, for a battle a
      * scene goes on from), and the flag came here with the rest of the other game's save: fightEncount left the screen

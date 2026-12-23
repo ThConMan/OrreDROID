@@ -27,6 +27,7 @@
  *   SPCH  The game's own Pokemon's later base stats and hidden abilities (host/species.c).
  *   SPEX  The game's own Pokemon's later base experience (host/species.c).
  *   MORE  Evolutions and level-up moves past a row's 5 and 20 (host/evolutions.c).
+ *   EGGS  Egg Moves by National number for the relearner (host/evolutions.c).
  *   FROW  The forms with rows of their own, which a save keeps as their base species and form (host/formids.c).
  *
  * Each Pokemon is a species of its own: one of the 25 rows of common_rel's species table that retail leaves empty
@@ -55,13 +56,13 @@
 
 enum {
     MAGIC = 0x43504B4D /* CPKM */, VERSION = 2, TAG_SPEC = 0x53504543, TAG_MOVE = 0x4D4F5645, TAG_MECH = 0x4D454348, TAG_ROWS = 0x524F5753, TAG_CRYS = 0x43525953,
-    TAG_FORM = 0x464F524D, TAG_FFAC = 0x46464143, TAG_FBOX = 0x46424F58, TAG_LOOK = 0x4C4F4F4B, TAG_TYPE = 0x54595045, TAG_SPCH = 0x53504348, TAG_SPEX = 0x53504558, TAG_MORE = 0x4D4F5245, TAG_FROW = 0x46524F57,
+    TAG_FORM = 0x464F524D, TAG_FFAC = 0x46464143, TAG_FBOX = 0x46424F58, TAG_LOOK = 0x4C4F4F4B, TAG_TYPE = 0x54595045, TAG_SPCH = 0x53504348, TAG_SPEX = 0x53504558, TAG_MORE = 0x4D4F5245, TAG_EGGS = 0x45474753, TAG_FROW = 0x46524F57,
     MAX_PACKED = 2048, FIRST_ID = 252, LAST_ID = 276, RETAIL_SPECIES = 413, EGG = 412,
     SPECIES_SIZE = 0x11C, SP_VOICE = 0x0E, SP_NAME = 0x18, SP_PKX = 0x2C, SP_FACE = 0x10C, FACE_STEP = 8,
     FACE_ROW = 8, FACE_NORMAL = 0x40000000, FACE_SHINY = 0xC0000000u, MOVE_ROW = 0x38, MV_NAME = 0x20, MV_DOC = 0x2C,
     MSG_GROUP = 0x7C5, DOC_GROUP = 0x7CF, MSG_MOVE_NAME = 0x10000, MSG_MOVE_DOC = 0x20000, FIRST_HANDLE = 0xF00,
     A_MODEL = 0, A_MODEL_SHINY, A_BODY, A_BODY_SHINY, A_FACE, A_FACE_SHINY, ASSETS,
-    PKX_TYPE = 0xF, RECORD = 0x50,
+    PKX_TYPE = 0xF, RECORD = 0x50, UNOWN = 0xC9,
     MODEL_ROWS = 417 /* the model table's (lbl_80478CD0) */, MODEL_ALIAS = 0x8000,
     /* A later generation's Pokemon without a model of its own (its source not chosen, or not made yet: the launcher's
      * Pokemon models) is Substitute's doll, the model table's row 413, which colo_pack_model leaves to the game's own
@@ -72,6 +73,10 @@ enum {
 #define SPECIES_TABLE 0x80478F94u
 #define MODEL_TABLE 0x80370BD0u          /* the model table: {group, resource, -} by model id (lbl_80370BD0) */
 #define MODEL_TABLE_COUNT 0x80478CD0u    /* its rows (lbl_80478CD0) */
+#define UNOWN_TABLE 0x80374E40u          /* lbl_80374E40: Unown's letters' {group, resource}, lbl_80478CF0 of them */
+#define UNOWN_COUNT 0x80478CF0u
+#define RARE_TABLE 0x80374F20u           /* lbl_80374F20: the shiny models of their own, {model id, -, group, resource} */
+#define RARE_COUNT 0x80478CF8u
 #define SPECIES_COUNT 0x80478F90u
 #define MOVE_TABLE 0x80478DFCu
 #define MOVE_COUNT 0x80478DF8u
@@ -228,6 +233,7 @@ static int read_file(const char* path)
     extern void colo_species_load(const u8* d, u32 n);
     extern void colo_species_exp_load(const u8* d, u32 n);
     extern void colo_form_rows_load(const u8* d, u32 n);
+    extern void colo_eggs_load(const u8* d, u32 n);
     extern void colo_more_load(const u8* d, u32 n);
     extern void colo_evolutions_load(const u8* d, u32 n);
     extern void colo_pack_cries_load(const u8* d, u32 n);
@@ -261,6 +267,7 @@ static int read_file(const char* path)
         if (tag == TAG_SPCH) colo_species_load(d, size);
         if (tag == TAG_SPEX) colo_species_exp_load(d, size);
         if (tag == TAG_FROW) colo_form_rows_load(d, size);
+        if (tag == TAG_EGGS) colo_eggs_load(d, size);
         if (tag == TAG_MORE) colo_more_load(d, size);
         if (tag == TAG_ROWS) colo_evolutions_load(d, size);
         if (tag == TAG_CRYS) colo_pack_cries_load(d, size);
@@ -752,7 +759,14 @@ static void make_row(Packed* p, int index, u8* row)
 }
 
 /* The voice a species' row has from the launcher: its base's, for host/packcries.c */
-static u16 launcher_voice(u32 species) { Packed* p = pack_of(species); return p ? be16(p->row + SP_VOICE) : 0; }
+static u16 launcher_voice(u32 species)
+{
+    Packed* p = pack_of(species);
+    if (p) return be16(p->row + SP_VOICE);
+    /* A Mega form of a disc species has no pack row. Its base voice is on the disc. */
+    gptr table = rd32(SPECIES_TABLE), count = rd32(SPECIES_COUNT);
+    return table && count && species < rd32(count) ? rd16(table + species * SPECIES_SIZE + SP_VOICE) : 0;
+}
 
 void colo_pokemon_packs_sync(void)
 {
@@ -762,7 +776,7 @@ void colo_pokemon_packs_sync(void)
     sync_move_table();
     colo_mechanics_sync();
     colo_evolutions_sync();
-    if (!npacked && !nmoves && !form_faces_added) return;
+    if (!npacked && !nmoves && !form_faces_added && !looks_added) return;
     gptr species = rd32(SPECIES_TABLE);
     if (!species) return;
     if (npacked || nmoves) {
@@ -770,6 +784,7 @@ void colo_pokemon_packs_sync(void)
         sync_names();
         fit_docs();
     }
+    colo_pack_cries_sync(launcher_voice);
     if (!npacked) {
         if (form_faces_added) sync_faces();
         return;
@@ -777,7 +792,6 @@ void colo_pokemon_packs_sync(void)
     sync_species_table();
     species = rd32(SPECIES_TABLE);
     sync_faces();
-    colo_pack_cries_sync(launcher_voice);
     for (int i = 0; i < npacked; i++) {
         Packed* p = &packed[i];
         u8 row[SPECIES_SIZE];
@@ -817,17 +831,17 @@ static u32 own_model_id(u32 species)
     return rd32(table + species * SPECIES_SIZE + SP_PKX);
 }
 
-/* The game's own model of a species, never a pack's or a Battle Revolution model, as the model loader (fn_801DE190)
- * finds it: its row's model id, the model table's {group, resource, -} (lbl_80370BD0, lbl_80478CD0 rows), the archive
- * gsfsys.toc names for the group (8-byte rows: {handle, name}; the file is the name + ".fsys") and its entry (LZSS).
- * host/packlooks.c reads its size class and idle box. The caller's to free, or NULL. */
-static u8* own_model(u32 species, u32* out_n)
+/* An archive's entry, unpacked, by the archive's handle and the entry's resource id: the file gsfsys.toc names for the
+ * handle (8-byte rows: {handle, name}; the file is the name + ".fsys"), which is LZSS or plain. A Battle Revolution
+ * model's archive is made first (host/packlooks.c). The caller's to free, or NULL. */
+static u8* archive_entry(u32 group, u32 resource, u32* out_n)
 {
-    u32 id = own_model_id(species) & 0xFFFF;
-    if (!id || id >= rd32(MODEL_TABLE_COUNT) || id == 0xC9 /* Unown: by letter */) return NULL;
-    u32 group = rd32(MODEL_TABLE + id * 12), resource = rd32(MODEL_TABLE + id * 12 + 4), off, n;
+    u32 off, n;
     int toc = colo_fst_find("/gsfsys.toc", &off, &n);
-    if (!group || !resource || toc < 0 || n < 0x20) return NULL;
+    if (!group || !resource || toc < 0) return NULL;
+    colo_pokemon_packs_open(toc);   /* (with the packs' archives in it) */
+    toc = colo_fst_find("/gsfsys.toc", &off, &n);
+    if (toc < 0 || n < 0x20) return NULL;
     u8* t = malloc(n);
     if (!t || colo_disc_read(t, off, n) != (s64)n) { free(t); return NULL; }
     u32 count = be32(t + 8), table = be32(t + 0x10);
@@ -839,7 +853,10 @@ static u8* own_model(u32 species, u32* out_n)
         break;
     }
     free(t);
-    if (!path[0] || colo_fst_find(path, &off, &n) < 0 || n < 0x60) return NULL;
+    int e = path[0] ? colo_fst_find(path, &off, &n) : -1, dir;
+    if (e < 0) return NULL;
+    colo_pokemon_packs_open(e);
+    if (!colo_fst_entry(e, &off, &n, &dir) || dir || n < 0x60) return NULL;
     u8* f = malloc(n);
     u8* pkx = NULL;
     if (f && colo_disc_read(f, off, n) == (s64)n && !memcmp(f, "FSYS", 4)) {
@@ -855,6 +872,42 @@ static u8* own_model(u32 species, u32* out_n)
     }
     free(f);
     return pkx;
+}
+
+/* The game's own model of a species, never a pack's or a Battle Revolution model, as the model loader (fn_801DE190)
+ * finds it: its row's model id, the model table's {group, resource, -} (lbl_80370BD0, lbl_80478CD0 rows). host/packlooks.c
+ * reads its size class and idle box. The caller's to free, or NULL. */
+static u8* own_model(u32 species, u32* out_n)
+{
+    u32 id = own_model_id(species) & 0xFFFF;
+    if (!id || id >= rd32(MODEL_TABLE_COUNT) || id == UNOWN /* by letter */) return NULL;
+    return archive_entry(rd32(MODEL_TABLE + id * 12), rd32(MODEL_TABLE + id * 12 + 4), out_n);
+}
+
+/* The battle model (a pkx) the game would load for a model id (a species row's, or a form's: host/pokemonlook.c), as
+ * the model loader picks it: a pack's or a Battle Revolution model first (colo_pack_model), Unown's by its letter (rnd:
+ * the personality), a shiny one's own (*own_shiny: shown as it is). The caller's to free, or NULL. */
+u8* colo_battle_pkx(u32 id, int rare, u32 rnd, int* own_shiny, u32* out_n)
+{
+    extern u8 pokemonGetAnnonKatati(u32 rnd);
+    extern u32 colo_pack_model(u32 index, u32 variant, gptr group, gptr resource);
+    static gptr scratch;
+    u32 group = 0, resource = 0;
+    *own_shiny = 0;
+    if (!scratch) scratch = colo_low_alloc(16);
+    u32 pack = colo_pack_model(id, (u32)rare, scratch, scratch + 4);
+    if (pack) { group = rd32(scratch); resource = rd32(scratch + 4); *own_shiny = pack == 2; }
+    else if (id && id < rd32(MODEL_TABLE_COUNT)) {
+        if (id == UNOWN && rd32(UNOWN_COUNT)) {
+            gptr at = UNOWN_TABLE + (pokemonGetAnnonKatati(rnd) % rd32(UNOWN_COUNT)) * 8;
+            group = rd32(at); resource = rd32(at + 4);
+        } else { group = rd32(MODEL_TABLE + id * 12); resource = rd32(MODEL_TABLE + id * 12 + 4); }
+        for (u32 i = 0; rare && i < rd32(RARE_COUNT); i++) {
+            gptr r = RARE_TABLE + i * 12;
+            if (rd16(r) == id && rd32(r + 4) && rd32(r + 8)) { group = rd32(r + 4); resource = rd32(r + 8); *own_shiny = 1; break; }
+        }
+    }
+    return archive_entry(group, resource, out_n);
 }
 
 /* The model loader (fn_801DE190) asks first (patches/series/61-pack-models.patch): a pack Pokemon's own model, its group

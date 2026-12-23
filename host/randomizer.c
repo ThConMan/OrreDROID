@@ -38,8 +38,9 @@
  * up again and again (with only the fourth generation, Wormadam, Mothim and Chatot in about twice their share of
  * trainers' Pokemon), and the Pokemon just weaker than a run of equally strong ones took every choice of that run's
  * (Barboach, below the many at 290 to 300). With it, a choice is from the Pokemon closest in strength (band): those within
- * 10% of the one it replaces, the band widened 5% at a time while fewer than BAND_MIN are in it, and of those the
- * BAND_MAX closest. Each is weighted by how few of the other choices of its kind can fall on it (weigh: the trainers'
+ * 10% of the one it replaces, the band widened 5% at a time while fewer than BAND_MIN are in it, with all of them eligible
+ * under OPTIONS' 1024 (full band). Older spread saves keep the closest 24 and their original selection order.
+ * Each is weighted by how few of the other choices of its kind can fall on it (weigh: the trainers'
  * Pokemon of the table, or of an XD deck, or the Shadow Pokemon), from the disc's Pokemon and the run's list alone, so it
  * is the same whenever and in whatever order the choices are made. A starter or gift, a choice of its own, is even across
  * its band. A stamp without 512 chooses as it did before it.
@@ -95,11 +96,11 @@ static const TrainerSetTable* set_table(void);
 
 enum {
     OPT_STARTERS = 1, OPT_SHADOW = 2, OPT_TRAINERS = 4, OPT_GIFTS = 8, OPT_SIMILAR = 16, OPT_NO_LEGENDARIES = 32, OPT_PACKS = 64,
-    OPT_NO_REPEATS = 128, OPT_BASE_FORMS = 256, OPT_SPREAD = 512,
+    OPT_NO_REPEATS = 128, OPT_BASE_FORMS = 256, OPT_SPREAD = 512, OPT_FULL_BAND = 1024,
     STAMP_SIZE = 0x20, STAMP_MAGIC = 0x43524E44 /* CRND */, STAMP_VERSION = 1, CHECK = 0x5EEDC01Du,
     /* a species' row (common_rel's; XD's pokemon_data) */
     SP_NATIONAL = 0x12, SP_NAME = 0x18, SP_ABILITY2 = 0x33, LEARNSET_ROWS = 20, SP_TYPES = 0x30, EVOLUTIONS = 5, EVOLUTION_SIZE = 6,
-    MOVES = 4, MAX_SPECIES = 4096, MAX_DARK = 256, NEAR = 12, BAND_MIN = 16, BAND_MAX = 24,
+    MOVES = 4, MAX_SPECIES = 4096, MAX_DARK = 256, NEAR = 12, BAND_MIN = 16, LEGACY_BAND_MAX = 24,
     TAG_STARTER = 1, TAG_GIFT = 2, TAG_SHADOW = 3, TAG_TRAINER = 4
 };
 #if COLO_XD
@@ -237,18 +238,33 @@ static int legendary(u32 number)
     return 0;
 }
 
-static u32 mix(u32 seed, u32 tag, u32 index)   /* splitmix64: every choice stands alone, in any order */
+static u64 mix64(u32 seed, u32 tag, u32 index)   /* splitmix64: every choice stands alone, in any order */
 {
     u64 z = ((u64)seed << 32 | (u64)tag << 24 | index) + 0x9E3779B97F4A7C15ull;
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-    return (u32)((z ^ (z >> 31)) >> 16);
+    return z ^ (z >> 31);
+}
+
+static u32 mix(u32 seed, u32 tag, u32 index)
+{
+    return (u32)(mix64(seed, tag, index) >> 16);
 }
 
 /* A generation's bit in a run: 1 for the first, to 64 for the seventh (to 807), 0 past that */
 static u32 generation_bit(u32 number)
 {
     return number <= 151 ? 1 : number <= 251 ? 2 : number <= 386 ? 4 : number <= 493 ? 8 : number <= 649 ? 16 : number <= 721 ? 32 : number <= 807 ? 64 : 0;
+}
+
+/* The Alola forms' own rows (the launcher's generation 6 file, rows 748-765 there: + 26 in Colosseum, + 28 in XD, as
+ * host/gen4.c's SP_MAROWAK_ALOLA). Each has its base's National number, of the first generation, but the forms are the
+ * seventh's: a run without it gave an Alolan Meowth. */
+enum { ALOLA_FIRST = 748 + (COLO_XD ? 28 : 26), ALOLA_LAST = 765 + (COLO_XD ? 28 : 26) };
+static u32 species_generation_bit(u32 id)
+{
+    if (id >= ALOLA_FIRST && id <= ALOLA_LAST && generation_species(id)) return 64;
+    return generation_bit(national(id));
 }
 
 static u16 family[MAX_SPECIES];   /* each species' evolution family, as its lowest id (with OPT_NO_REPEATS) */
@@ -326,7 +342,7 @@ static u32 make_pool(const Run* run, u16* pool)
         if (!number) continue;
         /* a pack's own Pokemon (pokemonpacks.c) is in no generation: the run has them or not */
         if (pack_species(id)) { if (!(run->options & OPT_PACKS)) continue; }
-        else if (!(run->generations & generation_bit(number))) continue;
+        else if (!(run->generations & species_generation_bit(id))) continue;
         if ((run->options & OPT_NO_LEGENDARIES) && legendary(number)) continue;
         u32 at = n++, power = strength(id);
         while (at && strength(pool[at - 1]) > power) { pool[at] = pool[at - 1]; at--; }
@@ -351,9 +367,9 @@ static u32 make_obtainable_pool(const Run* run, u16* pool)
     for (u32 i = 0; i < n; i++) in_run[pool[i]] = 1;
     for (u32 id = 1; id < count; id++) {
         u32 into[EVOLUTIONS + 3], m = evolutions_of(id, count, into), number = pack_species(id) ? 0 : national(id);
-        u32 from = number ? generation_bit(number) : 0;
+        u32 from = number ? species_generation_bit(id) : 0;
         for (u32 e = 0; e < m; e++)
-            if (in_run[id] || (from && !pack_species(into[e]) && from <= generation_bit(national(into[e])))) later[into[e]] = 1;
+            if (in_run[id] || (from && !pack_species(into[e]) && from <= species_generation_bit(into[e]))) later[into[e]] = 1;
     }
     for (u32 i = 0; i < n; i++) if (!later[pool[i]]) pool[kept++] = pool[i];
     return kept ? kept : make_pool(run, pool);
@@ -370,16 +386,16 @@ static u16 forced(u32 tag, u32 index)
 }
 
 /* With OPT_SPREAD, the Pokemon of the pool (weakest first) closest in strength to one of strength `power`, closest first
- * (of two as close, the weaker): those within 10% of it, widened 5% at a time while fewer than BAND_MIN are, and of
- * those at most BAND_MAX. */
-static u32 band(const u16* pool, u32 n, u32 power, u16* out)
+ * (of two as close, the weaker): those within 10% of it, widened 5% at a time while fewer than BAND_MIN are. */
+static u32 band(const Run* run, const u16* pool, u32 n, u32 power, u16* out)
 {
+    u32 limit = run->options & OPT_FULL_BAND ? n : LEGACY_BAND_MAX;
     u32 at = 0, k = 0;
     while (at < n && strength(pool[at]) < power) at++;
     for (u32 percent = 10; ; percent += 5) {
         u32 below = at, above = at;
         k = 0;
-        while (k < BAND_MAX) {
+        while (k < limit) {
             u32 down = below ? power - strength(pool[below - 1]) : ~0u, up = above < n ? strength(pool[above]) - power : ~0u;
             u32 gap = up < down ? up : down;
             if (gap == ~0u || (u64)gap * 100 > (u64)power * percent) break;
@@ -389,18 +405,25 @@ static u32 band(const u16* pool, u32 n, u32 power, u16* out)
     }
 }
 
+/* Both messages are launcher capability markers. */
+static void log_band(const Run* run)
+{
+    if (run->options & OPT_FULL_BAND) colo_log("randomizer: similar strength full band, within 10%% unless fewer than %u\n", BAND_MIN);
+    else colo_log("randomizer: similar strength spread evenly: bands of %u to %u, within 10%%\n", BAND_MIN, LEGACY_BAND_MAX);
+}
+
 /* The weights of a kind of choice (OPT_SPREAD): for each Pokemon, its share of that kind's choices if each were even
  * among its band (in 4096ths), so a Pokemon few bands share is weighted up and one many share down; NULL: even */
 static u32 loads[2][MAX_SPECIES];
 static const u32* weights;
 enum { LOAD_TRAINERS = 0, LOAD_SHADOWS = 1, LOAD_ONE = 4096 };
 
-static void weigh(u32 kind, const u16* pool, u32 n, const u16* originals, u32 count)
+static void weigh(const Run* run, u32 kind, const u16* pool, u32 n, const u16* originals, u32 count)
 {
-    u16 near[BAND_MAX];
+    static u16 near[MAX_SPECIES];
     memset(loads[kind], 0, sizeof loads[kind]);
     for (u32 i = 0; i < count; i++) {
-        u32 k = originals[i] ? band(pool, n, strength(originals[i]), near) : 0;
+        u32 k = originals[i] ? band(run, pool, n, strength(originals[i]), near) : 0;
         for (u32 j = 0; j < k; j++) loads[kind][near[j]] += LOAD_ONE / k;
     }
 }
@@ -424,6 +447,16 @@ static u16 species_free(const Run* run, const u16* pool, u32 n, u32 from, u32 or
     return 0;
 }
 
+/* Filter before rolling so a rejected species never gives the next one its share
+ * (e.g. Entei to Suicune). The input can be filtered in place. */
+static u32 eligible(const Run* run, const u16* ids, u32 n, u32 original, const u8* taken, u16* out)
+{
+    u32 kept = 0;
+    for (u32 i = 0; i < n; i++)
+        if (ids[i] != original && !is_taken(run, taken, ids[i])) out[kept++] = ids[i];
+    return kept;
+}
+
 /* A species for `original`: anything in the pool, or with OPT_SIMILAR one close to it in strength. */
 static u16 pick(const Run* run, const u16* pool, u32 n, u32 tag, u32 index, u32 original, const u8* taken)
 {
@@ -431,13 +464,34 @@ static u16 pick(const Run* run, const u16* pool, u32 n, u32 tag, u32 index, u32 
     if (chosen) return chosen;
     if (!n) return (u16)original;
     if ((run->options & OPT_SIMILAR) && (run->options & OPT_SPREAD) && original) {
-        u16 near[BAND_MAX];
-        u32 k = band(pool, n, strength(original), near), total = 0, at = 0;
-        for (u32 i = 0; i < k; i++) total += weight_of(near[i]);
-        if (k && total) {
-            u32 r = mix(run->seed, tag, index) % total;
+        static u16 near[MAX_SPECIES];
+        u32 k = band(run, pool, n, strength(original), near);
+        int full = run->options & OPT_FULL_BAND;
+        if (full) {
+            k = eligible(run, near, k, original, taken, near);
+            if (!k) {
+                /* Out of matches: widen to the pool, then relax family and species
+                 * restrictions in that order. Keep the original only if it is alone. */
+                u32 roll = mix(run->seed, tag, index);
+                u32 free_count = eligible(run, pool, n, original, taken, near);
+                if (free_count) return near[roll % free_count];
+                u16 other = species_free(run, pool, n, roll % n, original, taken);
+                if (other) return other;
+                k = band(run, pool, n, strength(original), near);
+                k = eligible(run, near, k, original, NULL, near);
+                if (!k) k = eligible(run, pool, n, original, NULL, near);
+                return k ? near[roll % k] : (u16)original;
+            }
+        }
+        if (k) {
+            /* Large packs can take the sum past 32 bits. Keep old saves' 32-bit rolls. */
+            u64 total = 0;
+            for (u32 i = 0; i < k; i++) total += weight_of(near[i]);
+            u64 r = (full ? mix64(run->seed, tag, index) : mix(run->seed, tag, index)) % total;
+            u32 at = 0;
             while (at + 1 < k && r >= weight_of(near[at])) r -= weight_of(near[at++]);
-            /* the next free one in the band, then in the pool, as below */
+            if (full) return near[at];
+            /* Older saves walk forward to the next free one in the band, then in the pool. */
             for (u32 i = 0; i < k; i++) {
                 u16 id = near[(at + i) % k];
                 if (id != original && !is_taken(run, taken, id)) return id;
@@ -602,8 +656,8 @@ static u16 item_for(u32 item, u16 species, const u16* moves)
  *   Shadow ids of their own from the ids the story doesn't use (Colosseum's 48 e-Reader ids). One met counts as the
  *   story's own do, so no Shadow Pokemon is any different from another: Ho-Oh (and the GBA trades it unlocks,
  *   fn_801EE398) asks for every one met to be purified too, and XD counts one met among the story's (its story bit) and
- *   lets Miror B. take one that got away, as he does the story's. One never met (a trainer beaten before the setting
- *   was on, or never battled) counts for nothing: a third on the map bosses, the rest on the other trainers, each spread evenly
+ *   lets Miror B. take one that got away, as he does the story's. In XD, after Gorigan he also takes extras on
+ *   skippable teams (xd_missable_team). A third go on the map bosses, the rest on the other trainers, each spread evenly
  *   (in a run, which trainer in each share is the seed's: extra_spread), each a trainer's highest-level Pokemon that isn't
  *   one already (Colosseum: none on a trainer met up to the story's first Shadow Pokemon, Willie, Folly and Trudly, when
  *   the player may have no Poke Balls yet). With a run that has Shadow Pokemon, each is one of the run's
@@ -645,7 +699,8 @@ static void added_run(const Run* run, Run* from)
         from->options = OPT_NO_LEGENDARIES | OPT_SIMILAR;
         from->generations = 7;
     }
-    from->options = (from->options | OPT_NO_REPEATS) & ~OPT_SPREAD;
+    from->options |= OPT_NO_REPEATS;
+    if (!(from->options & OPT_FULL_BAND)) from->options &= ~OPT_SPREAD;
 }
 
 /* SHADOWS: the candidate (of m, in id order) the k-th of n extras goes to: the k-th even share of them (so they spread
@@ -934,6 +989,10 @@ static u16 snagged_extra_shadow(u32 id);
 static int story_snagged(u32 id);
 static void take_save_taken(const Run* run, u8* taken);
 
+/* A gift's species: the run's alone (its seed, options and starters), never what the save holds now. The story's lines
+ * name it long before it is given (host/gifttext.c) and after: a choice that took the save's Pokemon changed as the
+ * player snagged, and once the gift was in the party it took the gift's own family and named another, so DUKING, the
+ * cave and MARCIA each named a different Pokemon. The Shadow Pokemon take the gifts (take_gifts), so they never meet. */
 static u16 gift_species(const Run* run, u32 gift, u32 original)
 {
     static u16 pool[MAX_SPECIES];
@@ -941,7 +1000,6 @@ static u16 gift_species(const Run* run, u32 gift, u32 original)
     if (!(run->options & OPT_NO_REPEATS)) return pick(run, pool, n, TAG_GIFT, gift, original, NULL);
     u8 taken[MAX_SPECIES] = {0};
     take_starters(run, taken);
-    take_save_taken(run, taken);
 #if COLO_XD
     take(run, taken, XD_LUGIA);
     take(run, taken, darkPokemonListBiosGetPokemonID(XD_TOGEPI));
@@ -1256,6 +1314,7 @@ int colo_extra_shadow_reserved(u32 id)
 /* Each frame, for the save in use (a load changes it): an extra's record is set up as Shadowtrade's entry_clear sets
  * one, while it hasn't been met; one snagged battles as an ordinary Pokemon (the story's own trainers swap to a copy
  * without theirs), and so does one whose id this save gave Shadowtrade */
+static int edits_stale;   /* (extras_follow_snags: the addshadow lines' ids are another save's) */
 static void extras_follow_snags(void)
 {
     gptr table = rd32(ROW_TABLE);
@@ -1280,6 +1339,12 @@ static void extras_follow_snags(void)
             wr16(r + REC_TRAINER, extras[i].trainer);
             wr8(r + REC_TRAINER_MARK, EXTRA_MARK);
         }
+        /* an addshadow line's id this save met as another trainer's Pokemon, or another species: the extras were placed
+         * for another save (the blank one the game starts with, before Continue loads this one), so they are placed again
+         * for this one (colo_randomizer_sync), where that id stays the Pokemon it met */
+        if (extras[i].edit && ours && !theirs && darkPokemonCheckFlag16(id) && rd8(r + REC_TRAINER_MARK) == EXTRA_MARK &&
+            (rd16(r + REC_TRAINER) != extras[i].trainer || rd16(r + 0x10) != extras[i].species) && !fightIsBattleActive())
+            edits_stale = 1;
         u8 want = ours && !theirs && !darkPokemonCheckFlag12(id) ? (u8)id : 0;
         if (rd8(table + extras[i].row * ROW_SIZE + ROW_DARK) == want) continue;
         if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: %s\n", id, want ? "a Shadow Pokemon" : theirs ? "Shadowtrade's in this save: ordinary" : "snagged: ordinary now");
@@ -1304,14 +1369,16 @@ u8 __wrap_fn_801EE398(void)
 }
 
 /* An id an addshadow line's Shadow Pokemon may have: free for an extra, not one placed already, and not one this save met
- * with another trainer (with_t 1: only one it met with trainer t, so a line keeps its id when others change) */
-static int edit_id_ok(u32 id, u32 t, int with_t)
+ * with another trainer or as another species (with_t 1: only one it met with trainer t as `species`, so a line keeps its
+ * id when others change). One met otherwise stays the Pokemon this save met: given to another line, a snagged one made
+ * that line's Pokemon an ordinary one. */
+static int edit_id_ok(u32 id, u32 t, u32 species, int with_t)
 {
     gptr r = dark_record(id);
     if (!r || !extra_free(id) || colo_extra_shadow_reserved(id)) return 0;
     int met = rd8(r + REC_EXTRA) == EXTRA_MARK && darkPokemonCheckFlag16(id);
-    int with = met && rd8(r + REC_TRAINER_MARK) == EXTRA_MARK && rd16(r + REC_TRAINER) == t;
-    return with_t ? with : !met || with;
+    int with = met && rd8(r + REC_TRAINER_MARK) == EXTRA_MARK && rd16(r + REC_TRAINER) == t && rd16(r + 0x10) == species;
+    return with_t ? with : !met;
 }
 
 /* The Story editor's added Shadow Pokemon (host/storyedits.c's addshadow lines), extras with the lowest ids, before More
@@ -1351,8 +1418,8 @@ static u32 place_edit_shadows(u32 rows, const u8* battled)
         if (ends) { colo_log("story edits: added Shadow Pokemon: trainer %u slot %u has no Pokemon (its team ends before it): left out\n", t, slot); continue; }
         u16 species = rd16(at + ROW_SPECIES);
         u32 id = 0;
-        for (u32 c = 1; c <= DT_MAX && !id; c++) if (edit_id_ok(c, t, 1)) id = c;
-        for (u32 c = 1; c <= DT_MAX && !id; c++) if (edit_id_ok(c, t, 0)) id = c;
+        for (u32 c = 1; c <= DT_MAX && !id; c++) if (edit_id_ok(c, t, species, 1)) id = c;
+        for (u32 c = 1; c <= DT_MAX && !id; c++) if (edit_id_ok(c, t, species, 0)) id = c;
         if (!id || nextras >= EXTRA_MAX) {
             colo_log("story edits: added Shadow Pokemon: trainer %u slot %u: no extra Shadow id is free (all taken, or this save gave them to Shadowtrade): an ordinary Pokemon\n", t, slot);
             continue;
@@ -1657,13 +1724,13 @@ static void apply(const Run* run)
             u16 species = (u16)(was[ROW_SPECIES] << 8 | was[ROW_SPECIES + 1]);
             if (species && !was[ROW_DARK]) originals[count++] = species;
         }
-        weigh(LOAD_TRAINERS, pool, n, originals, count);
+        weigh(run, LOAD_TRAINERS, pool, n, originals, count);
         for (u32 row = 0; row < rows && shadows_seen < 0x2000; row++) {
             const u8* was = clean + row * ROW_SIZE;
             u16 species = (u16)(was[ROW_SPECIES] << 8 | was[ROW_SPECIES + 1]);
             if (species && was[ROW_DARK] && !seen[was[ROW_DARK]]) { seen[was[ROW_DARK]] = 1; originals[shadows_seen++] = species; }
         }
-        weigh(LOAD_SHADOWS, shadow_pool, shadows, originals, shadows_seen);
+        weigh(run, LOAD_SHADOWS, shadow_pool, shadows, originals, shadows_seen);
     }
     u8* chosen = (run->options & OPT_NO_REPEATS) && (run->options & OPT_TRAINERS) ? calloc(rows, 1) : NULL;
     int teams = chosen != NULL;
@@ -1728,7 +1795,7 @@ static void apply(const Run* run)
     if ((run->options & OPT_NO_REPEATS) && !(run->options & OPT_STARTERS) && (run->chosen[0] || run->chosen[1]))
         colo_log("randomizer: no repeats: the starters chosen, %u and %u, keep their families from the Shadow Pokemon\n", run->chosen[0], run->chosen[1]);
     if (run->options & OPT_BASE_FORMS) colo_log("randomizer: base forms only: %u of %u species for the starters and Shadow Pokemon\n", shadows, n);
-    if (spread) colo_log("randomizer: similar strength spread evenly: bands of %u to %u, within 10%%\n", BAND_MIN, BAND_MAX);
+    if (spread) log_band(run);
     if (run->generations & (8 | 16 | 32 | 64)) {
         /* the launcher looks for these lines' starts in the game, to know a run can have later generations */
         u32 later = 0;
@@ -1881,6 +1948,11 @@ void colo_randomizer_sync(void)
     if (!read_stamp(save, &run)) memset(&run, 0, sizeof run);
     extras_follow_snags();
     if (party_moved()) hard_applied = 0;   /* (PARTY: the tables follow your strongest Pokemon) */
+    if (edits_stale) {
+        edits_stale = 0;
+        hard_applied = 0;
+        colo_log("story edits: added Shadow Pokemon: this save met some of their Shadow ids as other Pokemon: placed again for it\n");
+    }
     /* test aid: COLO_DIFFICULTY_TEST_HOOH=retrace marks the story's 48 purified then, and logs what Ho-Oh's check says */
     static int hooh_tested;
     const char* th = getenv("COLO_DIFFICULTY_TEST_HOOH");
@@ -1939,6 +2011,8 @@ void __wrap_savedataCreate(gptr save, gptr name)
     if (target) write_stamp(target);
     if (target) { extern void colo_save_anywhere_created(gptr save); colo_save_anywhere_created(target); }
     if (target) { extern void colo_shadowtrade_created(gptr save); colo_shadowtrade_created(target); }   /* host/shadowtrade.c */
+    if (target) { extern void colo_items_pocket_created(gptr save); colo_items_pocket_created(target); }   /* host/itemspocket.c */
+    if (target) { extern void colo_gamecorner_created(gptr save); colo_gamecorner_created(target); }   /* host/gamecorner.c: no coins */
     /* a new game from the title, after its name: the player may choose the starters (host/starters.c), which the
      * stamp keeps for no repeats */
     if (!save && name) { extern void colo_starters_ask(void); colo_starters_ask(); }
@@ -2016,6 +2090,17 @@ u32 __wrap_heroPokemonGetHouou(gptr hero, u32 index)
     return as_gift(__real_heroPokemonGetHouou, hero, index, on ? gift_species(&run, GIFT_HOOH, 250) : 0);
 }
 
+/* Test aid: COLO_RANDOMIZER_STAMP=1 stamps the save in use with COLO_RANDOMIZER when it has no run (host/test.c calls
+ * it as the game reads the pad), as XD's does: a run on a save made without one */
+void colo_randomizer_test_stamp(void)
+{
+    Run run;
+    gptr save = rd32(CURRENT_SAVE);
+    if (!getenv("COLO_RANDOMIZER_STAMP") || !save || read_stamp(save, &run)) return;
+    write_stamp(save);
+    colo_log("randomizer: test stamp written into the save in use\n");
+}
+
 /* The species a run makes a gift (GIFT_PLUSLE, GIFT_HOOH), 0 when it leaves the gift as it is: host/gifttext.c names it
  * in the story's text */
 u32 colo_randomizer_gift(u32 gift)
@@ -2034,6 +2119,7 @@ void __wrap_pokemonCreate(gptr pokemon, u32 species, u32 level, u32 trainer)
     if (trace) colo_log("randomizer: pokemon %u at level %u\n", species & 0xFFFF, level & 0xFF);
     __real_pokemonCreate(pokemon, species, level, trainer);
     colo_form_move_give(pokemon);   /* (a Rotom form's own move) */
+    { extern void colo_pokemon_size_roll(gptr pokemon); colo_pokemon_size_roll(pokemon); }   /* (host/pokemonsize.c) */
 }
 
 /* A gift's moves are written for the species it was: this one's own, at the gift's level. */
@@ -2152,7 +2238,7 @@ static void choose_shadows(const Run* run)
             u16 was = darkPokemonListBiosGetPokemonID((u16)id);
             if (was && !kept(id)) originals[count++] = was;
         }
-        weigh(LOAD_SHADOWS, from, n, originals, count);
+        weigh(run, LOAD_SHADOWS, from, n, originals, count);
         weights = loads[LOAD_SHADOWS];
     }
     for (u32 id = 1; id <= SHADOWS; id++) {
@@ -2190,7 +2276,7 @@ static u32 choose_deck_trainers(const Deck* k, const u16* dark_of)
             u16 species = rd16(k->rows + row * DECK_ROW + DK_SPECIES);
             if (species && !dark_of[row]) originals[count++] = species;
         }
-        weigh(LOAD_TRAINERS, pool, pool_n, originals, count);
+        weigh(&applied, LOAD_TRAINERS, pool, pool_n, originals, count);
         weights = loads[LOAD_TRAINERS];
     }
     if (applied.options & OPT_NO_REPEATS)
@@ -2260,11 +2346,15 @@ gptr colo_deck_pokemon_rows(u32 id, gptr rows, gptr count)
     return rows_copy;
 }
 
+/* _fightTrainerCreateDeckUnderTaker picks one of these six base teams at a Poke Spot,
+ * then appends up to two escaped Shadow Pokemon. */
+static int miror_base_team(u32 t) { return t >= 2 && t <= 7; }
+
 /* TEAM: a story trainer with fewer Pokemon than TEAM gets more, in its empty slots (a team ends at its first empty
  * slot: _fightTrainerCreateDeckNormal), each a new row from the copy's blank ones. Never Naps's first team (story
  * trainer 17, his Teddiursa alone): encounter 224 is the game's snag-only battle (fightFloorIsNowEncountSnatchOnly), where
  * FIGHT gets only Krane's "throw a POKe BALL", so a Pokemon of his that isn't a Shadow Pokemon could never leave it. */
-enum { NAPS_FIRST_SNAG = 17 };
+enum { NAPS_FIRST_SNAG = 17, MIROR_CAVE = 72 };
 static u32 fill_deck_teams(Deck* k, const u16* dark_of, u32* teams)
 {
     static u16 from_pool[MAX_SPECIES];
@@ -2292,9 +2382,10 @@ static u32 fill_deck_teams(Deck* k, const u16* dark_of, u32* teams)
             levels += rd8(at + DK_LEVEL);
             members++;
         }
-        if (!members || members >= hard.team) continue;
+        u32 target = miror_base_team(t) && hard.shadows && hard.team > TEAM - 2 ? TEAM - 2 : hard.team;
+        if (!members || members >= target) continue;
         u32 level = (levels + members / 2) / members;
-        for (u32 i = members; i < hard.team && next < k->count; i++, next++) {
+        for (u32 i = members; i < target && next < k->count; i++, next++) {
             gptr at = k->rows + next * DECK_ROW;
             memcpy(G(at), G(k->rows + template_row * DECK_ROW), DECK_ROW);   /* a member's row: its AI role, IVs and EVs */
             wr8(at + DK_LEVEL, (u8)level);
@@ -2332,7 +2423,7 @@ extern void _ZN11DarkPokemon4initEv(gptr record);
 extern void _ZN11DarkPokemon12setDarkPointEf(gptr record, f32 point);
 extern void _ZN11DarkPokemon12setPokemonIDEt(gptr record, u16 id);
 extern void _ZN11DarkPokemon16setDarkPokemonIDEt(gptr record, u16 id);
-extern f32 _ZNK15DeckDarkPokemon16getInitDarkPointEv(gptr deck);
+extern u16 _ZNK15DeckDarkPokemon16getInitDarkPointEv(gptr deck);
 
 static u16 frozen_story_shadow(u32 id)
 {
@@ -2395,8 +2486,20 @@ static void take_save_taken(const Run* run, u8* taken)
         for (u32 i = 0; i < 5; i++)
             take_pokemon_if_valid(run, taken, hall + XD_CHAMBER_SIZE * k + XD_SAVE_POKEMON * i, count);
 }
-static struct { u16 id, trainer, slot, row, was, species; u8 near, level, edit; } xd_extras[XD_EXTRA_MAX];   /* (edit: an addshadow line's) */
+/* (edit: an addshadow line's; mirror: the same id on the other team of its trainer's snag pair, xd_mirror_extra: only its
+ * slot is its own, the rest is the entry before it's) */
+static struct { u16 id, trainer, slot, row, was, species; u8 near, level, edit, mirror; } xd_extras[XD_EXTRA_MAX * 2];
 static u32 nxd_extras;
+/* A story trainer's snag pair (xd_pairs_make): the Hexagon Brothers each have two teams for one battle, one with the
+ * Shadow Pokemon the player may have missed earlier and one without it (the game plays that one once it's snagged),
+ * the others the same Pokemon at the same levels as separate rows (the team without it may have one more). An extra
+ * on one of them only would be lost to a player who meets the other, so it goes on both (xd_mirror_extra): a Shadow
+ * id's Pokemon is its DDPK row's, so the two teams battle the same one, as they do the story's own Shadow Seedot.
+ * xd_pair[t] the other team (0: none), xd_pair_slot[t][i] the other team's slot for t's slot i (0xFF: none). */
+enum { XD_PAIRS = 0x400 };
+static u16 xd_pair[XD_PAIRS];
+static u8 xd_pair_slot[XD_PAIRS][TEAM];
+static int xd_pairs_made;
 static u8 xd_extra_placed[DARK_IDS];
 extern int colo_story_edits_edited(u32 kind, u32 trainer, u32 slot, u32 row);   /* (host/storyedits.c: a Pokemon the editor set) */   /* each extra on a trainer when the story deck was last in (kept while it's out) */
 static Deck* xd_story;
@@ -2490,21 +2593,21 @@ static void xd_extras_follow(void)
         u32 id = xd_extras[i].id;
         gptr r = darkPokemonGetDarkPokemon(id), tr = xd_story->trainers + xd_extras[i].trainer * TRAINER_ROW;
         if (!r) continue;
-        int theirs = rd8(r + XD_REC_STORY) != 0;
+        int theirs = rd8(r + XD_REC_STORY) != 0, own = !xd_extras[i].mirror;   /* (a mirror's record and row are its entry's) */
         s32 status = _ZNK11DarkPokemon9getStatusEv(r);
-        if (!theirs && status == 0 && _ZNK11DarkPokemon12getPokemonIDEv(r) != xd_extras[i].species) {
+        if (own && !theirs && status == 0 && _ZNK11DarkPokemon12getPokemonIDEv(r) != xd_extras[i].species) {
             _ZN11DarkPokemon4initEv(r);
             _ZN11DarkPokemon12setDarkPointEf(r, _ZNK15DeckDarkPokemon16getInitDarkPointEv(dark_rows + id * DARK_ROW));
             _ZN11DarkPokemon12setPokemonIDEt(r, xd_extras[i].species);
             _ZN11DarkPokemon16setDarkPokemonIDEt(r, (u16)id);
-        } else if (!theirs && status == 0 && rd32(r + XD_REC_GAUGE) != rd16(dark_rows + id * DARK_ROW + DD_GAUGE)) {
+        } else if (own && !theirs && status == 0 && rd32(r + XD_REC_GAUGE) != rd16(dark_rows + id * DARK_ROW + DD_GAUGE)) {
             /* not met, its gauge is its row's as that is now (the row is made again at every deck load), so the gauge
              * it is met with is the one its row has then */
             _ZN11DarkPokemon12setDarkPointEf(r, _ZNK15DeckDarkPokemon16getInitDarkPointEv(dark_rows + id * DARK_ROW));
         }
         /* met, its row from a story row whose gauge holds its record's (met_extra_near): the rest of the row as that
          * story row's, its own level, worth, flags, deck row and Miror B. byte kept */
-        if (!theirs && status >= 1 && xd_extras[i].near) {
+        if (own && !theirs && status >= 1 && xd_extras[i].near) {
             u32 n = met_extra_near(r, xd_extras[i].near, xd_extras[i].level);
             if (n != xd_extras[i].near) {
                 gptr dd = dark_rows + id * DARK_ROW;
@@ -2524,7 +2627,7 @@ static void xd_extras_follow(void)
         }
         /* met, the record keeps which story row it was made from, so its row can be made again where the story deck isn't
          * loaded (xd_extras_restore) */
-        if (!theirs && status >= 1 && xd_extras[i].near &&
+        if (own && !theirs && status >= 1 && xd_extras[i].near &&
             (rd8(r + XD_REC_NEAR) != xd_extras[i].near || rd8(r + XD_REC_LEVEL) != xd_extras[i].level)) {
             wr8(r + XD_REC_NEAR, xd_extras[i].near);
             wr8(r + XD_REC_LEVEL, xd_extras[i].level);
@@ -2532,15 +2635,17 @@ static void xd_extras_follow(void)
         /* met, it counts among the story's (the story bit every count of the story's reads) */
         gptr dd = dark_rows + id * DARK_ROW;
         u8 flags_now = rd8(dd + DD_FLAGS), story_flags = !theirs && status >= 1 ? flags_now | DD_STORY_BIT : flags_now & ~DD_STORY_BIT;
-        if (story_flags != flags_now) {
+        if (own && story_flags != flags_now) {
             wr8(dd + DD_FLAGS, story_flags);
             if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: status %d, %s the story's counts\n", id, (int)status, story_flags & DD_STORY_BIT ? "in" : "out of");
         }
-        int shadow = !theirs && status < 3;
+        /* A Shadow already in Miror B.'s pool mustn't also appear on his base team. */
+        int shadow = !theirs && status < 3 && !(status == 2 && miror_base_team(xd_extras[i].trainer));
         u32 bit = 1u << xd_extras[i].slot, flags = rd8(tr + TR_DARK_FLAGS);
         u16 want = shadow ? (u16)id : xd_extras[i].row;
         if (((flags & bit) != 0) == shadow && rd16(tr + TR_POKEMON + xd_extras[i].slot * 2) == want) continue;
-        if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: %s\n", id, shadow ? "a Shadow Pokemon" : theirs ? "Shadowtrade's in this save: ordinary" : "snagged: ordinary now");
+        if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: %s\n", id, shadow ? "a Shadow Pokemon" :
+                                     theirs ? "Shadowtrade's in this save: ordinary" : status == 2 ? "in Miror B.'s pool" : "snagged: ordinary now");
         wr8(tr + TR_DARK_FLAGS, (u8)(shadow ? flags | bit : flags & ~bit));
         wr16(tr + TR_POKEMON + xd_extras[i].slot * 2, want);
     }
@@ -2583,7 +2688,8 @@ static int trainer_battled(u32 t)
  * 2, the hero's step count then), and the Miror Radar finds him at the Poke Spots with it (darkpokemonCheckUnderTaker:
  * status 2, not snagged, a worth, a floor not the end of the story's list, 0xB5). An extra at status 1 on trainer t,
  * battled already (XD's story trainers battle once), or listed at the end of the story and never met, is given him the
- * same way, with the floor of t's battle. */
+ * same way, with the floor of t's battle. After Gorigan this also handles an unseen extra (status 0) on a
+ * missable team, once xd_extras_follow has initialized its species and gauge. */
 static u32 given_to_miror;
 static void give_to_miror(u32 id, u32 t)
 {
@@ -2591,11 +2697,27 @@ static void give_to_miror(u32 id, u32 t)
     extern gptr _ZN4Hero10getHeroPtrEv(void);
     extern u32 _ZNK4Hero11getFootStepEv(gptr hero);
     gptr r = darkPokemonGetDarkPokemon(id), dd = dark_rows + id * DARK_ROW;
-    if (!r || _ZNK11DarkPokemon9getStatusEv(r) != 1) return;
+    if (!r || rd8(r + XD_REC_STORY)) return;
+    s32 status = _ZNK11DarkPokemon9getStatusEv(r);
+    if (status != 0 && status != 1) return;
     u32 floor = rd16(r + XD_REC_FLOOR);
-    if (floor == XD_FLOOR_LISTED || !floor) floor = colo_xd_trainer_floor(t);
+    /* His rotating teams don't have their own battles. Use his Cave Poke Spot encounter. */
+    if (floor == XD_FLOOR_LISTED || !floor) floor = colo_xd_trainer_floor(miror_base_team(t) ? MIROR_CAVE : t);
     if (!floor || floor == XD_FLOOR_LISTED) return;   /* (the radar wouldn't show him) */
     gptr hero = _ZN4Hero10getHeroPtrEv();
+    if (!status) {
+        /* A never-seen extra needs the same Shadow Monitor entry as the factory's
+         * download (AppScript::cmpDarkPokemon command 0x15), exactly once. */
+        extern u8 heroBiosGetMeetDarkPokemonCount(gptr hero);
+        extern void heroBiosSetMeetDarkPokemonCount(gptr hero, u8 count);
+        extern void _ZN11DarkPokemon14setSnatchIndexEh(gptr dark, u8 index);
+        extern void _ZN11DarkPokemon9setUpdateEb(gptr dark, u8 update);
+        if (!hero) return;
+        u8 count = heroBiosGetMeetDarkPokemonCount(hero);
+        heroBiosSetMeetDarkPokemonCount(hero, count + 1);
+        _ZN11DarkPokemon14setSnatchIndexEh(r, count);
+        _ZN11DarkPokemon9setUpdateEb(r, 1);
+    }
     wr16(r + XD_REC_FLOOR, (u16)floor);
     wr32(r + XD_REC_ESCAPE, hero ? _ZNK4Hero11getFootStepEv(hero) : 0);
     wr8(r, (u8)((rd8(r) & 0x1F) | 2 << 5));
@@ -2611,6 +2733,101 @@ static void xd_extras_reset(Deck* k)
     xd_story = k;
     memset(xd_extra_placed, 0, sizeof xd_extra_placed);
     for (u32 id = XD_EXTRA_FIRST; dark_rows && id < DARK_IDS; id++) memset(G(dark_rows + id * DARK_ROW), 0, DARK_ROW);
+}
+
+/* The story deck's snag pairs (xd_pair), from the disc's teams (teams_clean) and rows (k->clean): a trainer with a
+ * Shadow Pokemon and one ordinary Pokemon at least, and the next trainer of its name with none whose team has its
+ * ordinary ones, in order, each the same species at the same level. Made once for each read of the disc's teams. */
+static void xd_pairs_make(Deck* k)
+{
+    extern u16 fightTrainerDB_GetName(u16 trainer);
+    if (xd_pairs_made || !teams_clean || !k->clean) return;
+    xd_pairs_made = 1;
+    memset(xd_pair, 0, sizeof xd_pair);
+    memset(xd_pair_slot, 0xFF, sizeof xd_pair_slot);
+    u32 n = teams_clean_n < k->ntrainers ? teams_clean_n : k->ntrainers, disc = k->rows == rows_copy ? rows_copy_disc : k->count, pairs = 0;
+    if (n > XD_PAIRS) n = XD_PAIRS;
+    #define CLEAN_SLOT(t, i) ((u32)teams_clean[(t) * DTNR_SLOTS + 2 + (i) * 2] << 8 | teams_clean[(t) * DTNR_SLOTS + 3 + (i) * 2])
+    #define CLEAN_SPECIES(row) ((u32)k->clean[(row) * DECK_ROW + DK_SPECIES] << 8 | k->clean[(row) * DECK_ROW + DK_SPECIES + 1])
+    for (u32 a = 1; a < n; a++) {
+        u32 flags = teams_clean[a * DTNR_SLOTS], shadow = 0, ord[TEAM], nord = 0;
+        for (u32 i = 0; i < TEAM; i++) {
+            u32 v = CLEAN_SLOT(a, i);
+            if (!v) break;
+            if (flags & 1u << i) shadow = 1;
+            else if (v < disc && CLEAN_SPECIES(v)) ord[nord++] = i;
+        }
+        if (!shadow || !nord || xd_pair[a]) continue;
+        u16 name = fightTrainerDB_GetName((u16)a);
+        for (u32 tries = 0; tries < 2 && !xd_pair[a]; tries++)
+            for (u32 b = tries ? 1 : a + 1; b < n && !xd_pair[a]; b++) {
+                if (b == a || xd_pair[b] || teams_clean[b * DTNR_SLOTS] || fightTrainerDB_GetName((u16)b) != name) continue;
+                u8 map[TEAM];
+                u32 j = 0;
+                for (u32 i = 0; i < TEAM; i++) {
+                    u32 v = CLEAN_SLOT(b, i), w = j < nord ? CLEAN_SLOT(a, ord[j]) : 0;
+                    if (!v) break;
+                    if (w && v < disc && CLEAN_SPECIES(v) == CLEAN_SPECIES(w) && k->clean[v * DECK_ROW + DK_LEVEL] == k->clean[w * DECK_ROW + DK_LEVEL])
+                        map[j++] = (u8)i;
+                }
+                if (j != nord) continue;
+                xd_pair[a] = (u16)b;
+                xd_pair[b] = (u16)a;
+                for (j = 0; j < nord; j++) { xd_pair_slot[a][ord[j]] = map[j]; xd_pair_slot[b][map[j]] = (u8)ord[j]; }
+                pairs++;
+                if (tracing_rows()) colo_log("difficulty: story trainers %u and %u are one battle's two teams (with and without its Shadow Pokemon)\n", a, b);
+            }
+    }
+    #undef CLEAN_SLOT
+    #undef CLEAN_SPECIES
+    if (difficulty()->shadows || colo_story_edits_shadow_count())
+        colo_log("difficulty: story deck: %u trainers have a second team for when their Shadow Pokemon is snagged\n", pairs);
+}
+
+/* Trainer t's slot i as an extra can take it: an ordinary Pokemon (a disc row's) the Story editor didn't set (edited: or
+ * did: an addshadow line's other team, which the editor gives the same Pokemon) */
+static int xd_slot_ordinary(Deck* k, u32 t, u32 i, int edited)
+{
+    gptr tr = k->trainers + t * TRAINER_ROW;
+    u32 slot = rd16(tr + TR_POKEMON + i * 2);
+    for (u32 j = 0; j <= i; j++) if (!rd16(tr + TR_POKEMON + j * 2)) return 0;   /* (the team ends at its first empty slot) */
+    return !(rd8(tr + TR_DARK_FLAGS) & 1 << i) && slot < (k->rows == rows_copy ? rows_copy_disc : k->count) &&
+           rd16(k->rows + slot * DECK_ROW + DK_SPECIES) && (edited || !colo_story_edits_edited(k->kind, t, i, slot));
+}
+
+/* Trainer t's slot i's place on the other team of its snag pair: the other trainer (0: t has no pair), its slot in
+ * *other_slot (TEAM: the other team has no such Pokemon, or not one an extra can take) */
+static u32 xd_pair_place(Deck* k, u32 t, u32 i, u32* other_slot, int edited)
+{
+    u32 u = t < XD_PAIRS ? xd_pair[t] : 0, j = u ? xd_pair_slot[t][i] : 0xFF;
+    *other_slot = u && j < TEAM && u < k->ntrainers && xd_slot_ordinary(k, u, j, edited) ? j : TEAM;
+    return u;
+}
+
+/* Extra entry e (just placed) on the other team of its trainer's snag pair too, in that team's place for its Pokemon: the
+ * same Shadow id, so whichever team the game plays has it (its record and DDPK row are the entry's) */
+static void xd_mirror_extra(Deck* k, u32 e)
+{
+    u32 t = xd_extras[e].trainer, s = xd_extras[e].slot, j, u = xd_pair_place(k, t, s, &j, xd_extras[e].edit);
+    if (!u) return;
+    if (j == TEAM || nxd_extras >= sizeof xd_extras / sizeof xd_extras[0]) {
+        colo_log("%s Shadow id %u: trainer %u's other team (%u) has no place for it: on trainer %u only\n",
+                 xd_extras[e].edit ? "story edits: added" : "difficulty: extra", xd_extras[e].id, t, u, t);
+        return;
+    }
+    gptr tr = k->trainers + u * TRAINER_ROW;
+    u32 row = rd16(tr + TR_POKEMON + j * 2);
+    wr8(tr + TR_DARK_FLAGS, rd8(tr + TR_DARK_FLAGS) | 1 << j);
+    wr16(tr + TR_POKEMON + j * 2, xd_extras[e].id);
+    xd_extras[nxd_extras] = xd_extras[e];
+    xd_extras[nxd_extras].trainer = (u16)u;
+    xd_extras[nxd_extras].slot = (u16)j;
+    xd_extras[nxd_extras].row = (u16)row;
+    xd_extras[nxd_extras].mirror = 1;
+    nxd_extras++;
+    if (tracing_rows() || xd_extras[e].edit)
+        colo_log("%s Shadow id %u: also on trainer %u slot %u (row %u), trainer %u's other team\n",
+                 xd_extras[e].edit ? "story edits: added" : "difficulty: extra", xd_extras[e].id, u, j, row, t);
 }
 
 /* An id an addshadow line's Shadow Pokemon may have: not Shadowtrade's, not one placed already, and not one this save
@@ -2662,7 +2879,7 @@ static u32 place_xd_edit_shadows(Deck* k)
         u32 id = 0;
         for (u32 c = XD_EXTRA_FIRST; c < DARK_IDS && !id; c++) if (xd_edit_id_ok(c, species, 1)) id = c;
         for (u32 c = XD_EXTRA_FIRST; c < DARK_IDS && !id; c++) if (xd_edit_id_ok(c, species, 0)) id = c;
-        if (!id || nxd_extras >= XD_EXTRA_MAX) {
+        if (!id || nxd_extras >= sizeof xd_extras / sizeof xd_extras[0]) {
             colo_log("story edits: added Shadow Pokemon: trainer %u slot %u: no extra Shadow id is free (all taken, or this save gave them to Shadowtrade): an ordinary Pokemon\n", t, s);
             continue;
         }
@@ -2695,7 +2912,9 @@ static u32 place_xd_edit_shadows(Deck* k)
         xd_extras[nxd_extras].near = (u8)near;
         xd_extras[nxd_extras].level = (u8)level;
         xd_extras[nxd_extras].edit = 1;
+        xd_extras[nxd_extras].mirror = 0;
         nxd_extras++;
+        xd_mirror_extra(k, nxd_extras - 1);
         xd_edit_rows[id].species = species;
         for (u32 m = 0; m < MOVES; m++) xd_edit_rows[id].moves[m] = rd16(dd + DD_MOVES + m * 2);
         placed++;
@@ -2718,6 +2937,8 @@ static u32 xd_extra_slot(Deck* k, u32 t, int* edited)
         if (!slot) break;
         if ((rd8(tr + TR_DARK_FLAGS) & 1 << i) || slot >= (k->rows == rows_copy ? rows_copy_disc : k->count)) continue;   /* (a disc row: Miror B.'s deck has those) */
         if (colo_story_edits_edited(k->kind, t, i, slot)) { *edited = 1; continue; }
+        u32 other;
+        if (xd_pair_place(k, t, i, &other, 0) && other == TEAM) continue;   /* (one its snag pair's other team can't have too) */
         if (best == TEAM || rd8(k->rows + slot * DECK_ROW + DK_LEVEL) > rd8(k->rows + rd16(tr + TR_POKEMON + best * 2) * DECK_ROW + DK_LEVEL)) best = i;
     }
     if (best != TEAM) *edited = 0;
@@ -2794,9 +3015,11 @@ static int place_xd_extra(Deck* k, u32 t, u32 id, u8* taken, const u16* shadow_p
     xd_extras[nxd_extras].near = (u8)near;
     xd_extras[nxd_extras].level = (u8)level;
     xd_extras[nxd_extras].edit = 0;
+    xd_extras[nxd_extras].mirror = 0;
     nxd_extras++;
     if (tracing_rows()) colo_log("difficulty: extra Shadow id %u: trainer %u slot %u row %u, species %u at level %u (as story %u)%s\n",
                                  id, t, best, row, species, level, near, keep ? " (its record's species)" : "");
+    xd_mirror_extra(k, nxd_extras - 1);
     return 1;
 }
 
@@ -2909,7 +3132,7 @@ static u32 place_xd_extras(Deck* k)
      * Miror B. has it too, as one on a trainer battled does. If that trainer can still be battled, it's there as well. */
     u32 on_unbattled = 0;
     for (u32 i = 0; i < nxd_extras; i++) {
-        gptr r = listed_extra(xd_extras[i].id) ? darkPokemonGetDarkPokemon(xd_extras[i].id) : 0;
+        gptr r = !xd_extras[i].mirror && listed_extra(xd_extras[i].id) ? darkPokemonGetDarkPokemon(xd_extras[i].id) : 0;
         if (!r || rd16(r + XD_REC_FLOOR) != XD_FLOOR_LISTED) continue;
         give_to_miror(xd_extras[i].id, xd_extras[i].trainer);
         on_unbattled++;
@@ -3028,6 +3251,7 @@ static void apply_deck(Deck* k)
     if (k->kind == STORY) {
         xd_extras_reset(k);
         if (dark_rows && k->trainers) {
+            xd_pairs_make(k);
             edits = place_xd_edit_shadows(k);
             extra = place_xd_extras(k);
             xd_extras_follow();
@@ -3139,7 +3363,7 @@ static void write_log_xd(void)
     for (u32 id = 1; id <= SHADOWS; id++)
         if (shadow_now[id]) fprintf(f, "shadow %u %u %u%s\n", id, logged_as(shadow_was[id]), logged_as(shadow_now[id]), story_snagged(id) ? " snagged" : "");
     for (u32 i = 0; i < nxd_extras; i++)
-        if (!xd_extras[i].edit) fprintf(f, "extra %u %u %u%s\n", xd_extras[i].id, logged_as(xd_extras[i].was), logged_as(xd_extras[i].species), snagged_extra_shadow(xd_extras[i].id) ? " snagged" : "");
+        if (!xd_extras[i].edit && !xd_extras[i].mirror) fprintf(f, "extra %u %u %u%s\n", xd_extras[i].id, logged_as(xd_extras[i].was), logged_as(xd_extras[i].species), snagged_extra_shadow(xd_extras[i].id) ? " snagged" : "");
     /* the rows of the decks loaded now, numbered by deck (its kind times 4096, and the row) */
     for (u32 d = 0; d < MAX_DECKS; d++) {
         const Deck* k = &decks[d];
@@ -3239,7 +3463,7 @@ void colo_randomizer_sync(void)
         if (run.options & OPT_BASE_FORMS)
             colo_log("randomizer: base forms only: %u of %u species for the starters and Shadow Pokemon\n", obtainable_n, pool_n);
         if ((run.options & OPT_SIMILAR) && (run.options & OPT_SPREAD))
-            colo_log("randomizer: similar strength spread evenly: bands of %u to %u, within 10%%\n", BAND_MIN, BAND_MAX);
+            log_band(&run);
         if (run.generations & (8 | 16 | 32 | 64)) {
             /* the launcher looks for these lines' starts in the game, to know a run can have later generations */
             u32 later = 0;
@@ -3304,6 +3528,7 @@ void __wrap_deckRegister(u32 group, u32 id)
     static gptr teams_seen;   /* (read once for where the deck is: read again there, it is the disc's, or still ours) */
     if (kind == STORY && k->trainers && k->trainers != teams_seen) {   /* the trainers' slots as the disc has them (TEAM) */
         teams_seen = k->trainers;
+        xd_pairs_made = 0;
         free(teams_clean);
         teams_clean = malloc(k->ntrainers * DTNR_SLOTS);
         teams_clean_n = teams_clean ? k->ntrainers : 0;
@@ -3350,26 +3575,58 @@ void colo_xd_story_teams_field(void)
     if (dark_read) fightFreeResourceID(DECK_FSYS, DARK_RES);
 }
 
+/* These story teams can be skipped entirely: Miror B.'s rotating teams, Aferd's
+ * earlier teams, the Hexagon Brothers' alternate teams at the lab and in Phenac,
+ * and the scripted battles with Zook (Ardos and Biden). Leave later rematches alone. */
+static int xd_missable_team(u32 t)
+{
+    return miror_base_team(t) || t == 8 || t == 69 || t == 70 || t == 146 ||
+           (t >= 33 && t <= 44) || (t >= 112 && t <= 123) || t == 10 || t == 148;
+}
+
+/* D5_factory_hat sets story progress to 0x35C on beating Gorigan. Its download
+ * walks a count of story Shadows, so unseen extras (sparse ids from 127 down)
+ * can be outside the list. Read the deck once then, including on an older save,
+ * so the radar works even before the next battle. */
+static int miror_checked;
+
 /* host/xd/warp.c, each field frame (heroMoveMain, on a game thread): a save loaded with a Story editor added Shadow
  * Pokemon met already, before any battle has read the story deck: its row would be made from its story row's
  * (xd_extras_restore), with that row's Shadow moves, until then. So the story deck is read here once, as a battle reads
  * it (as host/snaglist.c does), which places the added ones (xd_edit_rows), and let go again. */
-void colo_xd_edit_shadows_field(void)
+void colo_xd_extra_shadows_field(void)
 {
-    static int tried;
-    if (tried || xd_edit_rows_made || !colo_story_edits_shadow_count() || !rd32(NOW_SAVEDATA_XD) || !savedataGetStatus(0, 0xF)) return;
+    extern u32 GSflagGet(u32 flag);
+    int edits = !xd_edit_rows_made && colo_story_edits_shadow_count();
+    int recover = !miror_checked && difficulty()->shadows;
+    if ((!edits && !recover) || !rd32(NOW_SAVEDATA_XD) || !savedataGetStatus(0, 0xF)) return;
+    recover = recover && GSflagGet(0x3C4) >= 0x35C;
+    if (recover) {
+        Run run = {0};
+        if (!current_run(&run)) memset(&run, 0, sizeof run);
+        if (!same_run(&run, &applied)) return;   /* let colo_randomizer_sync apply this save first */
+    }
     int met = 0;
-    for (u32 id = XD_EXTRA_FIRST; id < DARK_IDS && !met; id++) {
+    for (u32 id = XD_EXTRA_FIRST; edits && id < DARK_IDS && !met; id++) {
         gptr r = darkPokemonGetDarkPokemon(id);
         met = r && !rd8(r + XD_REC_STORY) && _ZNK11DarkPokemon9getStatusEv(r) >= 1;
     }
-    if (!met) return;
-    tried = 1;
-    if (GSresGetResource(DECK_FSYS, pokecoloGetCountryCode() == 2 ? 0x22583400u : 0x18513400u)) return;   /* (a Battle CD's deck: the next battle) */
-    for (u32 d = 0; d < MAX_DECKS; d++) if (decks[d].rows && decks[d].kind == STORY) return;   /* (in already: placed) */
+    if (!met && !recover) return;
+    if (GSresGetResource(DECK_FSYS, pokecoloGetCountryCode() == 2 ? 0x22583400u : 0x18513400u)) return;   /* Battle CD */
     int dark_read = !dark_rows && fightReadResourceID(DECK_FSYS, DARK_RES) != 0;
-    int read = fightReadResourceID(DECK_FSYS, STORY_RES) != 0;
-    colo_log("story edits: added Shadow Pokemon: the story deck read in the field for their Shadow moves (%s)\n", read && xd_edit_rows_made ? "placed" : "not read");
+    int read = !xd_story && fightReadResourceID(DECK_FSYS, STORY_RES) != 0;
+    if (met) colo_log("story edits: added Shadow Pokemon: the story deck read in the field for their Shadow moves (%s)\n", xd_edit_rows_made ? "placed" : "not read");
+    if (recover && dark_rows && xd_story && xd_story->trainers) {
+        miror_checked = 1;
+        u32 before = given_to_miror;
+        for (u32 i = 0; i < nxd_extras; i++)
+            if (!xd_extras[i].edit && !xd_extras[i].mirror && xd_missable_team(xd_extras[i].trainer))
+                give_to_miror(xd_extras[i].id, xd_extras[i].trainer);
+        xd_extras_follow();   /* keep the story bit, level and gauge when the deck is freed */
+        extern u8 darkpokemonCheckUnderTaker(void);
+        colo_log("difficulty: after Gorigan: %u extra Shadow Pokemon given to Miror B. (radar: %s)\n",
+                 given_to_miror - before, darkpokemonCheckUnderTaker() ? "he has some" : "he has none");
+    }
     if (read) fightFreeResourceID(DECK_FSYS, STORY_RES);
     if (dark_read) fightFreeResourceID(DECK_FSYS, DARK_RES);
 }
@@ -3416,17 +3673,20 @@ void colo_randomizer_xd_pack(gptr reserve)
     { extern void colo_xd_player_pack(gptr reserve); colo_xd_player_pack(reserve); }   /* the hero's stamp, after it (host/xd/player.c) */
     { extern void colo_xd_shadow_pack(gptr reserve); colo_xd_shadow_pack(reserve); }   /* Shadowtrade's sidecar stamp (host/xd/shadowtrade.c) */
     { extern void colo_xd_pc_boxes_pack(gptr reserve); colo_xd_pc_boxes_pack(reserve); }   /* boxes 9 to 32's stamp (host/xd/pcboxes.c) */
+    { extern void colo_gamecorner_xd_pack(gptr reserve); colo_gamecorner_xd_pack(reserve); }   /* the Game Corner's coins (host/gamecorner.c) */
 }
 
 void colo_randomizer_xd_unpack(gptr reserve, gptr save)
 {
     Run run;
     if (!save) return;
+    miror_checked = 0;
     if (reserve && read_stamp_at(reserve, &run)) memcpy(G(save), G(reserve), STAMP_SIZE);
     else memset(G(save), 0, STAMP_SIZE);
     { extern void colo_xd_player_unpack(gptr reserve, gptr save); colo_xd_player_unpack(reserve, save); }
     { extern void colo_xd_shadow_unpack(gptr reserve, gptr save); colo_xd_shadow_unpack(reserve, save); }
     { extern void colo_xd_pc_boxes_unpack(gptr reserve, gptr save); colo_xd_pc_boxes_unpack(reserve, save); }
+    { extern void colo_gamecorner_xd_unpack(gptr reserve, gptr save); colo_gamecorner_xd_unpack(reserve, save); }
 }
 
 /* The gift scriptCatchPokemon makes (its kind) */
@@ -3505,3 +3765,16 @@ u16 __wrap__ZNK11DarkPokemon12getPokemonIDEv(gptr dark)
     return species;
 }
 #endif
+
+/* The Game Corner follows a randomized save's chosen generations. In an
+ * ordinary game the base TM list is Gen 3, plus each imported generation.
+ * Battle rules alone and custom packs don't enable a generation. */
+u32 colo_gamecorner_generations(void)
+{
+    Run run;
+    u32 available = 7;
+    const u32 count = species_count();
+    for (u32 id = 1; id < count && id < MAX_SPECIES; ++id)
+        if (generation_species(id)) available |= generation_bit(national(id));
+    return current_run(&run) ? run.generations & available : available & ~3u;
+}

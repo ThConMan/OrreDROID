@@ -46,9 +46,22 @@ static void read_volumes(void)
     }
 }
 
+extern int colo_window_focused(void);   /* pad.cpp: real SDL window focus */
+static int mute_unfocused = -1;
+static int read_mute_unfocused(void)
+{
+    if (mute_unfocused < 0) {
+        const char* e = getenv("COLO_MUTE_UNFOCUSED");
+        mute_unfocused = e && !strcmp(e, "1");
+        if (mute_unfocused) colo_log("settings: COLO_MUTE_UNFOCUSED 1\n");
+    }
+    return mute_unfocused;
+}
+
 int colo_volume_master(void)
 {
     read_volumes();
+    if (read_mute_unfocused() && !colo_window_focused()) return 0;
     return volume[VOL_MASTER] * 256 / 100;
 }
 
@@ -96,6 +109,14 @@ static const char* vol_name(int value)
 VOLUME_ROW(master, VOL_MASTER)
 VOLUME_ROW(music, VOL_MUSIC)
 VOLUME_ROW(effects, VOL_EFFECTS)
+
+static int mute_unfocused_count(void) { return 2; }
+static const char* mute_unfocused_name(int value) { return value ? "On" : "Off"; }
+static int mute_unfocused_get(void) { return read_mute_unfocused(); }
+static int mute_unfocused_set(int value) { mute_unfocused = value ? 1 : 0; return 1; }
+static const PortSetting mute_unfocused_setting = {
+    "muteUnfocused", 0, 0, "", "", 0, NULL, mute_unfocused_count, mute_unfocused_name, mute_unfocused_get, mute_unfocused_set
+};
 
 static const PortSetting volumes[VOLUMES] = {
     {"volumeMaster", 0, 0, "", "", 0, NULL, vol_count, vol_name, vol_get_master, vol_set_master},
@@ -209,6 +230,17 @@ static const PortSetting coop_settings[3] = {
     {"coopCode", 0, 0, "", "", 0, coop_code_avail, coop_code_count, coop_code_name, coop_code_get, coop_code_set},
 };
 
+/* ---- the Pokemon that follows the player (host/follower.c) ---- */
+extern int colo_follower_on(void);
+extern void colo_follower_set(int on);
+static int follow_count(void) { return 2; }
+static const char* follow_name(int value) { return value ? "On" : "Off"; }
+static int follow_get(void) { return colo_follower_on() != 0; }
+static int follow_set(int value) { colo_follower_set(value); return 1; }
+static const PortSetting follow_setting = {
+    "pokemonFollow", 0, 0, "", "", 0, NULL, follow_count, follow_name, follow_get, follow_set
+};
+
 /* ---- the rows ---- */
 
 static const struct {
@@ -250,10 +282,14 @@ static const struct {
     {COLO_SETTINGS_GRAPHICS, "shaderWarmup", "Shader warm-up",
      "Prepares each area's shaders while it loads, so they don't stutter as you play. From the next area.",
      COLO_ROW_SWITCH},
+    {COLO_SETTINGS_GRAPHICS, "pokemonFollow", "Pokémon follow", "A Pokémon from your party walks behind you. Pick any with FOLLOW in the Party menu.",
+     COLO_ROW_SWITCH},
     {COLO_SETTINGS_SOUND, "volumeMaster", "Master volume", "Everything the game plays.", COLO_ROW_SLIDER},
     {COLO_SETTINGS_SOUND, "volumeMusic", "Music", "The game's music.", COLO_ROW_SLIDER},
     {COLO_SETTINGS_SOUND, "volumeEffects", "Sound effects",
      "Moves, Pokémon cries, menus, footsteps and the sounds around you.", COLO_ROW_SLIDER},
+    {COLO_SETTINGS_SOUND, "muteUnfocused", "Mute when unfocused",
+     "Mutes the game's sound while another window is in front.", COLO_ROW_SWITCH},
     {COLO_SETTINGS_COOP, "coopRoom", "Online co-op",
      "Open your active save as an online co-op room so a friend can join with a code. Local split-screen: press START on controller 2 in the field.", COLO_ROW_ACTION},
     {COLO_SETTINGS_COOP, "coopPublic", "Public lobby",
@@ -277,7 +313,9 @@ static const PortSetting* find(const char* id)
     }
     for (int i = 0; i < VOLUMES; i++)
         if (!strcmp(volumes[i].id, id)) return &volumes[i];
+    if (!strcmp(mute_unfocused_setting.id, id)) return &mute_unfocused_setting;
     if (!strcmp(frame_rate_setting.id, id)) return &frame_rate_setting;
+    if (!strcmp(follow_setting.id, id)) return &follow_setting;
     for (int i = 0; i < 3; i++)
         if (!strcmp(coop_settings[i].id, id)) return &coop_settings[i];
     return NULL;

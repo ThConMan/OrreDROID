@@ -1,0 +1,40 @@
+# Poke Spot visitors stay (host/xd/pokespot.c, on unless COLO_POKESPOT_STAY=0): on the disc a Pokemon that comes to a
+# Poke Spot eats a snack every so many steps (_esabaCallBackEsaFunc, the spot's digest rate) and leaves with the last.
+# Now it eats one snack as it comes (setPokemon) and the step callback leaves it be, so it stays until the player
+# meets it, with any other snacks still in the spot. With the switch off the disc's code runs as before.
+diff --git a/src/game/pxdvs/app/esaba/esaba.cpp b/src/game/pxdvs/app/esaba/esaba.cpp
+index 6936436..ab8c431 100644
+--- a/src/game/pxdvs/app/esaba/esaba.cpp
++++ b/src/game/pxdvs/app/esaba/esaba.cpp
+@@ -57,6 +57,7 @@ void underTakerCallBackFunc(s32, FootStepCounter, s32);
+ u32 underTakerGetMiraboPlace(void);
+ u32 HSD_Rand(void);
+ u16 colo_pokespot_pick(u16 place);   /* port: more Poke Spot Pokemon (host/xd/pokespot.c), 0 for the disc's draw */
++int colo_pokespot_stay(void);   /* port: a visitor eats one snack and stays (host/xd/pokespot.c) */
+ }
+
+ static void _esabaCallBackFunc(s32, FootStepCounter, s32);
+@@ -141,6 +142,10 @@ static inline void setPokemon(u16 place, u16 id) {
+
+     GSflagSet(esabadata[place].flagID, id);
+     GSflagSet(esabadata[place].flag8, 0);
++    if (colo_pokespot_stay()) {
++        /* port: the visitor eats one snack as it comes, and no more (_esabaCallBackEsaFunc) */
++        setNum(place, getNum(place) - 1);
++    }
+     switch (id) {
+     case 0x19D:
+     case 0x19E:
+@@ -429,8 +434,12 @@ static void _esabaCallBackEsaFunc(u16 place, FootStepCounter, s32 amount) {
+     u32 steps;
+     u32 rate;
+     u32 left;
++
++    if (colo_pokespot_stay()) {
++        return;   /* port: the visitor ate its one snack when it came, and stays until the player meets it */
++    }
+     u16 id = GSflagGet(esabadata[place].flagID);
+
+     if (!GSflagTest(esabadata[place].flag14)) {
+         rate = getRateID(place, id);
+         steps = GSflagGet(esabadata[place].flag8);

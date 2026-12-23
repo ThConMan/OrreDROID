@@ -1,0 +1,23 @@
+# XD's vitamins (HP Up, Protein, Iron, Calcium, Zinc, Carbos) raise an effort value up to 252, as from Gen 6 on, not
+# retail's 100: itemUseEffortUp's cap. The raise is still clamped to it, so a vitamin at 249 gives 3 and reaches 252,
+# and the 510 total still limits it. A value already at 252 or more takes no vitamin. Colosseum: series/930-vitamin-ev-cap.patch.
+diff --git a/src/game/pxdvs/app/item/itemUse2Pokemon.cpp b/src/game/pxdvs/app/item/itemUse2Pokemon.cpp
+index c380c29..3a8ba93 100644
+--- a/src/game/pxdvs/app/item/itemUse2Pokemon.cpp
++++ b/src/game/pxdvs/app/item/itemUse2Pokemon.cpp
+@@ -413,12 +413,12 @@ static inline s16 itemUseEffortUp(Pokemon* pokemon, FightPokemon* fightPokemon,
+         return -1;
+     }
+     oldEffort = pokemonGetStatus(pokemon, 0, statusId, 0);
+-    if (oldEffort >= 0x64) {
++    if (oldEffort >= 252) {   /* port: vitamins raise an effort value to 252, not 100 */
+         return 0;
+     }
+     newEffort = oldEffort + boost;
+-    if (newEffort > 0x64) {
+-        newEffort = 0x64;
++    if (newEffort > 252) {
++        newEffort = 252;
+     }
+     newTotal = total - oldEffort;
+     newTotal = newTotal + newEffort;

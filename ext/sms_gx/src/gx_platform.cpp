@@ -37,6 +37,7 @@
 #include <thread>
 #include <vector>
 #if !defined(_WIN32) && !defined(__APPLE__)
+#include <dlfcn.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -125,6 +126,10 @@ std::atomic<int> s_fullscreenRequest{-1};  // the settings menu's: 1 fullscreen,
 std::atomic<int> s_exclusiveRequest{-1}, s_sizeRequest{-1}, s_displayRequest{-1}, s_mouseLookRequest{-1},
     s_rawMouseRequest{-1};
 std::atomic<bool> s_settingsMenuOpen{false};  // GXPC_SettingsMenuOpen: the game's settings menu is up
+// Pointer input for a game menu. The SDL thread queues a click, the menu
+// thread consumes it. A transition clears any remaining input.
+std::atomic<bool> s_gamePointer{false};
+std::atomic<uint32_t> s_gameClick{0};
 uint32_t s_frame = 0;
 // SMS_GX_BACKEND=vulkan (or --vulkan): the renderer's GL calls go to glvk
 // (src/vk), on Vulkan; when Vulkan cannot start, OpenGL as usual.
@@ -136,6 +141,7 @@ bool s_vulkan = false;  // the backend in use is Vulkan
 // log it is a notice in the window for a while (showVulkanNotice) and a line in
 // the debug overlay (gx::vulkanMissing).
 std::string s_vulkanMissing;
+std::string s_vulkanFailure;  // why the Vulkan window could not start, for the error when OpenGL can't either
 // SMS_GX_BACKEND=metal (or --metal; macOS): the renderer's GL calls go to glmtl
 // (src/mtl), on Metal, with nothing between. It is the default where it is built
 // in on Apple silicon, and when it cannot start, Vulkan, then OpenGL.
@@ -224,11 +230,38 @@ std::mutex& s_padLock = *new std::mutex;  // held while a controller is rumbled 
 // it was plugged in again. Controllers are updated on one thread of their own
 // instead, which lasts as long as the game (SDL_AUTO_UPDATE_JOYSTICKS=0 keeps
 // SDL_PumpEvents from updating them).
+//
+// SDL holds its controllers' lock through each update, and the game's thread takes that lock for every button it reads
+// (host/pad.cpp) and for every report Windows sends SDL's raw input window. An update that takes long (SDL 2.32's
+// Switch Pro driver writes to a wired controller that has sent nothing for 100 ms, waiting up to 500 ms each time, as
+// when Steam has taken the controller over) then held the game up for most of a second at each of those, and with the
+// lock taken again 2 ms after each update its main loop stopped for 40 s at a time (report 03582002, Dec 16: the stuck
+// check found the game's thread in SDL_LockJoysticks). After a slow update the thread now waits four times as long
+// before the next (a second at most), so the game runs between them; a controller that sends nothing loses nothing.
 std::atomic<bool> s_padThreadStarted{false};
+std::atomic<double> s_padUpdateSince{0};  // when the update under way began (0: none), for the window check
+std::atomic<int> s_padSlowest{0};         // the slowest update yet, ms
 void padThread() {
+    int slowNotes = 0;
+    bool slow = false;
     for (;;) {
+        const double start = gx::monoSeconds();
+        s_padUpdateSince = start;
         SDL_JoystickUpdate();
-        SDL_Delay(2);
+        s_padUpdateSince = 0;
+        const int ms = int((gx::monoSeconds() - start) * 1000);
+        if (ms > s_padSlowest) s_padSlowest = ms;
+        if (ms >= 50 && !slow && slowNotes < 8) {
+            slowNotes++;
+            gx::logmsg("controllers: SDL's update of the controllers took %d ms (a controller that doesn't answer, such as a "
+                       "Switch Pro controller Steam has taken over); the game waits for it, so they update less often until "
+                       "it answers", ms);
+        } else if (ms < 10 && slow && slowNotes < 8) {
+            gx::logmsg("controllers: SDL's updates are quick again");
+        }
+        if (ms >= 50) slow = true;
+        else if (ms < 10) slow = false;
+        SDL_Delay(Uint32(ms >= 50 ? std::min(ms * 4, 1000) : 2));
     }
 }
 #endif
@@ -261,9 +294,10 @@ std::atomic<double> s_windowMadeAt{0};   // when the window was made: a window w
                                          // goes Not Responding as surely, counted from then (0: no window)
 std::atomic<double> s_pumpingSince{0};   // when the one under way began, on the window's thread (0: none)
 std::atomic<unsigned> s_skippedLock{0};  // pumps since that left the messages: the controllers' lock was held
-std::atomic<unsigned> s_skippedPress{0}; //   a title-bar press waited for a held-ok pump
+std::atomic<unsigned> s_skippedPress{0}; // title-bar presses the last pump left for a held-ok pump
 std::atomic<unsigned> s_otherPumps{0};   //   pumps on a thread that isn't the window's (they take none of its messages)
 std::atomic<unsigned long> s_otherThread{0}, s_windowThread{0};
+std::atomic<void*> s_windowNative{nullptr};   // the window's own handle (Windows: its HWND), as the pumps found it
 
 bool envTrue(const char* name) {
     const char* v = getenv(name);
@@ -480,7 +514,7 @@ void setFullscreen(bool on) {
 bool s_menuOpen = false, s_capturedBeforeMenu = false, s_menuCursor = false;
 
 bool menuVisible() { return cheatMenuVisible() || warpMenuVisible() || quitPromptVisible(); }
-bool mouseFree() { return menuVisible() || s_settingsMenuOpen; }
+bool mouseFree() { return menuVisible() || s_settingsMenuOpen || s_gamePointer; }
 // Fullscreen (borderless or exclusive) hides the cursor. When F10 releases
 // mouse look the cursor must come back, or the release looks like it did
 // nothing; capturing it again hides it as before.
@@ -492,7 +526,7 @@ void showReleasedCursor() {
 bool s_warpToggleHeld[2];
 
 void syncMenuInput() {
-    const bool cursor = menuVisible();
+    const bool cursor = menuVisible() || s_gamePointer;
     if (cursor != s_menuCursor) {
         s_menuCursor = cursor;
         SDL_ShowCursor(cursor || !s_isFullscreen ? SDL_ENABLE : SDL_DISABLE);
@@ -686,6 +720,190 @@ void windowDrawableSize(int* w, int* h) {
 }
 #endif
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+// ---------------------------------------------------------------- X11 errors and DRI3 fences
+// Xlib's own error handler prints an X error and exit()s, so a request the X
+// server refused (a driver's, SDL's) ended the game there and then. The game
+// logs X errors and goes on instead (they are counted, and a window or context
+// that made one while it was being made is a failed one: Vulkan falls back to
+// OpenGL, OpenGL to the "no graphics driver" error).
+//
+// Mesa's Vulkan and OpenGL drivers show frames on X11 through DRI3 and Present,
+// with a fence (DRI3 FenceFromFD) for each swapchain image. An X server whose
+// screen has DRI3 but no fences for it (the SYNC extension's shared-memory
+// fences) refuses that with BadMatch: the image is never handed back, so the
+// window can't show a frame. Player reports 47d4d842 and 193572e3 (Dec 11, Intel
+// HD 530, Mesa 25.2.8, X11): BadMatch on request 149.4 just after the Vulkan
+// swapchain was made, and the game was gone. 149 is DRI3 in Xorg's extension
+// order, 4 its FenceFromFD, which Mesa sends unchecked for each swapchain image,
+// so the error came back later (and Xlib didn't know the extension's name: only
+// xcb had used it); the X server answers BadMatch there only for a screen with
+// no fence support (miSyncInitFenceFromFD). The game asks the
+// X server itself first (x11Dri3FencesWork): when it refuses, Vulkan is not
+// tried on X11, and Mesa's OpenGL uses DRI2 (LIBGL_DRI3_DISABLE=1), which needs
+// no fences.
+struct XErrorEventLite {  // Xlib's XErrorEvent
+    int type;
+    void* display;
+    unsigned long resourceid;
+    unsigned long serial;
+    unsigned char error_code, request_code, minor_code;
+};
+std::atomic<unsigned> s_xErrors{0};
+std::mutex s_xErrorMu;
+std::string s_xLastError;  // the last one, as logged
+int (*s_xGetErrorText)(void*, int, char*, int) = nullptr;
+std::atomic<int> s_xOpcodeDri3{-1}, s_xOpcodePresent{-1}, s_xOpcodeGlx{-1};  // the X server's, for the log
+
+const char* xRequestName(int major) {
+    if (major == s_xOpcodeDri3.load()) return "DRI3 ";
+    if (major == s_xOpcodePresent.load()) return "Present ";
+    if (major == s_xOpcodeGlx.load()) return "GLX ";
+    return "";
+}
+
+int onXError(void* display, XErrorEventLite* e) {
+    char text[128] = "";
+    if (s_xGetErrorText) s_xGetErrorText(display, e->error_code, text, sizeof text);
+    char line[256];
+    snprintf(line, sizeof line, "%s (error %u, request %s%u.%u)", text[0] ? text : "X error", e->error_code,
+             xRequestName(e->request_code), e->request_code, e->minor_code);
+    const unsigned n = ++s_xErrors;
+    {
+        std::lock_guard<std::mutex> lk(s_xErrorMu);
+        s_xLastError = line;
+    }
+    if (n <= 20) gx::logmsg("X error, which the game goes on from: %s%s", line, n == 20 ? " (no more are logged)" : "");
+    return 0;
+}
+
+std::string lastXError() {
+    std::lock_guard<std::mutex> lk(s_xErrorMu);
+    return s_xLastError;
+}
+
+// After SDL_Init, on SDL's X11 driver: the game's error handler in place of
+// Xlib's (SDL loaded libX11; its SDL_Quit puts back the one before it).
+void installXErrorHandler() {
+    if (strcmp(s_videoDriver, "x11") != 0) return;
+    void* x11 = dlopen("libX11.so.6", RTLD_LAZY | RTLD_NOLOAD);
+    if (!x11) x11 = dlopen("libX11.so", RTLD_LAZY | RTLD_NOLOAD);
+    if (!x11) return;
+    using Handler = int (*)(void*, XErrorEventLite*);
+    auto setHandler = reinterpret_cast<Handler (*)(Handler)>(dlsym(x11, "XSetErrorHandler"));
+    s_xGetErrorText = reinterpret_cast<int (*)(void*, int, char*, int)>(dlsym(x11, "XGetErrorText"));
+    if (setHandler) setHandler(onXError);
+}
+
+// Whether the X server makes DRI3 fences on the default screen (true when it
+// has no DRI3, or there is nothing to ask it with: Mesa's drivers need the same
+// libraries). Asked once, on a connection of its own. SMS_X11_FENCE_CHECK=0
+// skips it.
+bool x11Dri3FencesWork(std::string* why) {
+    static int s_result = -1;
+    static std::string s_why;
+    if (s_result >= 0) {
+        *why = s_why;
+        return s_result == 1;
+    }
+    s_result = 1;
+    if (const char* e = getenv("SMS_X11_FENCE_CHECK"))
+        if (!strcmp(e, "0")) return true;
+    struct Cookie { unsigned int sequence; };
+    struct GenericError { uint8_t response_type, error_code; uint16_t sequence; uint32_t resource_id; uint16_t minor_code; uint8_t major_code; };
+    struct ExtensionReply { uint8_t response_type, pad0; uint16_t sequence; uint32_t length; uint8_t present, major_opcode, first_event, first_error; };
+    struct ScreenIterator { void* data; int rem; int index; };
+    void* xcb = dlopen("libxcb.so.1", RTLD_LAZY | RTLD_LOCAL);
+    void* dri3 = dlopen("libxcb-dri3.so.0", RTLD_LAZY | RTLD_LOCAL);
+    void* shmfence = dlopen("libxshmfence.so.1", RTLD_LAZY | RTLD_LOCAL);
+    auto connect = xcb ? reinterpret_cast<void* (*)(const char*, int*)>(dlsym(xcb, "xcb_connect")) : nullptr;
+    auto hasError = xcb ? reinterpret_cast<int (*)(void*)>(dlsym(xcb, "xcb_connection_has_error")) : nullptr;
+    auto disconnect = xcb ? reinterpret_cast<void (*)(void*)>(dlsym(xcb, "xcb_disconnect")) : nullptr;
+    auto getSetup = xcb ? reinterpret_cast<const void* (*)(void*)>(dlsym(xcb, "xcb_get_setup")) : nullptr;
+    auto roots = xcb ? reinterpret_cast<ScreenIterator (*)(const void*)>(dlsym(xcb, "xcb_setup_roots_iterator")) : nullptr;
+    auto nextScreen = xcb ? reinterpret_cast<void (*)(ScreenIterator*)>(dlsym(xcb, "xcb_screen_next")) : nullptr;
+    auto generateId = xcb ? reinterpret_cast<uint32_t (*)(void*)>(dlsym(xcb, "xcb_generate_id")) : nullptr;
+    auto requestCheck = xcb ? reinterpret_cast<GenericError* (*)(void*, Cookie)>(dlsym(xcb, "xcb_request_check")) : nullptr;
+    auto extensionData = xcb ? reinterpret_cast<const ExtensionReply* (*)(void*, void*)>(dlsym(xcb, "xcb_get_extension_data")) : nullptr;
+    auto queryExtension = xcb ? reinterpret_cast<Cookie (*)(void*, uint16_t, const char*)>(dlsym(xcb, "xcb_query_extension")) : nullptr;
+    auto queryExtensionReply = xcb ? reinterpret_cast<ExtensionReply* (*)(void*, Cookie, GenericError**)>(dlsym(xcb, "xcb_query_extension_reply")) : nullptr;
+    void* dri3Id = dri3 ? dlsym(dri3, "xcb_dri3_id") : nullptr;
+    // (the process's own first, as the drivers call it: one an LD_PRELOAD library wraps, for a test)
+    void* fenceFn = dri3 ? dlsym(RTLD_DEFAULT, "xcb_dri3_fence_from_fd_checked") : nullptr;
+    if (dri3 && !fenceFn) fenceFn = dlsym(dri3, "xcb_dri3_fence_from_fd_checked");
+    auto fenceFromFd = reinterpret_cast<Cookie (*)(void*, uint32_t, uint32_t, uint8_t, int32_t)>(fenceFn);
+    auto allocFence = shmfence ? reinterpret_cast<int (*)()>(dlsym(shmfence, "xshmfence_alloc_shm")) : nullptr;
+    if (!connect || !hasError || !disconnect || !getSetup || !roots || !nextScreen || !generateId || !requestCheck ||
+        !extensionData || !queryExtension || !queryExtensionReply || !dri3Id || !fenceFromFd || !allocFence)
+        return true;
+    int screen = 0;
+    void* conn = connect(nullptr, &screen);
+    if (!conn || hasError(conn)) {
+        if (conn) disconnect(conn);
+        return true;
+    }
+    // (the opcodes, to name the requests of X errors in the log)
+    const struct { const char* name; std::atomic<int>* opcode; } names[] = {{"Present", &s_xOpcodePresent}, {"GLX", &s_xOpcodeGlx}};
+    for (const auto& n : names) {
+        if (ExtensionReply* r = queryExtensionReply(conn, queryExtension(conn, uint16_t(strlen(n.name)), n.name), nullptr)) {
+            if (r->present) n.opcode->store(r->major_opcode);
+            free(r);
+        }
+    }
+    const ExtensionReply* ext = extensionData(conn, dri3Id);
+    if (ext && ext->present) {
+        s_xOpcodeDri3.store(ext->major_opcode);
+        ScreenIterator it = roots(getSetup(conn));
+        for (int i = 0; i < screen && it.rem > 0; ++i) nextScreen(&it);
+        const int fd = it.data ? allocFence() : -1;
+        if (fd >= 0) {
+            const uint32_t root = *static_cast<const uint32_t*>(it.data);  // xcb_screen_t starts with its root window
+            // (xcb closes fd once it is sent)
+            if (GenericError* err = requestCheck(conn, fenceFromFd(conn, root, generateId(conn), 0, fd))) {
+                const unsigned code = err->error_code;
+                free(err);
+                char buf[160];
+                static const char* const names[] = {"", "BadRequest", "BadValue", "BadWindow", "BadPixmap", "BadAtom", "BadCursor",
+                    "BadFont", "BadMatch", "BadDrawable", "BadAccess", "BadAlloc", "BadColor", "BadGC", "BadIDChoice", "BadName",
+                    "BadLength", "BadImplementation"};
+                snprintf(buf, sizeof buf, "it refused a DRI3 fence: %s (error %u, request DRI3 %d.4)",
+                         code < sizeof names / sizeof *names && code ? names[code] : "X error", code, ext->major_opcode);
+                s_why = buf;
+                s_result = 0;
+            }
+        }
+    }
+    disconnect(conn);
+    *why = s_why;
+    return s_result == 1;
+}
+
+// For an X11 window, after SDL_Init: Xlib's errors handled, and false (with
+// s_windowError) when the X server can't take the frames of the backend asked
+// for (Vulkan: no DRI3 fences). OpenGL then goes without DRI3.
+bool x11Ready(bool vulkan) {
+    if (strcmp(s_videoDriver, "x11") != 0) return true;
+    installXErrorHandler();
+    std::string why;
+    if (x11Dri3FencesWork(&why)) return true;
+    static bool told = false;
+    if (!told) {
+        told = true;
+        logmsg("X11: the X server can't make the fences Mesa's Vulkan and OpenGL drivers show frames with (%s)", why.c_str());
+    }
+    if (vulkan) {
+        snprintf(s_windowError, sizeof s_windowError, "the X server can't make the DRI3 fences Vulkan shows frames with; %s", why.c_str());
+        return false;
+    }
+    const char* had = getenv("LIBGL_DRI3_DISABLE");
+    if (!had || !*had) {
+        setenv("LIBGL_DRI3_DISABLE", "1", 1);
+        logmsg("X11: OpenGL through DRI2 instead (LIBGL_DRI3_DISABLE=1)");
+    }
+    return true;
+}
+#endif
+
 // `vulkan` and `metal`: which backend (neither: OpenGL).
 bool openWindow(float scale, bool vulkan, bool metal = false) {
     const bool native = vulkan || metal;  // not a GL context
@@ -730,6 +948,21 @@ bool openWindow(float scale, bool vulkan, bool metal = false) {
     if (const char* d = SDL_GetCurrentVideoDriver()) snprintf(s_videoDriver, sizeof s_videoDriver, "%s", d);
     // from here on a display exists: a failure is the window's or the context's
     s_windowFailure = WF_WINDOW;
+#if !defined(_WIN32) && !defined(__APPLE__)
+    if (!x11Ready(vulkan)) {
+        logmsg("no %s window on %s: %s", vulkan ? "Vulkan" : "OpenGL", s_videoDriver, s_windowError);
+        SDL_Quit();
+        return false;
+    }
+    // an X error while the window and its device or context are made: they are no good
+    const unsigned xErrorsBefore = s_xErrors.load();
+    auto xErrorWhileMade = [&](const char* what) {
+        if (s_xErrors.load() == xErrorsBefore) return false;
+        snprintf(s_windowError, sizeof s_windowError, "the X server refused %s: %s", what, lastXError().c_str());
+        logmsg("%s", s_windowError);
+        return true;
+    };
+#endif
     if (!native) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -777,6 +1010,24 @@ bool openWindow(float scale, bool vulkan, bool metal = false) {
     if (vulkan && glvk::libraryPath() && SDL_Vulkan_LoadLibrary(glvk::libraryPath()) != 0)
         logmsg("SDL could not load %s: %s", glvk::libraryPath(), SDL_GetError());
 #endif
+#ifdef _WIN32
+    // No ghost window. Windows covers a window it takes as Not Responding with a "ghost" (white, or the last frame,
+    // "(Not Responding)" in its title, its X offering to close the program: exit code 0xCFFFFFFF). Report 40649126
+    // (Dec 14, XD, game 7a72f5a, so with the filtered peeks of !417 gone) still had IsHungAppWindow true over and over
+    // with the window's messages taken 0.0 s before and the controllers read 0.0 s before: the game ran and took its
+    // messages each frame, yet Windows ghosted it whenever the player went to another window ("tabbed out and it
+    // crashed", "the launcher kept flashing over the game", the ghost and the window trading places), as in the ten
+    // Dec 13 reports. With ghosting off the window stays the game's: it keeps drawing, its X brings up the game's own
+    // quit prompt, and the window and stuck checks still log what Windows thinks (IsHungAppWindow). A game that has
+    // really stopped is still found by the stuck check, and the launcher's Stop still ends it. SMS_WINDOW_GHOST=1
+    // (testing) leaves Windows' ghosting on.
+    static bool ghostDone = false;
+    if (!ghostDone) {
+        ghostDone = true;
+        if (envTrue("SMS_WINDOW_GHOST")) logmsg("window: Windows' ghost window left on (SMS_WINDOW_GHOST)");
+        else DisableProcessWindowsGhosting();
+    }
+#endif
     // Text input is off while the window is made. sdl2-compat before 2.32.60
     // (the Linux build tools have 2.32.56) starts text input on the new window
     // even when making it failed, which replaces the real reason (no Vulkan
@@ -811,6 +1062,15 @@ bool openWindow(float scale, bool vulkan, bool metal = false) {
             SDL_Quit();
             return false;
         }
+#if !defined(_WIN32) && !defined(__APPLE__)
+        if (xErrorWhileMade("the Vulkan window")) {
+            glvk::shutdown();
+            SDL_DestroyWindow(s_window);
+            s_window = nullptr;
+            SDL_Quit();
+            return false;
+        }
+#endif
     }
 #endif
 #ifdef SMS_GX_HAVE_METAL
@@ -840,6 +1100,18 @@ bool openWindow(float scale, bool vulkan, bool metal = false) {
         SDL_GL_MakeCurrent(s_window, s_glctx);
         // adaptive vsync (-1) tears only when a frame is late; not every driver has it
         if (SDL_GL_SetSwapInterval(s_vsync) != 0 && s_vsync < 0) SDL_GL_SetSwapInterval(1);
+#if !defined(_WIN32) && !defined(__APPLE__)
+        // (an X server with no working GLX for this context: GLXBadContext, Player reports f3f17eea, bc126a5f)
+        if (xErrorWhileMade("the OpenGL context")) {
+            SDL_GL_MakeCurrent(s_window, nullptr);
+            SDL_GL_DeleteContext(s_glctx);
+            SDL_DestroyWindow(s_window);
+            s_glctx = nullptr;
+            s_window = nullptr;
+            SDL_Quit();
+            return false;
+        }
+#endif
     }
     {  // the picture's size on screen, for FSR 1's modes: the window, or the display it will fill
         int drawW = layout.w, drawH = layout.h;
@@ -1060,6 +1332,7 @@ bool openWindowAnyBackend(float scale) {
 #endif
         logmsg("Vulkan could not start (%s); OpenGL instead", why.c_str());
         s_vulkanMissing = "Vulkan could not start: " + why;
+        s_vulkanFailure = why;
 #endif
     }
     if (openWindow(scale, false)) return true;
@@ -1561,6 +1834,18 @@ int GXPC_RequestQuit(void) {
     return 0;
 #endif
 }
+void GXPC_GamePointer(int open) {
+    s_gamePointer = open != 0;
+    s_gameClick = 0;
+}
+
+int GXPC_GameClick(int* x, int* y) {
+    const uint32_t e = s_gameClick.exchange(0);
+    *x = int((e >> 14) & 0x3FFF) - 8192;
+    *y = int(e & 0x3FFF);
+    return int(e >> 28);
+}
+
 // The game's settings menu is up (1) or closed (0): like the cheat and warp menus, it frees the mouse
 // that mouse look holds, and mouse look takes it back when the menu closes. The event pump does it.
 void GXPC_SettingsMenuOpen(int open) {
@@ -1570,6 +1855,20 @@ void GXPC_SettingsMenuOpen(int open) {
 int GXPC_SettingsMenuIsOpen(void) { return s_settingsMenuOpen ? 1 : 0; }
 int GXPC_IsHeadless(void) { return s_mode != MODE_WINDOW; }
 uint32_t GXPC_FrameCount(void) { return s_frame; }
+
+#if defined(_WIN32) && defined(SMS_GX_HAVE_SDL2)
+// Whether Windows is out of window handles (USER objects: the process's quota or the session's table) or the desktop
+// heap they come from: the error a window of its own is refused with, or 0 when one can be made.
+static unsigned long windowsOutOfWindows() {
+    SetLastError(0);
+    if (const HWND probe = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr)) {
+        DestroyWindow(probe);
+        return 0;
+    }
+    const DWORD code = GetLastError();
+    return code == ERROR_NO_MORE_USER_HANDLES || code == ERROR_NOT_ENOUGH_MEMORY || code == ERROR_OUTOFMEMORY ? code : 0;
+}
+#endif
 
 int GXPC_InitAuto(float efbScale) {
     if (rendererReady()) return 1;
@@ -1599,24 +1898,44 @@ int GXPC_InitAuto(float efbScale) {
         if (s_windowFailure == WF_WINDOW) {
             // A display is there but no window could be made. Running on
             // invisibly (sound, no picture) would leave the player nothing to
-            // close; say why and stop instead. --headless / SMS_HEADLESS=1
-            // still run without a window.
-            char msg[512];
+            // close; say why and stop instead, with the reason as the FATAL line
+            // the launcher shows. --headless / SMS_HEADLESS=1 still run without
+            // a window.
+            char reason[768];
+#ifdef _WIN32
+            // Windows out of window handles (player report 1584013915, Dec 20: a fresh game's window, Vulkan and
+            // OpenGL alike, refused with ERROR_NO_MORE_USER_HANDLES): no driver is at fault, and updating one
+            // won't help. Asked again with a window of no consequence, as SDL's own error is in Windows' language.
+            if (const unsigned long code = windowsOutOfWindows()) {
+                snprintf(reason, sizeof reason,
+                         "Windows had no room for the game's window: it has run out of window handles (error %lu: %s). "
+                         "Restart the computer to free them. If it happens again, a program left running is using them up",
+                         code, s_windowError);
+                logmsg("no window could be opened: Windows is out of window handles (error %lu; the game holds %lu of its own)",
+                       code, (unsigned long)GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS));
+                fatal("%s", reason);
+            }
+#endif
+            if (!s_vulkanFailure.empty())  // both backends tried (Player reports f3f17eea, bc126a5f: no GPU driver at all)
+                snprintf(reason, sizeof reason,
+                         "no working graphics driver: Vulkan (%s) and OpenGL (%s). This system needs a Vulkan or OpenGL 3.3 driver",
+                         s_vulkanFailure.c_str(), s_windowError);
+            else
+                snprintf(reason, sizeof reason, "%s could not open its window (%s)", s_title.c_str(), s_windowError);
+            char msg[1024];
 #ifdef __ANDROID__
             snprintf(msg, sizeof msg, "%s can't draw on this phone (%s).\n\nPlease export the game log and send it, so it can be fixed.",
                      s_title.c_str(), s_windowError);
 #else
-            snprintf(msg, sizeof msg,
-                     "%s could not open its window (%s).\n\nUpdating your graphics drivers, or "
-                     "setting SDL_VIDEODRIVER=x11 or =wayland, may help.",
-                     s_title.c_str(), s_windowError);
+            snprintf(msg, sizeof msg, "%s.\n\nUpdating your graphics drivers, or setting SDL_VIDEODRIVER=x11 or =wayland, may help.",
+                     reason);
 #endif
             logmsg("no window could be opened on this display (%s); exiting", s_windowError);
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, s_title.c_str(), msg, nullptr);
 #ifdef __ANDROID__
             _exit(1);  // (exit takes the libraries down under Android's drawing thread, which then crashes)
 #else
-            exit(1);
+            fatal("%s", reason);
 #endif
         }
         logmsg("no display (%s), continuing headless", s_windowError);
@@ -1715,23 +2034,31 @@ static void followWindowShape() {
 }
 #endif
 
-// SMS_TEST_GL_STALL=frame:ms[,frame:ms...] (a test aid): the swap of that frame stands still ms milliseconds where the
-// driver's calls run (the GL thread, else the game's), as a driver compiling a shader the frame drew does.
+// SMS_TEST_GL_STALL=frame:ms[:busy][,frame:ms...] (a test aid): the swap of that frame stands still ms milliseconds
+// where the driver's calls run (the GL thread, else the game's), as a driver compiling a shader the frame drew does;
+// with busy, marked as a swapchain call is (glt::busy), as glvk's vkQueuePresentKHR is.
 static void testGlStall() {
-    static long at[8][2];
+    static long at[8][3];
     static int n = -1;
     if (n < 0) {
         n = 0;
         for (const char* e = getenv("SMS_TEST_GL_STALL"); e && *e && n < 8;) {
-            if (sscanf(e, "%ld:%ld", &at[n][0], &at[n][1]) == 2) n++;
+            if (sscanf(e, "%ld:%ld", &at[n][0], &at[n][1]) == 2) {
+                const char* next = strchr(e, ',');
+                const char* busy = strstr(e, ":busy");
+                at[n][2] = busy && (!next || busy < next);
+                n++;
+            }
             e = strchr(e, ',');
             if (e) e++;
         }
     }
     for (int i = 0; i < n; i++)
         if (at[i][0] == long(s_frame)) {
-            logmsg("test: the swap of frame %u stands still %ld ms", s_frame, at[i][1]);
+            logmsg("test: the swap of frame %u stands still %ld ms%s", s_frame, at[i][1], at[i][2] ? ", in a marked call" : "");
+            const char* before = at[i][2] ? glt::busy("the SMS_TEST_GL_STALL test's call") : nullptr;
             std::this_thread::sleep_for(std::chrono::milliseconds(at[i][1]));
+            if (at[i][2]) glt::busy(before);
         }
 }
 
@@ -1980,14 +2307,50 @@ struct HeldTimer {
         s_pumpStart = 0;
     }
 };
-// Any other pump leaves a press on the title bar or edge (or a click there) in the queue for the next held-ok pump,
-// a retrace away at most, while those keep coming on the window's thread (the game reads its controllers each
-// retrace); without them for a tenth of a second, every pump takes it as before.
-static bool leavePressForHeldOk() {
-    if (!s_heldCb || s_heldOk || nowSeconds() - s_heldOkLast > 0.1) return false;
-    HWND hwnd = ownWindow();
-    MSG m;
-    return hwnd && PeekMessageW(&m, hwnd, WM_NCLBUTTONDOWN, WM_NCMBUTTONDBLCLK, PM_NOREMOVE | PM_NOYIELD);
+// Any other pump leaves a press on the title bar or edge (or a click there) for the next held-ok pump, a retrace away
+// at most, while those keep coming on the window's thread (the game reads its controllers each retrace); without them
+// for a tenth of a second, every pump takes it as before. The window's own procedure, put in front of SDL's
+// (leftPressProc), keeps those messages back in such a pump, as handled, and the pump posts them again once
+// SDL_PumpEvents is over (postLeftPresses), in their order, for the next.
+// Until Dec 13 each such pump first looked for a press with a PeekMessage filtered to those messages, and left the
+// whole pump for the next when it found one. Windows takes the window of a thread that keeps looking at its queue
+// with a filter as Not Responding (IsHungAppWindow, the ghost window: "the screen went white"), though every frame's
+// pump took all of its messages: player reports 33249854, 73195553 and 89636190 (Dec 13, Beta, all Vulkan, each after
+// the player went to another window) logged IsHungAppWindow true with the window's messages taken 0.0 s before, and
+// smoovplay's IsHungAppWindow measurements found the same for a PeekMessage filtered to WM_HOTKEY each frame (hung at
+// 5 s, never without it). So no pump looks at the queue that way now.
+static bool s_pumpLeavesPresses;   // the SDL_PumpEvents under way is a pump that leaves presses (window's thread)
+static HWND s_procWindow;          // the window leftPressProc is in front of
+static WNDPROC s_sdlProc;          //   and SDL's procedure behind it
+static struct LeftPress { UINT msg; WPARAM w; LPARAM l; } s_leftPresses[8];
+static int s_leftCount;
+static LRESULT CALLBACK leftPressProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
+    if (msg >= WM_NCLBUTTONDOWN && msg <= WM_NCMBUTTONDBLCLK && hwnd == s_procWindow && s_pumpLeavesPresses &&
+        s_leftCount < int(sizeof s_leftPresses / sizeof s_leftPresses[0])) {
+        s_leftPresses[s_leftCount++] = {msg, w, l};
+        return 0;
+    }
+    return CallWindowProcW(s_sdlProc, hwnd, msg, w, l);
+}
+// Before a pump on the window's thread: whether it leaves presses for the next held-ok pump, with leftPressProc in
+// front of SDL's procedure (once for each window SDL makes)
+static bool leavePressesForHeldOk(HWND own) {
+    if (!s_heldCb || s_heldOk || !own || nowSeconds() - s_heldOkLast > 0.1) return false;
+    if (own != s_procWindow) {
+        const WNDPROC sdl = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(own, GWLP_WNDPROC));
+        if (!sdl || sdl == leftPressProc) return false;
+        s_sdlProc = sdl;
+        s_procWindow = own;
+        SetWindowLongPtrW(own, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(leftPressProc));
+    }
+    return true;
+}
+// After it: the presses it left, posted again for the next pump; how many
+static unsigned postLeftPresses() {
+    const int n = s_leftCount;
+    for (int i = 0; i < n; i++) PostMessageW(s_procWindow, s_leftPresses[i].msg, s_leftPresses[i].w, s_leftPresses[i].l);
+    s_leftCount = 0;
+    return unsigned(n);
 }
 // Pressed on the title bar and held still, Windows first waits for the mouse to move (about half a second) before
 // that loop starts. A mouse move at the cursor, posted with the press, starts it at once, and the timer with it, as
@@ -2019,6 +2382,7 @@ static bool onWindowThread() {
         if (!s_window || !SDL_GetWindowWMInfo(s_window, &wm) || wm.subsystem != SDL_SYSWM_WINDOWS) return true;
         hwnd = wm.info.win.window;
         owner = GetWindowThreadProcessId(hwnd, nullptr);
+        s_windowNative = hwnd;
     }
     s_windowThread = owner;
     return owner == GetCurrentThreadId();
@@ -2072,6 +2436,12 @@ static void testWindowHold() {
 }
 #endif
 
+// The thread the window belongs to (its OS id, as GetCurrentThreadId has it on Windows; 0 until a pump has asked), for
+// the host's checks to set beside the game's own threads
+unsigned long sms_gx_window_thread(void) { return s_windowThread.load(); }
+// The window's own handle (Windows: its HWND, for IsHungAppWindow), or null until a pump has asked
+void* sms_gx_window_native(void) { return s_windowNative.load(); }
+
 double sms_gx_window_quiet(char* why, size_t n) {
     if (n) why[0] = 0;
 #ifdef SMS_GX_HAVE_SDL2
@@ -2096,11 +2466,27 @@ double sms_gx_window_quiet(char* why, size_t n) {
         add("; %u pumps since found the controllers' lock held", lock);
         if (who) add(" (now by %s, for %.1f s)", who, now - s_padHeldSince.load());
     }
-    if (press) add("; %u pumps since left a title-bar press for the next", press);
+    if (press) add("; its last pump left %u title-bar presses for the next", press);
     if (other) add("; %u pumps since ran on another thread (%lu), which takes none of the window's messages", other, s_otherThread.load());
     if (!since && !lock && !press && !other && now - pumped >= 1) add("%s", "; no pump has run on it since");
     if (const char* gl = glt::busyNow()) add("; the GL thread is in %s", gl);
-    return now - from;
+#ifdef _WIN32
+    if (const double in = s_padUpdateSince.load(); in > 0 && now - in >= 0.1)
+        add("; the controllers' thread has been in SDL's update of them for %.1f s (holding their lock)", now - in);
+    if (const int worst = s_padSlowest; worst >= 50) add("; SDL's slowest update of the controllers took %d ms", worst);
+#endif
+    double quiet = now - from;
+#ifdef _WIN32
+    // What Windows itself goes by, beside what the pumps did: player reports 60ced22d, 3106ed4d and 6e8eeef9 (Dec 12,
+    // Stable 0.7.1) were closed as Not Responding with no check line at all, so Windows may take the window as hung
+    // while the pumps' own count says it took its messages. IsHungAppWindow asks Windows, sending the window nothing;
+    // a window it takes as hung counts as quiet for 5 s at least (when Windows does), so the checks speak.
+    if (HWND hw = static_cast<HWND>(s_windowNative.load()); hw && IsWindow(hw) && IsHungAppWindow(hw)) {
+        add("; Windows takes the window as not responding (IsHungAppWindow)%s", quiet < 5 ? ", though its pumps say otherwise" : "");
+        quiet = std::max(quiet, 5.0);
+    }
+#endif
+    return quiet;
 #else
     (void)why;
     return -1;
@@ -2140,29 +2526,32 @@ static void takeWindowMessages() {
         std::unique_lock<std::mutex> pads(s_padLock, std::try_to_lock);
         testPadLockHold();
         const bool own = onWindowThread();
-#ifdef _WIN32
-        const bool press = pads.owns_lock() && leavePressForHeldOk();
-        if (pads.owns_lock() && !press) {
-            HeldTimer held;
-#else
-        const bool press = false;
         if (pads.owns_lock()) {
+#ifdef _WIN32
+            HeldTimer held;
+            s_pumpLeavesPresses = own && leavePressesForHeldOk(ownWindow());
 #endif
             if (own) s_pumpingSince = nowSeconds();
             t_inPump = true;
             SDL_PumpEvents();
             testWindowHold();
             t_inPump = false;
+            unsigned left = 0;
+#ifdef _WIN32
+            s_pumpLeavesPresses = false;
+            left = postLeftPresses();
+#endif
             if (own) {
                 s_pumpedAt = nowSeconds();
                 s_pumpingSince = 0;
-                s_skippedLock = s_skippedPress = s_otherPumps = 0;
+                s_skippedLock = s_otherPumps = 0;
+                s_skippedPress = left;
             } else {
                 s_otherPumps++;
                 s_otherThread = currentThreadId();
             }
         } else if (own) {
-            (press ? s_skippedPress : s_skippedLock)++;
+            s_skippedLock++;
         }
     }
 }
@@ -2299,6 +2688,28 @@ void sms_gx_pump_events(void) {
         // The menus' own keys, buttons and clicks never reach the pad layer (Escape would quit)
         if (cheatMenuHandleEvent(ev) || warpMenuHandleEvent(ev)) {
             syncMenuInput();
+            continue;
+        }
+        if (s_gamePointer && !menuVisible() && (ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEWHEEL)) {
+            if (ev.type == SDL_MOUSEWHEEL) {
+                if (ev.wheel.y) s_gameClick = (ev.wheel.y > 0 ? 3u : 4u) << 28;
+            } else if (ev.button.button == SDL_BUTTON_RIGHT) {
+                s_gameClick = 2u << 28;
+            } else if (ev.button.button == SDL_BUTTON_LEFT) {
+                int w, h, pw, ph;
+                SDL_GetWindowSize(s_window, &w, &h);
+                GXPC_GamePanelSize(&pw, &ph);
+                if (w <= 0 || h <= 0 || pw <= 0 || ph <= 0) continue;
+                int x = ev.button.x * pw / w, y = ev.button.y * ph / h;
+                // Native menus are centred in the expanded game picture.
+                const auto r = gx::lastPresentRect();
+                if (!r.w || !r.h) continue;
+                x = 320 + int((x - r.x - r.w / 2) * 640.f * GXPC_GetWidescreen() / r.w);
+                y = (y - r.y) * 480 / r.h;
+                x += 8192; // The left of a widescreen menu has negative native x.
+                if (x >= 0 && y >= 0 && x < 16384 && y < 16384)
+                    s_gameClick = (1u << 28) | (uint32_t(x) << 14) | uint32_t(y);
+            }
             continue;
         }
         // native mods' keys (ext/modapi): a key a mod consumes never reaches the pad layer
@@ -2466,9 +2877,19 @@ bool widescreenAuto() { return s_wideAuto; }
 // colo_audio_gl_wait), so a press on the title bar or an edge starts Windows' loop to move or size the window at once,
 // the held callback keeping the sound going in it (sms_gx_set_held_callback), and the wait goes on once the button is
 // let go. macOS's main thread runs its run loop in the wait instead.
+//
+// Not while the GL thread is in a swapchain or present call, or waits for the GPU (glt::busyNow: glvk's
+// vkQueuePresentKHR, vkAcquireNextImageKHR, vkCreateSwapchainKHR, ...). NVIDIA's Vulkan can present a window through
+// DXGI, which sends the window messages from those calls and waits for them, and can watch the window's own messages
+// too. A posted message (focus, activation, a click) dispatched in the middle of such a call is the one thing this
+// pump added there, and the likely way the game stood still for good in player reports 60ced22d, 3106ed4d and 6e8eeef9
+// (Dec 12, Stable 0.7.1, the first with this pump: Vulkan on NVIDIA, each after the player went to another window and
+// back; not proven). There the wait takes only the messages sent to the window, as it did before (takeSentMessages),
+// which is what DXGI waits for. OpenGL's swap is not marked (report 3dae8da9's waits were there) and still gets the
+// window's messages.
 void pumpWhileWaiting() {
 #if defined(SMS_GX_HAVE_SDL2) && !defined(__APPLE__)
-    if (s_mode != MODE_WINDOW || !s_window || s_inHeld || t_inPump || !onWindowThread()) return;
+    if (s_mode != MODE_WINDOW || !s_window || s_inHeld || t_inPump || glt::busyNow() || !onWindowThread()) return;
     const bool heldOk = s_heldOk;
     s_heldOk = true;
     takeWindowMessages();

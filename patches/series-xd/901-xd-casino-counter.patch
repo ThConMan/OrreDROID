@@ -1,0 +1,33 @@
+diff --git a/src/game/floorRead.cpp b/src/game/floorRead.cpp
+--- a/src/game/floorRead.cpp
++++ b/src/game/floorRead.cpp
+@@ -1,3 +1,4 @@
++extern "C" void colo_gamecorner_map(unsigned int, unsigned int, void*);
+ #include <dolphin/types.h>
+ #include <game/gcdata.h>
+ #include <game/pxdvs/app/floor/floorData.h>
+@@ -524,6 +525,7 @@
+     if (desc == 0) {
+         return 0;
+     }
++    colo_gamecorner_map(group, id, desc);
+     if (desc->models != 0) {
+         base = floorReadMakeModelResID(id);
+         off = 0;
+diff --git a/src/game/pxdvs/app/hero/heroMove.cpp b/src/game/pxdvs/app/hero/heroMove.cpp
+--- a/src/game/pxdvs/app/hero/heroMove.cpp
++++ b/src/game/pxdvs/app/hero/heroMove.cpp
+@@ -1,3 +1,4 @@
++extern "C" int colo_gamecorner_allow_talk(void);
+ /* port: 60 fps (host/sdk.c) */
+ extern "C" unsigned int colo_console_frame(void);
+ #pragma optimization_level 3
+@@ -1397,7 +1398,7 @@ static u8 updateChat(HEROMOVE_MEMBER member) {
+             peopleWalkPause(target->group, target->id, 1);
+         }
+         script = peopleGetTalkSctID(target->group, target->id);
+-        if (script != 0) {
++        if (script != 0 && colo_gamecorner_allow_talk()) {
+             peopleWalkPauseTalkMode(target->group, target->id, 1);
+             floorExecScriptRes(script, target->group, target->id);
+             peopleWalkPauseTalkMode(target->group, target->id, 0);

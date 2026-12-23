@@ -1,0 +1,78 @@
+# The Move Teacher uses the same Egg Move list as Colosseum (host/evolutions.c).
+diff --git a/src/game/menuScript.cpp b/src/game/menuScript.cpp
+index 3c28d6b..908446b 100644
+--- a/src/game/menuScript.cpp
++++ b/src/game/menuScript.cpp
+@@ -160,6 +160,7 @@ void cameraPlayAnime(u32 group, u32 id, u8 loop, f32 frame);
+ u32 mailGetOpenFlag(int id);
+ void darkPokemonBiosSetInformationFlag(u16 id, bool information);
+ char* pokemonBiosGetNicknamePtr(Pokemon* poke);
++u32 colo_xd_remembered(Pokemon* p, u16* moves, u32 capacity);
+ }
+ 
+ static u16 _WazaNum = 3;
+@@ -167,7 +168,7 @@ static u16 _WazaNum = 3;
+ static s32 _tutorialSelect = -1;
+
+ static WAZAOSHIEDEF _wazawork;
+-static u16 _tempwazaid[61];   /* port: 20 level-up moves, and those past (host/evolutions.c) */
++static u16 _tempwazaid[32];   /* Egg Moves (host/evolutions.c) */
+
+ static WAZAOSHIEDEF* _wazalist;
+ static s32 _menuScriptWork;
+@@ -187,7 +188,6 @@ static u16 _checkWaza2(void);
+ static void _checkWazaRelease(void);
+ static u16 _checkWaza(s32 poke);
+ static u16 _checkWazaSub(Pokemon* p);
+-static u8 _checkWazaOverlap(u16* arr, u16 id, u16 n);
+ static bool _checkRelive(Pokemon* p);
+ static Pokemon* _getPokemonPtr(s32 n);
+ static void _getWazaData(u16 id, WAZAOSHIEDEF* out);
+@@ -484,7 +484,7 @@ s32 menuScriptWazaMeijin(s32 poke)
+     s32 ret;
+     _WazaNum = _checkWaza(poke);
+     if (_WazaNum == 0) {
+-        ret = -1;
++        ret = 0;   /* port: the script says there are no moves to teach (-1 is a cancel, with nothing said) */
+     } else {
+         ret = menuOpen(0xE4, 1);
+         if (ret >= 0) {
+@@ -676,37 +676,9 @@ static bool _checkRelive(Pokemon* p)
+     return 1;
+ }
+
+-static u8 _checkWazaOverlap(u16* arr, u16 id, u16 n)
+-{
+-    for (u16 i = 0; i < n; i++) {
+-        if (id == arr[i]) {
+-            return 1;
+-        }
+-    }
+-    arr[n] = id;
+-    return 0;
+-}
+-
+ static u16 _checkWazaSub(Pokemon* p)
+ {
+-    POKEMON_DATA_dd_* pd = pokemonDataBiosGetPtr(pokemonBiosGetPokemonDataId(p));
+-    u16 n = 0;
+-    memset(_tempwazaid, 0, sizeof _tempwazaid);
+-    if (pd != 0) {
+-        for (u16 i = 0; i < 60; i++) {
+-            u8 lv = pokemonDataBiosGetGetWazaLevel(pd, i);
+-            if (lv == 0) {
+-                break;
+-            }
+-            if (pokemonBiosGetLevel(p) >= lv) {
+-                if (!_checkWazaOverlap(_tempwazaid, pokemonDataBiosGetGetWazaDataId(pd, i), n)) {
+-
+-                    n++;
+-                }
+-            }
+-        }
+-    }
+-    return n;
++    return (u16)colo_xd_remembered(p, _tempwazaid, sizeof _tempwazaid / sizeof _tempwazaid[0]);
+ }
+
+ static u16 _checkWaza(s32 poke)

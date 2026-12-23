@@ -1,0 +1,24 @@
+# An online battle's music, each player's own choice (COLO_ONLINE_MUSIC, host/onlinemusic.c). fightEncountGetBgmSndDataId
+# is where the battle asks which song to play (fightStartBgm, and the two intros of fight_action.c that start it again), so
+# its answer goes through colo_online_battle_music, which gives the player's song in an online battle and the game's own
+# otherwise. Nothing the battle works out reads it.
+diff --git a/src/game/fight_encount_exact_8020DD44.c b/src/game/fight_encount_exact_8020DD44.c
+index ae138db..e95b0c5 100644
+--- a/src/game/fight_encount_exact_8020DD44.c
++++ b/src/game/fight_encount_exact_8020DD44.c
+@@ -49,7 +49,15 @@ u32 fightEncountGetEnvSndDataId(u16 encountDataIndex)
+     return fightFloorGetStatus(NULL, fightFloorDataId, 0x7, 0);
+ }
+ 
++/* Port: the battle's music, which an online battle's player may choose for themself (host/onlinemusic.c) */
++static u32 fightEncountGetBgmSndDataIdGame(u16 encountDataIndex);
+ u32 fightEncountGetBgmSndDataId(u16 encountDataIndex)
++{
++    extern u32 colo_online_battle_music(u32 snd);
++    return colo_online_battle_music(fightEncountGetBgmSndDataIdGame(encountDataIndex));
++}
++
++static u32 fightEncountGetBgmSndDataIdGame(u16 encountDataIndex)
+ {
+     extern s32 fightFloorGetStatus(u8*, u32, u32, u32);
+     extern s32 fightTrainerGetStatus(u32, u16, u32, u16);

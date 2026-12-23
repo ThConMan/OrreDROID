@@ -1,0 +1,18 @@
+# The Pokemon that follows the player in the field (host/follower.c): adds FOLLOW to the field Party submenu (0x6B)
+# so the player can choose any party Pokemon to follow them instead of always the first.
+diff --git a/src/game/menuPokemon.c b/src/game/menuPokemon.c
+--- a/src/game/menuPokemon.c
++++ b/src/game/menuPokemon.c
+@@ -444,9 +444,10 @@
+     do {
+         work[0x14] = 1;
+         if (std082_flagGetValue(0x8AE) == 0) {
+-            sel.value = menuOpen(0x6B, 1);
+-            menuClose(0x6B);
++            /* Port: host/follower.c adds FOLLOW to the field Party submenu when following is on */
++            extern s32 colo_follower_party_menu(s8 slot);
++            sel.value = colo_follower_party_menu(slot);
+         } else {
+             sel.value = menuOpen(0x10F, 1);
+             menuClose(0x10F);
+         }

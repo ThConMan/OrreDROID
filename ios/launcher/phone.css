@@ -258,3 +258,6 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
 .orre-update-notes { max-height: 40vh; overflow: auto; margin: 10px 0 0; white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.45; opacity: .85; }
 .orre-added { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .orre-added > .orre-remove { font-size: 14px; }
+/* the Jukebox in a window of its own is for a computer's second screen */
+.orre-phone #jukebox-popout { display: none !important; }
+.orre-phone .jukebox-viz { flex-wrap: wrap; margin-left: 0; }

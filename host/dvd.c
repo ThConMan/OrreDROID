@@ -61,25 +61,46 @@ s64 colo_disc_read(void* dst, u64 off, u64 len)
         if (len > embedded_size - off) len = embedded_size - off;
         return colo_bundle_pread(dst, embedded_off + off, len) ? (s64)len : 0;
     }
+    /* A failed seek leaves the stream at an unrelated offset. Never read there.
+     * Retry one timeout from the original offset, splitting large reads so a slow
+     * drive need not supply an entire archive in one request. A trimmed image can
+     * legitimately end in padding, so keep returning short reads at EOF. */
+    size_t n;
+    int failed, err;
+#ifdef _WIN32
+    unsigned long oserr;
+#endif
     pthread_mutex_lock(&disc_lock);
+    for (int attempt = 0; ; attempt++) {
 #ifdef _WIN32
-    _fseeki64(disc, (long long)off, SEEK_SET);
+        failed = _fseeki64(disc, (long long)off, SEEK_SET) != 0;
 #else
-    fseeko(disc, (off_t)off, SEEK_SET);
+        failed = fseeko(disc, (off_t)off, SEEK_SET) != 0;
 #endif
-    size_t n = fread(dst, 1, len, disc);
-    /* A read that fails, rather than ending at the end of the file, would leave the game with whatever its buffer
-     * held before: a file in a cloud folder that couldn't be downloaded, say. */
-    int failed = n < len && ferror(disc), err = errno;
+        n = 0;
+        while (!failed && n < len) {
+            size_t want = len - n;
+            if (attempt && want > 0x100000) want = 0x100000;
+            size_t got = fread((u8*)dst + n, 1, want, disc);
+            n += got;
+            if (got < want) { failed = ferror(disc); break; }
+        }
+        if (!failed) break;
+        err = errno;
 #ifdef _WIN32
-    unsigned long oserr = (unsigned long)_doserrno;
+        oserr = (unsigned long)_doserrno;
+        int timed_out = oserr == 121 /* ERROR_SEM_TIMEOUT */ || err == ETIMEDOUT;
+#else
+        int timed_out = err == ETIMEDOUT;
 #endif
-    if (failed) clearerr(disc);
+        clearerr(disc);
+        if (attempt || !timed_out) break;
+    }
     pthread_mutex_unlock(&disc_lock);
     if (failed) {
         char why[96];
 #ifdef _WIN32
-        snprintf(why, sizeof why, "%s, Windows error %lu", strerror(err), oserr);
+        snprintf(why, sizeof why, "%s, Windows error %lu", oserr == 121 ? "drive timed out" : strerror(err), oserr);
 #else
         snprintf(why, sizeof why, "%s", strerror(err));
 #endif
@@ -88,6 +109,23 @@ s64 colo_disc_read(void* dst, u64 off, u64 len)
                    (unsigned long long)len, (unsigned long long)off, why);
     }
     return (s64)n;
+}
+
+/* Colosseum's archive loader (series 937). The release game's allocation
+ * assertion is a no-op, followed by a copy through the null pointer. */
+void colo_fsys_init_failed(u32 bytes)
+{
+    colo_fatal("The game ran out of memory setting up its archive buffers (%u bytes).", bytes);
+}
+
+void colo_fsys_error(gptr name, u32 magic, u32 size, u32 length, int alloc)
+{
+    const char* path = G(name);
+    if (alloc)
+        colo_fatal("The game ran out of memory loading %.127s (%u bytes for its file table). "
+                   "Try turning off replacement models.", path, size);
+    colo_fatal("The game couldn't read the archive %.127s (header %08x, table %u bytes, file %u bytes). "
+               "Try a clean copy of your disc on a local drive.", path, magic, size, length);
 }
 
 int colo_disc_open(const char* path)

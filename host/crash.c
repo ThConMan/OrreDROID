@@ -23,6 +23,10 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include <string.h>
+#ifndef _WIN32
+#include <dirent.h>
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
@@ -138,9 +142,206 @@ static void open_report(void)
  * itself. Opened at the first note. */
 static int hang_fd = -1;
 static pthread_mutex_t hang_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* The hang file, opened ahead (colo_hang_open, as the stuck check starts) as hang-<pid>.pending, and named
+ * crash-<time>-hang.log at its first note (colo_hang_raw). A note then needs nothing any other thread can hold: no
+ * C library lock (stdio's, the environment's, the time zone's, the heap's) and no path to resolve, only a write to an
+ * open file and, once, a rename of it by its handle. Three XD reports (fd616db4 Dec 6, 69b7a2d6 Dec 9, 28f45785
+ * Dec 11) closed as Not Responding with no hang file and nothing in the log from any check, the last on a build whose
+ * checks speak at 3 s: whatever the game was stuck in, a note that went through those locks may have been waiting with
+ * it. A game that never notes leaves the .pending file, empty; the next start removes it (its process is gone). */
+static atomic_int hang_named;   /* 1: renamed to crash-*.log (the first note did it) */
+static int hang_raw_ok;
+#ifdef _WIN32
+static HANDLE hang_h = INVALID_HANDLE_VALUE;
+static char hang_pending_path[512], hang_final_path[512];
+static WCHAR hang_final_name[64];
+typedef LONG (NTAPI* NtSetInformationFileFn)(HANDLE, void* iosb, void* info, ULONG len, int cls);
+static NtSetInformationFileFn nt_set_information_file;
+#else
+static int hang_raw_fd = -1;
+static char hang_pending_path[512], hang_final_path[512];
+#endif
+
+/* A note's text, formatted with nothing of the C library's (its printf takes the locale's lock for %f): %s, %d, %u,
+ * %x and %lu, a width (and 0) before d/u/x, and %.1f. Returns the length. */
+size_t colo_rawfmt(char* o, size_t n, const char* fmt, ...)
+{
+    if (!n) return 0;
+    size_t at = 0;
+    va_list ap; va_start(ap, fmt);
+#define PUT(c) do { if (at + 1 < n) o[at++] = (c); } while (0)
+    for (const char* f = fmt; *f; f++) {
+        if (*f != '%') { PUT(*f); continue; }
+        f++;
+        if (*f == '%') { PUT('%'); continue; }
+        if (f[0] == '.' && f[1] == '1' && f[2] == 'f') {
+            f += 2;
+            double v = va_arg(ap, double);
+            if (v != v) { PUT('?'); continue; }
+            if (v < 0) { PUT('-'); v = -v; }
+            if (v > 4e9) v = 4e9;
+            unsigned long long t = (unsigned long long)(v * 10 + 0.5);
+            char d[24]; int k = 0;
+            unsigned long long w = t / 10;
+            do { d[k++] = (char)('0' + w % 10); w /= 10; } while (w);
+            while (k) PUT(d[--k]);
+            PUT('.'); PUT((char)('0' + t % 10));
+            continue;
+        }
+        int zero = 0, width = 0, lng = 0;
+        if (*f == '0') { zero = 1; f++; }
+        while (*f >= '0' && *f <= '9') width = width * 10 + (*f++ - '0');
+        if (*f == 'l') { lng = 1; f++; }
+        if (*f == 's') {
+            const char* v = va_arg(ap, const char*);
+            for (v = v ? v : "(null)"; *v; v++) PUT(*v);
+            continue;
+        }
+        unsigned long long u; int neg = 0, base = 10;
+        if (*f == 'd') { long long v = lng ? va_arg(ap, long) : va_arg(ap, int); neg = v < 0; u = neg ? 0ull - (unsigned long long)v : (unsigned long long)v; }
+        else if (*f == 'u') u = lng ? va_arg(ap, unsigned long) : va_arg(ap, unsigned);
+        else if (*f == 'x') { u = lng ? va_arg(ap, unsigned long) : va_arg(ap, unsigned); base = 16; }
+        else { PUT('%'); if (*f) PUT(*f); else break; continue; }
+        char d[24]; int k = 0;
+        do { d[k++] = "0123456789abcdef"[u % (unsigned)base]; u /= (unsigned)base; } while (u);
+        if (neg) PUT('-');
+        for (int pad = width - k - neg; pad > 0; pad--) PUT(zero ? '0' : ' ');
+        while (k) PUT(d[--k]);
+    }
+#undef PUT
+    va_end(ap);
+    o[at] = 0;
+    return at;
+}
+
+/* the hang files of games that are gone, left .pending (they never noted anything) */
+static void hang_sweep(const char* dir)
+{
+#ifdef _WIN32
+    char pat[512], path[600];
+    snprintf(pat, sizeof pat, "%s/hang-*.pending", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE f = FindFirstFileA(pat, &fd);
+    if (f == INVALID_HANDLE_VALUE) return;
+    do {   /* (one whose game still runs is that game's) */
+        unsigned long pid = strtoul(fd.cFileName + 5, NULL, 10);
+        HANDLE p = pid ? OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid) : NULL;
+        const int alive = p && WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
+        if (p) CloseHandle(p);
+        if (alive) continue;
+        snprintf(path, sizeof path, "%s/%s", dir, fd.cFileName);
+        DeleteFileA(path);
+    } while (FindNextFileA(f, &fd));
+    FindClose(f);
+#else
+    DIR* d = opendir(dir);
+    if (!d) return;
+    char path[600];
+    for (struct dirent* e; (e = readdir(d));) {
+        if (strncmp(e->d_name, "hang-", 5) || !strstr(e->d_name, ".pending")) continue;
+        const long pid = strtol(e->d_name + 5, NULL, 10);
+        if (pid > 0 && (kill((pid_t)pid, 0) == 0 || errno == EPERM)) continue;   /* its game still runs */
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        unlink(path);
+    }
+    closedir(d);
+#endif
+}
+
+void colo_hang_open(void)
+{
+    if (hang_raw_ok) return;
+    char dir[400], stamp[32];
+    report_dir(dir);
+    hang_sweep(dir);
+    time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm);
+    strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tm);
+#ifdef _WIN32
+    const unsigned long pid = GetCurrentProcessId();
+#else
+    const unsigned long pid = (unsigned long)getpid();
+#endif
+    snprintf(hang_pending_path, sizeof hang_pending_path, "%s/hang-%lu.pending", dir, pid);
+    snprintf(hang_final_path, sizeof hang_final_path, "%s/crash-%s-hang.log", dir, stamp);
+#ifdef _WIN32
+    char name[64]; snprintf(name, sizeof name, "crash-%s-hang.log", stamp);
+    for (int i = 0; i < 63 && (hang_final_name[i] = (WCHAR)(unsigned char)name[i]); i++) {}
+    nt_set_information_file = (NtSetInformationFileFn)(void (*)(void))GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtSetInformationFile");
+    hang_h = CreateFileA(hang_pending_path, FILE_APPEND_DATA | DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    hang_raw_ok = hang_h != INVALID_HANDLE_VALUE;
+#else
+    hang_raw_fd = open(hang_pending_path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0644);
+    hang_raw_ok = hang_raw_fd >= 0;
+#endif
+}
+
+static int hang_raw_put(const char* s, size_t n)
+{
+#ifdef _WIN32
+    DWORD w = 0;
+    return WriteFile(hang_h, s, (DWORD)n, &w, NULL) != 0;
+#else
+    return write(hang_raw_fd, s, n) == (ssize_t)n;
+#endif
+}
+
+/* its new name, by its handle: a simple name renames it in its own folder */
+static void hang_rename(void)
+{
+#ifdef _WIN32
+    struct { BOOLEAN replace; HANDLE root; ULONG length; WCHAR name[64]; } ri;
+    memset(&ri, 0, sizeof ri);
+    ri.replace = TRUE;
+    ULONG len = 0;
+    while (len < 63 && hang_final_name[len]) { ri.name[len] = hang_final_name[len]; len++; }
+    ri.length = len * sizeof(WCHAR);
+    unsigned char iosb[16];
+    if (nt_set_information_file && nt_set_information_file(hang_h, iosb, &ri, (ULONG)sizeof ri, 10 /* FileRenameInformation */) >= 0) return;
+    MoveFileExA(hang_pending_path, hang_final_path, MOVEFILE_REPLACE_EXISTING);   /* (a path to resolve: only if that failed) */
+#else
+    rename(hang_pending_path, hang_final_path);
+#endif
+}
+
+/* A note to the hang file with no lock of anyone's (see colo_hang_open). 0 when there is none to write to. */
+int colo_hang_raw(const char* s)
+{
+    if (!hang_raw_ok) return 0;
+    if (!atomic_exchange(&hang_named, 1)) {
+        static const char head[] = "================ " GAME_NAME " (colo-port): the game stopped answering ================\n";
+        hang_raw_put(head, sizeof head - 1);
+        hang_rename();
+    }
+    size_t n = 0; while (s[n]) n++;
+    return hang_raw_put(s, n);
+}
+
+/* test aid (host/sdk.c COLO_TEST_START_HANG=ms:locks): a thread that takes stderr's lock and the hang file's and keeps them */
+static void* hold_log_locks(void* p)
+{
+    (void)p;
+    pthread_mutex_lock(&hang_lock);
+#ifdef _WIN32
+    _lock_file(stderr);
+#else
+    flockfile(stderr);
+#endif
+    for (;;) sleep(1000);
+    return NULL;
+}
+void colo_test_hold_log_locks(void)
+{
+    pthread_t t;
+    pthread_create(&t, NULL, hold_log_locks, NULL);
+    struct timespec w = {0, 100000000}; nanosleep(&w, NULL);   /* (so they're held from here) */
+}
+
 void colo_hang_write(const char* s)
 {
     pthread_mutex_lock(&hang_lock);
+    if (colo_hang_raw(s)) { pthread_mutex_unlock(&hang_lock); return; }
     if (hang_fd < 0) {
         char dir[400], path[512], stamp[32];
         report_dir(dir);
@@ -394,6 +595,7 @@ static void describe(u64 a, char* o, size_t n)
     else if (a >= (COLO_XD ? COLO_XD_ARENA_HI : COLO_REL_BASE) && a < COLO_MEM_END) snprintf(o, n, COLO_XD ? "the port's menu pictures" : "game REL module area");
     else if (a >= 0xC0000000u && a - 0xC0000000u < colo_mem_window) snprintf(o, n, "game memory, uncached mirror");
     else if (a >= 0xCC000000u && a < 0xCE000000u) snprintf(o, n, "hardware registers");
+    else if (a >= 0xE0000000u && a < 0xE0010000u) snprintf(o, n, "locked cache (GSgfx's state, scratch blocks)");
     else if (a <= 0xFFFFFFFFull && in_mem1(sw)) snprintf(o, n, "NOT MAPPED - looks like a byte-swapped game pointer (0x%08X)", sw);
     else if (a > 0xFFFFFFFFull && in_mem1(lo) && (a >> 32) != 0) snprintf(o, n, "game pointer 0x%08X with garbage in the high 32 bits?", lo);
     else if (a <= 0xFFFFFFFFull && a >= COLO_MEM_END) snprintf(o, n, "outside game memory: as a pointer, garbage or stale (freed/overwritten object)");
@@ -643,6 +845,7 @@ static void report(const char* reason, const char* fault, const Machine* mc)
              fid, ctx, state < 6 ? fstate[state] : "?", depth, nx);
     }
     emit("GS thread stacks: %d of 256\n", colo_gsthread_stacks());
+    emit("game threads: %u made, on %u stacks (1 MiB each, reused as threads end)\n", colo_threads_made, colo_thread_stacks_made);
     { char h[512]; colo_gsmem_summary(h, sizeof h); emit("%s", h); }
 
 #ifdef __APPLE__
@@ -677,10 +880,43 @@ static void report(const char* reason, const char* fault, const Machine* mc)
 /* one report per process: a second thread that crashes meanwhile waits for the exit */
 static atomic_int reporting;
 #ifdef _WIN32
-static void claim(void) { if (atomic_exchange(&reporting, 1)) for (;;) Sleep(INFINITE); }
+static unsigned long this_thread(void) { return GetCurrentThreadId(); }
+static void sleep_forever(void) { for (;;) Sleep(INFINITE); }
+static void end_now(int code) { TerminateProcess(GetCurrentProcess(), (UINT)code); }
 #else
-static void claim(void) { if (atomic_exchange(&reporting, 1)) for (;;) pause(); }
+static unsigned long this_thread(void) { return (unsigned long)pthread_self(); }
+static void sleep_forever(void) { for (;;) pause(); }
+static void end_now(int code) { _exit(code); }
 #endif
+/* One report at a time: another thread that crashes meanwhile waits for it (the report ends the game). The thread
+ * writing it crashing again inside its own report used to wait for itself, forever: the game hung, Windows called it
+ * Not Responding, and there was no report and no hang file. Now that is noted in the hang file (colo_hang_raw: no lock
+ * of anyone's) and the game ends. */
+static volatile unsigned long reporter;
+static volatile u64 reporting_since_ms;
+static u64 crash_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (u64)t.tv_sec * 1000 + (u64)t.tv_nsec / 1000000; }
+static void claim(void)
+{
+    if (atomic_exchange(&reporting, 1)) {
+        if (reporter == this_thread()) {
+            char b[300];
+            colo_rawfmt(b, sizeof b, "crash report: the thread writing a crash report (%lu) crashed again inside it, %u ms in; "
+                        "the game ends here\n", reporter, (unsigned)(crash_ms() - reporting_since_ms));
+            colo_hang_raw(b);
+            end_now(3);
+        }
+        sleep_forever();
+    }
+    reporter = this_thread();
+    reporting_since_ms = crash_ms();
+}
+/* A crash report under way (for the stuck check: one that doesn't end leaves the game hung): how long, and its thread */
+int colo_crash_reporting(unsigned long* thread, unsigned* ms)
+{
+    if (!atomic_load(&reporting)) return 0;
+    *thread = reporter; *ms = (unsigned)(crash_ms() - reporting_since_ms);
+    return 1;
+}
 
 #ifdef _WIN32
 static void machine_of(const CONTEXT* c, Machine* m)

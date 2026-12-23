@@ -50,11 +50,15 @@ static void g6_build_ability_scripts(void)
         ws_jump(S_MOVE_END);
         s6a_telepathy[k] = ws_end(start);
     }
-    {   /* Imposter's transformation */
+    {   /* Imposter's transformation, then its model made again in the foe's look (Castform's change, the game's wsCmdE6
+         * and animation 0, through fightOutPokemonCreateSequence, of floor status 0x4B: g6a_imposter): the command
+         * copies the foe but, unlike the move, has no animation of Transform's to make the model */
         gptr start = ws_begin();
         ws_transform_into_target();
-        ws_play_animation(B_ATTACKER, 0x17, 0);
+        ws_animate_form_change();
+        ws_play_animation(25, 0, 0);
         ws_wait_animation(0);
+        ws_compat_wait_state();
         ws_say(M6_IMPOSTER);
         ws_wait_animation(6);
         ws_end_sequence();
@@ -115,6 +119,27 @@ gptr colo_gen6_illusion_disguise(gptr trainer, gptr fight_pokemon)
 {
     return fight_pokemon ? g6_disguise_for(trainer, fightPokemonGetPokemonPtr(fight_pokemon)) : 0;
 }
+/* the disguise as it was when its Pokemon came out: a copy of its FightPokemon in the slot's own buffer, whose Pokemon
+ * (the FightPokemon's +4, as g6_mon_of has it, the party Pokemon and entry before it) is the one it looks like. The
+ * FightPokemon itself won't do: the one that comes out in its place is swapped into it (fightPokemonBiosSwap), so in a
+ * double battle the last party slot can come to hold the partner that fainted, and the HP box and the names followed it,
+ * not the model */
+#if COLO_XD
+enum { ILLUSION_COPY = 0x100 };   /* (motoPokemon, the Pokemon, its condition, entryId and flags: past them, the AI's) */
+#else
+enum { ILLUSION_COPY = 0x154 };   /* (all of it, as fightPokemonBiosSwap swaps) */
+#endif
+static gptr g6_illusion_copy(const G6Volatile* v, gptr fight_pokemon)
+{
+    extern gptr colo_low_alloc(u32 size);
+    static gptr copies;
+    int i = (int)(v - g6.b);
+    if (!fight_pokemon || i < 0 || i >= SLOTS) return 0;
+    if (!copies) copies = colo_low_alloc(SLOTS * ILLUSION_COPY);
+    gptr to = copies + (u32)i * ILLUSION_COPY;
+    for (u32 k = 0; k < ILLUSION_COPY; k++) wr8(to + k, rd8(fight_pokemon + k));
+    return fightPokemonGetPokemonPtr(to);   /* (its +4) */
+}
 static gptr g6_illusion(gptr out)
 {
     gptr own = out && colo_gen4_rules() ? fightOutPokemonGetPokemonPtr(out) : 0;
@@ -125,7 +150,7 @@ static gptr g6_illusion(gptr out)
     if (v->illusion_of != own && alive(out)) {   /* (it has just come out) */
         v->illusion_of = own;
         gptr fp = fightOutPokemonIsUseHensinBuff(out) != 1 ? g6_disguise_for(fightFloorGetFightOutPokemonPtrToFightTrainerPtr(0, out), own) : 0;
-        v->illusion = fp ? fightPokemonGetPokemonPtr(fp) : 0;
+        v->illusion = fp ? g6_illusion_copy(v, fp) : 0;
         if (v->illusion && logging())
             colo_log("gen6: Illusion: %08x (species %u) looks like species %u\n", out, pokemonGetStatus(own, 0, 0x6E, 0) & 0xFFFF,
                      pokemonGetStatus(v->illusion, 0, 0x6E, 0) & 0xFFFF);
@@ -666,11 +691,14 @@ static void g6a_imposter(gptr out)
     if (fightOutPokemonGetJoutaiMigawariHp(foe) || fightOutPokemonIsUseHensinBuff(foe) == 1 || g6_illusion(foe)) return;   /* (nor one in disguise: Showdown's transformInto) */
     build_scripts();
     gptr was_a = fightFloorGetStatus(0, 0, 0x36, 0), was_d = fightFloorGetStatus(0, 0, 0x42, 0);
+    gptr was_s = fightFloorGetStatus(0, 0, 0x4B, 0);
     fightFloorSetStatus(0, 0, 0x36, 0, out);
     fightFloorSetStatus(0, 0, 0x42, 0, foe);
+    fightFloorSetStatus(0, 0, 0x4B, 0, out);
     run(s6a_imposter);
     fightFloorSetStatus(0, 0, 0x36, 0, was_a);
     fightFloorSetStatus(0, 0, 0x42, 0, was_d);
+    fightFloorSetStatus(0, 0, 0x4B, 0, was_s);
 }
 static void g6_origin_appears(gptr out);
 static void g6m_abilities_appear(gptr* order, int n);
@@ -962,7 +990,7 @@ static const G6Form* g6_form_of(gptr out)
 static u32 g6_stat_from(gptr pokemon, u32 level, u32 base, u32 k)
 {
     u32 iv = pokemonGetStatus(pokemon, 0, 0x93 + k, 0) & 0xFF, ev = pokemonGetStatus(pokemon, 0, 0x8D + k, 0) & 0xFF;
-    u32 nature = (pokemonGetStatus(pokemon, 0, 0x6F, 0) & 0xFFFFFFFF) % 25;
+    u32 nature = pokemonGetStatus(pokemon, 0, 0xBF, 0) & 0xFF;   /* (a mint's, or its personality's: host/mints.c) */
     static const u8 by_nature[6] = { 0xFF, 0, 1, 3, 4, 2 };   /* HP Atk Def SpA SpD Spe as the natures order them: Atk Def Spe SpA SpD */
     u32 stat = (2 * base + iv + ev / 4) * level / 100 + 5, up = nature / 5, down = nature % 5;
     if (k && up != down) {

@@ -1,7 +1,7 @@
 /* XD, testing: a tour of the game's floors (maps). COLO_XD_WARP=all (or a list of floor IDs in hex, comma-separated,
  * or FROM-TO) sends the player to each floor in turn: every COLO_XD_WARP_EVERY (default 600) frames in which the
  * player may move (the script's heroMoveMain), floorLink to the next floor that has positions, at its first position.
- * COLO_XD_WARP_START=N starts at the Nth (from 0); a floor where the player can't move for COLO_XD_WARP_STUCK retraces
+ * COLO_XD_WARP_START=N starts at the Nth (from 0); COLO_XD_WARP_POS=N goes to its Nth position instead; a floor where the player can't move for COLO_XD_WARP_STUCK retraces
  * (default 1800) is left for the next all the same. Each warp is logged ("warp N/M: floor X"), so a run that stops or crashes says where. tools/link.py wraps
  * heroMoveMain. Without COLO_XD_WARP nothing changes.
  *
@@ -159,7 +159,7 @@ s32 __wrap_heroMoveMain(void)
     { extern void colo_xd_coop_field(void); colo_xd_coop_field(); }   /* coop.c: split-screen co-op's player 2 */
     { extern void colo_xd_snaglist_field(void); colo_xd_snaglist_field(); }   /* snaglist.c: where listed Shadow Pokemon's trainers are */
     { extern void colo_xd_story_teams_field(void); colo_xd_story_teams_field(); }   /* randomizer.c: the Story editor's Your run */
-    { extern void colo_xd_edit_shadows_field(void); colo_xd_edit_shadows_field(); }   /* randomizer.c: added Shadow Pokemon's moves */
+    { extern void colo_xd_extra_shadows_field(void); colo_xd_extra_shadows_field(); }   /* randomizer.c: extra Shadow Pokemon and Miror B. */
     if (moves == 1) { extern void colo_randomizer_test_stamp(void); colo_randomizer_test_stamp(); }   /* (a test aid) */
     if (moves == 1) { extern void colo_xd_player_test_stamp(void); colo_xd_player_test_stamp(); }   /* (a test aid) */
     if (!listed && getenv("COLO_XD_LIST_ENCOUNTERS")) { listed = 1; list_encounters(); }
@@ -328,6 +328,17 @@ s32 __wrap_heroMoveMain(void)
         menuPokemonChange();
         heroMoveTermEvent();
     }
+    /* COLO_XD_TEST_PURIFY_CHAMBER=N[:FLOOR] opens the Purification Chamber after N field frames: its menu floor 0x3A3
+     * (GSfloorPush, as the debug menu's dbgMenuMenuTestReliveHallMenu does; FLOOR another, such as 0x391 the PC's boxes) */
+    static int chamber_opened;
+    const char* tpc = getenv("COLO_XD_TEST_PURIFY_CHAMBER");
+    if (tpc && !chamber_opened && moves > atoi(tpc)) {
+        extern void GSfloorPush(s32 floor);
+        const s32 floor = strchr(tpc, ':') ? (s32)strtol(strchr(tpc, ':') + 1, NULL, 0) : 0x3A3;
+        chamber_opened = 1;
+        colo_log("test purify chamber: floor %x after %d frames\n", floor, moves);
+        GSfloorPush(floor);
+    }
     /* COLO_XD_TEST_ITEMS=N:ITEM[*COUNT],... puts items in the bag after N field frames (heroItemAddItemDataId, as the debug
      * menu's dbgMenuItemCreate does); COLO_XD_TEST_SHOP=N:SHOP opens a shop then (menuShopOpen, as the debug menu's
      * dbgMenuMenuTestShopMenu does: 0 to 11, and 0x10) */
@@ -431,7 +442,7 @@ s32 __wrap_heroMoveMain(void)
                              rd32(e + 0x10), rd32(e + 0x10) ? rd32(rd32(e + 0x10)) : 0);
                 }
             }
-            floorLink(floors[next++], 0);
+            floorLink(floors[next++], getenv("COLO_XD_WARP_POS") ? (u32)atoi(getenv("COLO_XD_WARP_POS")) : 0);
             { extern u32 VIGetRetraceCount(void); warp_at = VIGetRetraceCount(); }
         }
     }
@@ -440,5 +451,6 @@ s32 __wrap_heroMoveMain(void)
     { extern void colo_evolutions_test(u32 reads); extern u32 VIGetRetraceCount(void); colo_evolutions_test(VIGetRetraceCount()); }
     { extern void colo_rewards_test(u32 reads); extern u32 VIGetRetraceCount(void); colo_rewards_test(VIGetRetraceCount()); }   /* host/rewards.c's */
     { extern void colo_capsule_test(u32 reads); extern u32 VIGetRetraceCount(void); colo_capsule_test(VIGetRetraceCount()); }   /* host/abilityitems.c's */
+    { extern void colo_gamecorner_field(int free); extern int colo_xd_free_to_walk(void); colo_gamecorner_field(colo_xd_free_to_walk()); }   /* host/gamecorner.c */
     return __real_heroMoveMain();
 }

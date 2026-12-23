@@ -3,7 +3,7 @@
  * 40000 left, 80000 right):
  *   READ:BUTTONS[:X:Y]   press at pad read READ
  *   FROM-TO:BUTTONS[:X:Y] hold from read FROM to read TO (X, Y: main stick, -128..127)
- *   wID:DELAY:BUTTONS    press DELAY reads after menu window ID (hex) opens, each time it opens
+ *   wID:DELAY:BUTTONS[:X:Y] press DELAY reads after menu window ID (hex) opens, each time it opens
  *   wID#N:DELAY:BUTTONS  the same, only the Nth time it opens (from 1)
  *   w*:DELAY:BUTTONS     after any window opens (put it last: the first entry that matches wins)
  * 4000 holds the GBA control (pad.cpp: a tap switches to a GBA and back, a second's hold powers it).
@@ -86,7 +86,7 @@ static void parse_script(const char* script)
         if (*p == 'w') {
             unsigned nth = 0;
             if (p[1] == '*' && sscanf(p, "w*:%u:%x", &d, &b) == 2) { e->kind = 1; e->win = 0xFFFFFFFFu; e->from = d; e->to = d + (unsigned)hold_reads(); }
-            else if (sscanf(p, "w%x#%u:%u:%x", &w, &nth, &d, &b) == 4 || (nth = 0, sscanf(p, "w%x:%u:%x", &w, &d, &b) == 3)) {
+            else if (sscanf(p, "w%x#%u:%u:%x:%d:%d", &w, &nth, &d, &b, &sx, &sy) >= 4 || (nth = 0, sx = sy = 0, sscanf(p, "w%x:%u:%x:%d:%d", &w, &d, &b, &sx, &sy) >= 3)) {
                 e->kind = 1; e->win = w; e->from = d; e->to = d + (unsigned)hold_reads(); e->nth = (u16)nth;
             }
             else ok = 0;
@@ -113,7 +113,7 @@ static int script_pad(u16* buttons, s8* x, s8* y)
     for (u32 i = 0; i < nentries; i++) {
         const Entry* e = &entries[i];
         if (e->kind == 1) {
-            if ((e->win == win_id || e->win == 0xFFFFFFFFu) && (!e->nth || e->nth == win_nth) && reads >= win_read + e->from && reads < win_read + e->to) { *buttons = e->buttons; cstick(e->cstick); return 1; }
+            if ((e->win == win_id || e->win == 0xFFFFFFFFu) && (!e->nth || e->nth == win_nth) && reads >= win_read + e->from && reads < win_read + e->to) { *buttons = e->buttons; *x = e->x; *y = e->y; cstick(e->cstick); return 1; }
         } else if (reads >= e->from && reads < e->to) { *buttons = e->buttons; *x = e->x; *y = e->y; cstick(e->cstick); return 1; }
     }
     return 0;

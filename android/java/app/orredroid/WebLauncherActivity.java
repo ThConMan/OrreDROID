@@ -264,6 +264,7 @@ public final class WebLauncherActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setUseWideViewPort(true);   // the page's viewport line counts (Text and UI size)
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !sameOrigin(request.getUrl());

@@ -523,12 +523,17 @@ void compileLink(const LinkInputs& in, LinkOutput& o) {
 }
 
 // ------------------------------------------------------------------ compile threads
-std::mutex s_queueMu;
-std::condition_variable s_queueCv;
-std::deque<std::shared_ptr<LinkJob>> s_queue;
-std::deque<std::function<void()>> s_tasks;  // after the links
+// Never destroyed: exit() from anywhere while the compile threads run (an
+// error handler's, a library's) would otherwise destroy joinable std::threads,
+// which is std::terminate ("terminate called without an active exception", an
+// abort in place of the exit: Player reports 47d4d842, 193572e3), or a condition
+// variable they wait on, which can hang. shaderShutdown still joins them.
+std::mutex& s_queueMu = *new std::mutex;
+std::condition_variable& s_queueCv = *new std::condition_variable;
+std::deque<std::shared_ptr<LinkJob>>& s_queue = *new std::deque<std::shared_ptr<LinkJob>>;
+std::deque<std::function<void()>>& s_tasks = *new std::deque<std::function<void()>>;  // after the links
 int s_tasksRunning = 0;
-std::vector<std::thread> s_workers;
+std::vector<std::thread>& s_workers = *new std::vector<std::thread>;
 bool s_quit = false;
 int s_threads = -1;  // compile threads; -1: not chosen yet, 0: compile at glLinkProgram
 

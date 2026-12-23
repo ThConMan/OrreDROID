@@ -29,6 +29,7 @@ u32 __wrap_fn_801D0748(u32 a, u32 b, u32 c)
     extern void colo_card_load_begin(void), colo_card_load_end(void);   /* host/card.c: the save to load may be an auto save */
     colo_autosave_card(a, 0, 0);
     if (a == 1 || a == 2) colo_card_load_begin();
+    { extern void colo_items_pocket_card(int after); colo_items_pocket_card(0); }   /* the Items pocket into the save (host/itemspocket.c) */
     colo_shadowtrade_card(a, 0, 0);
     colo_save_anywhere_card(a, 0);
     colo_form_rows_card(a, 0);   /* (forms as a save keeps them, before boxes 4 to 32 are put by: host/formids.c) */
@@ -37,6 +38,7 @@ u32 __wrap_fn_801D0748(u32 a, u32 b, u32 c)
     colo_pc_boxes_card(a, 1);
     colo_form_rows_card(a, 1);   /* (after boxes 4 to 32 are loaded, before Shadowtrade sends its picture of the save) */
     colo_save_anywhere_card(a, 1);
+    { extern void colo_items_pocket_card(int after); colo_items_pocket_card(1); }   /* (a loaded save's pocket, before Shadowtrade's picture of it) */
     colo_shadowtrade_card(a, 1, r);
     if (a == 1 || a == 2) colo_card_load_end();
     colo_autosave_card(a, 1, (int)r);
@@ -74,8 +76,11 @@ u16 __wrap_fn_800F7BC4(s32 id)
     extern void colo_pokemon_packs_sync(void);
     colo_pokemon_packs_sync();
     colo_randomizer_sync();
+    { extern void colo_items_pocket_sync(void); colo_items_pocket_sync(); }   /* (host/itemspocket.c) */
     { extern void colo_story_edits_sync(void); colo_story_edits_sync(); }   /* (host/storyedits.c, after the randomizer's) */
     u16 b = __real_fn_800F7BC4(id);
+    { extern void colo_save_anywhere_trace(void); colo_save_anywhere_trace(); }   /* (a test aid of host/saveanywhere.c's) */
+    if (reads > 1300) { extern void colo_randomizer_test_stamp(void); colo_randomizer_test_stamp(); }   /* (a test aid of host/randomizer.c's) */
     static u16 last;
     if (getenv("COLO_DEBUG_MENU") && b != last) { extern u32 VIGetRetraceCount(void); colo_log("buttons(%d) = %04x @%u\n", id, b, VIGetRetraceCount()); last = b; }
     /* test aid: COLO_TEST_BATTLE=read:encounter starts that battle once: fightStartEncount (0x8020DAD0) in a GS thread
@@ -131,8 +136,9 @@ u16 __wrap_fn_800F7BC4(s32 id)
         fn_8018FE30(flag);
     }
     /* test aid: COLO_LIST_ENCOUNTERS=1 logs each encounter (as COLO_TEST_BATTLE numbers them) once: its kind, the music it
-     * plays (its sound id: fightEncountGetBgmSndDataId, the encounter's own or its trainer kind's), its first two trainers
-     * and its name, where the game has the name's text loaded */
+     * plays (its sound id: fightEncountGetBgmSndDataId, the encounter's own or its trainer kind's), its first two trainers,
+     * whether a loss takes the player back to a Pokemon Center (its zenmetu flag) and its name, where the game has the
+     * name's text loaded */
     static int listed;
     if (getenv("COLO_LIST_ENCOUNTERS") && !listed && reads > 200) {
         extern gptr fightEncountDataBiosGetPtr(u16 index);
@@ -147,8 +153,8 @@ u16 __wrap_fn_800F7BC4(s32 id)
             u32 key = rd32(d + 8);   /* FightEncountData: kind at 0, the name's message at 8, trainers at 0x18 and 0x20 */
             gptr t = key ? GSmsgGetGSchar(key) : 0;
             for (int k = 0; t && k < 40; k++) { u16 c = rd16(t + k * 2); if (!c || c == 0xFFFF) break; name[k] = c < 0x80 ? (char)c : '?'; }
-            colo_log("encounter %u: kind %u, music %u, trainers %u %u, name %s\n", i, rd8(d), fightEncountGetBgmSndDataId((u16)i),
-                     rd16(d + 0x18), rd16(d + 0x20), name);
+            colo_log("encounter %u: kind %u, music %u, trainers %u %u, loss %s, name %s\n", i, rd8(d), fightEncountGetBgmSndDataId((u16)i),
+                     rd16(d + 0x18), rd16(d + 0x20), rd8(d + 2) ? "to a Pokemon Center" : "goes on", name);
         }
     }
     /* test aid: COLO_TEST_GIFT=read:kind runs the script native that hands over a gift Pokemon, once
@@ -159,8 +165,11 @@ u16 __wrap_fn_800F7BC4(s32 id)
         extern u32 std217_playerReceiveGiftPokemon(u32 kind);
         const char* c = strchr(tg, ':');
         gifted = 1;
-        colo_log("test gift: %u @%u\n", c ? (u32)atoi(c + 1) : 3, reads);
-        std217_playerReceiveGiftPokemon(c ? (u32)atoi(c + 1) : 3);
+        extern u32 colo_randomizer_gift(u32 gift);   /* (host/randomizer.c: the species the story's lines name) */
+        const u32 kind = c ? (u32)atoi(c + 1) : 3, gift = kind == 4 ? 2 : 1;
+        colo_log("test gift: %u @%u, the run names species %u\n", kind, reads, colo_randomizer_gift(gift));
+        std217_playerReceiveGiftPokemon(kind);
+        colo_log("test gift: given; the run names species %u now\n", colo_randomizer_gift(gift));
     }
     /* test aid: COLO_TEST_ITEMS=read:item[*count],... puts items in the bag once (heroItemAddItemDataId, as a
      * floor's item pickup does); COLO_TEST_SHOP=read:shop opens a shop once, as its clerk's script does

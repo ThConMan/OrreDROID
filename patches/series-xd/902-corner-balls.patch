@@ -1,0 +1,168 @@
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqItemseq.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_ball_rate(unsigned int, unsigned int, unsigned int);
+ #include <dolphin/types.h>
+ extern "C" int colo_cheat_snag_any(void);   /* port: cheats (host/cheats.c) */
+ extern "C" int colo_cheat_always_snag(void);
+@@ -104,6 +105,7 @@
+ u8 darkPokemonBiosGetHokakuritu(u16 id);
+ s32 darkPokemonBiosGetSnatchSuccessFlag(u16 id);
+ DarkPokemon* darkPokemonGetDarkPokemon(u32 id);
++void pokemonAllKaihuku(Pokemon* pokemon);
+ s32 heroCatchPokemon(Hero* hero, Pokemon* pokemon, u32 floorId, PCARG(u8, u32) ball, u8 allowPCBox);
+ Pokemon* heroGetStatus(Hero* hero, u32 selector, u16 index);
+ FightPokemon* fightTrainerSearchInvalidFightPokemonPtr(FIGHT_TRAINER* trainer, u16 num);
+@@ -268,6 +270,7 @@
+     u8 rev = deck->getRevers();
+     dark->setReversPattern(rev);
+     pokemon_SetFightTrainerPokemonDataId(pokemon, 0);
++    if (ball == 14) pokemonAllKaihuku(pokemon);
+     s16 slot = (s16)heroCatchPokemon(hero, pokemon, floorId, (u8)ball, 1);
+     if (slot == -1) {
+         full = 1;
+@@ -318,7 +321,8 @@
+     u16 monsId;
+     FightItem* item = fightOutPokemon_GetFightItemPtr(attacker);
+     fightItem_GetCount(item);
+-    u16 ball = fightItem_GetItemDataId(item);
++    u16 ballItem = fightItem_GetItemDataId(item);
++    u16 ball = itemDB_GetBuff(ballItem);
+     target = fightTargetGetPtrAsNowFightType(0x12, 0);
+     pokemon = fightOutPokemonGetPokemonPtr(target);
+     u16 darkId = pokemon_GetDarkpokemonDataId(pokemon);
+@@ -393,6 +397,9 @@
+     case 12:
+         rate = 10;
+         break;
++    default:
++        rate = colo_ball_rate(ball, fightFloor_GetTurnCount(0), tikei);
++        break;
+     }
+ 
+     if (ball == 1 || darkId == 1 || colo_cheat_always_snag()) {   /* port: the Always Snag cheat (host/cheats.c) */
+@@ -426,7 +433,7 @@
+     }
+     if ((u8)fightFloor_GetFightKind(0) == 0xC || (u8)fightFloor_GetFightKind(0) == 0xD) {
+         fightMsgctrlSetValue(0x5D, 0);
+-        fightMsgctrlSetValue(0x29, (GCuptr)GSmsgGetGSchar(itemDB_GetName(ball)));
++        fightMsgctrlSetValue(0x29, (GCuptr)GSmsgGetGSchar(itemDB_GetName(ballItem)));
+         fightMenuOpenMsg(0x4FFC);
+     } else {
+         fightMsgctrlSetValue(0x5D, 0);
+diff --git a/src/game/pxdvs/app/item/itemBios.cpp b/src/game/pxdvs/app/item/itemBios.cpp
+--- a/src/game/pxdvs/app/item/itemBios.cpp
++++ b/src/game/pxdvs/app/item/itemBios.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_ball_visual(unsigned int);
+ extern "C" unsigned int colo_tm_move(unsigned int);
+ /* port: Generation 4 (host/gen4.c) */
+ extern "C" {
+@@ -938,7 +939,7 @@
+ }
+ 
+ u8* itemBallDataBiosGetPtr(u16 idx) {
+-    u16 ballId = idx;
++    u16 ballId = colo_ball_visual(idx);
+     if (ballId >= item_ball_data_number) return NULL;
+     return &item_ball_data[ballId * 0x40];
+ }
+diff --git a/src/game/pxdvs/app/mball/mballBios.cpp b/src/game/pxdvs/app/mball/mballBios.cpp
+--- a/src/game/pxdvs/app/mball/mballBios.cpp
++++ b/src/game/pxdvs/app/mball/mballBios.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_ball_visual(unsigned int);
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ 
+@@ -7,6 +8,7 @@
+ extern u16* mball_data;
+ 
+ PCRET(u16) mballBiosGetSpriteID(u16 id) {
++    id = colo_ball_visual(id);
+     if (id < *mball_data_number) {
+         return mball_data[id];
+     }
+diff --git a/src/game/pxdvs/app/recovery/recovery.cpp b/src/game/pxdvs/app/recovery/recovery.cpp
+--- a/src/game/pxdvs/app/recovery/recovery.cpp
++++ b/src/game/pxdvs/app/recovery/recovery.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_ball_visual(unsigned int);
+ #include <game/pxdvs/app/memcard/savedata.hpp>
+ #include <game/pxdvs/app/pokemon/pokemonBios.hpp>
+ 
+@@ -15,7 +16,7 @@
+     if (pokemonCheckValid(pokemon) == false) {
+         return 0;
+     }
+-    return pokemonBiosGetCatchBallId(pokemon);
++    return colo_ball_visual(pokemonBiosGetCatchBallId(pokemon));
+ }
+ 
+ void recoveryPokemon(void) {
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -814,7 +814,7 @@
+             dark->setSnatchTime(Hero::getHeroPtr()->getFootStep());
+             dark->setOrgTrainer(trainerId);
+             dark->setTrainerName(GSmsgGetGSchar(name));
+-            dark->setCatchBallID(ball);
++            dark->setCatchBallID(ball == 16 ? 4 : ball);   /* the Shadow log is only four bits, the Pokemon keeps 16 */
+             u16 catchFloor = dark->getCatchFloorId();
+             if (catchFloor == 0xb5 || catchFloor == 0) {
+                 dark->setCatchFloorId(fightFloor_GetEncountFloorId());
+diff --git a/src/game/gbaPokemon.cpp b/src/game/gbaPokemon.cpp
+--- a/src/game/gbaPokemon.cpp
++++ b/src/game/gbaPokemon.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_ball_visual(unsigned int);
+ #include <dolphin/types.h>
+ #include <game/pcret.h>
+ #include <game/bitfield.h>
+@@ -438,7 +439,7 @@
+     misc.b.pokerus = pokemonBiosGetPokerus(pokemon);
+     misc.b.floor = pokemonBiosGetCatchFloorId(pokemon);
+     misc.b.level = pokemonBiosGetCatchLevel(pokemon);
+-    misc.b.ball = pokemonBiosGetCatchBallId(pokemon);
++    misc.b.ball = colo_ball_visual(pokemonBiosGetCatchBallId(pokemon));
+     misc.b.trainerSex = pokemonBiosGetCatchTrainerSex(pokemon);
+     rnd.b.maxHp = pokemonBiosGetMaxHpRnd(pokemon);
+     rnd.b.phyAtk = (u16)pokemonBiosGetPhyAtkRnd(pokemon);
+diff --git a/src/game/menuPocket.cpp b/src/game/menuPocket.cpp
+--- a/src/game/menuPocket.cpp
++++ b/src/game/menuPocket.cpp
+@@ -363,9 +363,9 @@
+ };
+ }
+ extern "C" {
+-u16 item_ball_sort[12] = {
++u16 item_ball_sort[16] = {
+     0x4, 0x3, 0x2, 0xA, 0x9, 0x8, 0x7, 0x6,
+-    0xC, 0xB, 0x1, 0x5,
++    0xC, 0xB, 0x1, 0x5, 900, 901, 902, 903,
+ };
+ }
+ extern "C" {
+@@ -2285,7 +2285,7 @@
+ }
+ 
+ extern "C" {
+-s32 item_ball_sort_number = 12;
++s32 item_ball_sort_number = 16;
+ }
+ extern "C" {
+ s32 item_dougu_sort_number = 128;
+diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+--- a/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
++++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqWSWaza.cpp
+@@ -1156,7 +1156,7 @@
+     if (buff == 1) {
+         seq = ItemNormalTbl[0];
+     } else if (itemDB_GetKind(itemId) == 1) {
+-        seq = ItemBallTbl[itemId];
++        seq = ItemBallTbl[itemId <= 12 ? itemId : 4];   /* new items use the standard throw script */
+     } else if (itemId == 0x50 || itemId == 0x51) {
+         seq = ItemFightTbl[0];
+     } else {

@@ -9,7 +9,7 @@ diff --git a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp b/src/game/pxdv
 index 1154c81..4c1d496 100644
 --- a/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
 +++ b/src/game/pxdvs/app/fight/fightSeq/fightSeqBasis.cpp
-@@ -46,6 +46,14 @@ unsigned int colo_gen4_effect_ability(void* target, void* user, unsigned int eff
+@@ -46,6 +46,15 @@ unsigned int colo_gen4_effect_ability(void* target, void* user, unsigned int eff
  void colo_gen4_bound(void* target);
  int colo_gen4_item_move_blocked(void* attacker, void* defender, int swap);
  }
@@ -20,6 +20,7 @@ index 1154c81..4c1d496 100644
 +int colo_gen6_sound_passes(void* target);
 +int colo_gen6_powder_blocks(void* target, void* user);
 +int colo_gen6_sturdy(void* waza, void* defender, int damage);
++void colo_gen6_sturdy_after_hp(void* target);
 +}
  /* port: a later generation's battle rules, which the player opts into (host/gen4.c, host/mechanics.c; COLO_POKEMON_PACKS) */
  extern "C" {
@@ -58,7 +59,15 @@ index 1154c81..4c1d496 100644
              if ((u16)tokusei != 7 && fightOutPokemonIsJoutaiNormal(p) == 1) {
                  ok = 1;
              }
-@@ -3360,7 +3386,7 @@ void WS_HP_DEC(void) {
+@@ -3327,6 +3354,7 @@ void WS_HP_DEC_WAIT(void) {
+         fightOutPokemonWriteJoutaiDataId(pokemon, 0x14, 0);
+         fightOutPokemonSetBuffJoutaiDataId(pokemon, 0x14, 0);
+     }
++    colo_gen6_sturdy_after_hp(pokemon);   /* port: Sturdy on a multi-hit move (host/gen4.c) */
+     fightSeq_NextWazaSeq(2);
+ }
+ 
+@@ -3360,7 +3388,7 @@ void WS_HP_DEC(void) {
          hp = pokemon_GetHp(pokemon);
          u32 maxHp = pokemon_GetMaxHp(pokemon);
          s32 migawari = fightOutPokemonGetJoutaiMigawariHp(p);
@@ -67,7 +76,7 @@ index 1154c81..4c1d496 100644
              if (migawari >= damage) {
                  migawari -= damage;
              } else {
-@@ -3594,6 +3620,9 @@ void fightSeqDamageLoss(u8 kind, u8 randomize) {
+@@ -3594,6 +3622,9 @@ void fightSeqDamageLoss(u8 kind, u8 randomize) {
      if (colo_gen4_focus_sash(defender)) {   /* port: a Focus Sash at full HP (host/gen4.c) */
          fightOutPokemon_SetItemKoraetaFlag(defender, 1);
      }

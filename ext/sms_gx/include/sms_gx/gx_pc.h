@@ -386,6 +386,10 @@ void GXPC_GamePanelSize(int* w, int* h);
 // size: in the window's middle, and the panels may use the whole window. Any thread.
 void GXPC_WindowSize(int* w, int* h);
 void GXPC_SetPictureArea(const float fit[4], const float area[4], int winW, int winH);
+// Enable clicks in the native centred 640x480 game menus.
+// GameClick consumes one event (1 left, 2 right, 3 wheel up, 4 wheel down, 0 none).
+void GXPC_GamePointer(int open);
+int GXPC_GameClick(int* x, int* y);
 // Where the panel's top and left edges are, in window pixels from the window's top-left; below 0 (as it starts):
 // centred on that axis. Each stays until set again.
 void GXPC_GamePanelTop(int y);

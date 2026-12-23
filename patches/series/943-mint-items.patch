@@ -1,0 +1,126 @@
+# The nature mints (host/mints.c) are items past the game's own table under any battle rules, as the Game Corner's TMs and
+# balls are: the bag's and the item code's checks of an item number let them past the game's count too, so a bag takes and
+# keeps them (colo_mint_item, host/gen4.c).
+diff --git a/src/game/people/people_data_candidate_801425E8.c b/src/game/people/people_data_candidate_801425E8.c
+index ffeb17f..6bfed5d 100644
+--- a/src/game/people/people_data_candidate_801425E8.c
++++ b/src/game/people/people_data_candidate_801425E8.c
+@@ -1,4 +1,5 @@
+ extern int colo_corner_item(unsigned int);
++extern int colo_mint_item(unsigned int);   /* port: the nature mints (host/gen4.c) */
+ /**
+  * @file people_data_candidate_801425E8.c
+  * @brief fn_801425E8 (0x801425E8 - 0x80142984, exact): compacts an
+@@ -21,7 +22,7 @@ static inline u8 peopleItemIdValid(u16 id)
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
++    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id) && !colo_mint_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_exact_80140ACC.c b/src/game/people/people_data_exact_80140ACC.c
+index b473da5..fe7c4c0 100644
+--- a/src/game/people/people_data_exact_80140ACC.c
++++ b/src/game/people/people_data_exact_80140ACC.c
+@@ -1,4 +1,5 @@
+ extern int colo_corner_item(unsigned int);
++extern int colo_mint_item(unsigned int);   /* port: the nature mints (host/gen4.c) */
+ /**
+  * @file people_data_exact_80140ACC.c
+  * @brief fn_80140ACC (0x80140ACC - 0x80141308): takes `amount` of item `id`
+@@ -26,7 +27,7 @@ static inline u8 peopleItemIdValid(u16 id)
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
++    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id) && !colo_mint_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_exact_80141308.c b/src/game/people/people_data_exact_80141308.c
+index c288b7b..09a6bc0 100644
+--- a/src/game/people/people_data_exact_80141308.c
++++ b/src/game/people/people_data_exact_80141308.c
+@@ -1,4 +1,5 @@
+ extern int colo_corner_item(unsigned int);
++extern int colo_mint_item(unsigned int);   /* port: the nature mints (host/gen4.c) */
+ /**
+  * @file people_data_exact_80141308.c
+  * @brief fn_80141308 (0x80141308 - 0x80142368): adds `amount` of item `id`
+@@ -28,7 +29,7 @@ static inline u8 peopleItemIdValid(u16 id)
+     if (itemGetStatus(NULL, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
++    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id) && !colo_mint_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_exact_80142368.c b/src/game/people/people_data_exact_80142368.c
+index 7804eeb..d028ba1 100644
+--- a/src/game/people/people_data_exact_80142368.c
++++ b/src/game/people/people_data_exact_80142368.c
+@@ -1,4 +1,5 @@
+ extern int colo_corner_item(unsigned int);
++extern int colo_mint_item(unsigned int);   /* port: the nature mints (host/gen4.c) */
+ /**
+  * @file people_data_exact_80142368.c
+  * @brief fn_80142368 (0x80142368 - 0x801425E8): finds an item record in an
+@@ -20,7 +21,7 @@ static inline u8 peopleItemIdValid(u16 id)
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
++    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id) && !colo_mint_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_data_r49_80140588_o4s.c b/src/game/people/people_data_r49_80140588_o4s.c
+index 40ea54a..e83a27b 100644
+--- a/src/game/people/people_data_r49_80140588_o4s.c
++++ b/src/game/people/people_data_r49_80140588_o4s.c
+@@ -1,4 +1,5 @@
+ extern int colo_corner_item(unsigned int);
++extern int colo_mint_item(unsigned int);   /* port: the nature mints (host/gen4.c) */
+ /**
+  * @file people_data_r49_80140588_o4s.c
+  * @brief fn_80140588 (0x80140588 - 0x80140A9C): the room left for item
+@@ -22,7 +23,7 @@ static inline u8 peopleItemIdValid(u16 id)
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         return 0;
+     }
+-    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
++    if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id) && !colo_mint_item(id)) {   /* port: Diamond and Pearl's items are past the game's (host/gen4.c) */
+         return 0;
+     }
+     return 1;
+diff --git a/src/game/people/people_field_lookup_exact_80142984.c b/src/game/people/people_field_lookup_exact_80142984.c
+index 7e49119..0bed894 100644
+--- a/src/game/people/people_field_lookup_exact_80142984.c
++++ b/src/game/people/people_field_lookup_exact_80142984.c
+@@ -1,4 +1,5 @@
+ extern int colo_corner_item(unsigned int);
++extern int colo_mint_item(unsigned int);   /* port: the nature mints (host/gen4.c) */
+ #include "dolphin/types.h"
+ 
+ extern u32 lbl_80478BD8;
+@@ -16,7 +17,7 @@ s32 fn_80142984(u16 id)
+     }
+     {
+         extern int colo_gen4_rules(void);   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+-        if (colo_gen4_rules() || colo_corner_item(id)) {
++        if (colo_gen4_rules() || colo_corner_item(id) || colo_mint_item(id)) {
+             return 1;
+         }
+     }
+@@ -39,7 +40,7 @@ s32 fn_801429E8(u32 entry)
+ 
+     if (itemGetStatus(0, id, 1, 0) == 0) {
+         valid = 0;
+-    } else if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id)) {   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
++    } else if (id >= lbl_80478BD8 && !colo_gen4_rules() && !colo_corner_item(id) && !colo_mint_item(id)) {   /* port: Diamond and Pearl's items, under Generation 4's rules (host/gen4.c) */
+         valid = 0;
+     } else {
+         valid = 1;

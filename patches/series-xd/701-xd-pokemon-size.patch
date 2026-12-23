@@ -1,4 +1,4 @@
-# Pokemon sizes, a port feature (host/pokemonsize.c): a Pokemon's battle model is drawn at the size its personality
+# Pokemon sizes, a port feature (host/pokemonsize.c): a Pokemon's battle model is drawn at its size, the editor's or the one its personality
 # gives it. pokemonCreateSequence, fightOutPokemonCreateSequence when it changes form (Mega Evolution, Castform,
 # Transform), and fightGSfloorPopData when a battle rebuilds its models, say which Pokemon a model is
 # (colo_pokemon_size_model), and modelUpdateTransform gives the model's joint its scale times that size
@@ -91,24 +91,23 @@ diff --git a/src/game/pxdvs/app/fight/fightGSfloor.cpp b/src/game/pxdvs/app/figh
 index bbcb53c..8e8c1ac 100644
 --- a/src/game/pxdvs/app/fight/fightGSfloor.cpp
 +++ b/src/game/pxdvs/app/fight/fightGSfloor.cpp
-@@ -94,6 +94,10 @@ void Sequence_SetScale(GCuptr seq, GSvec* v);
+@@ -94,6 +94,9 @@ void Sequence_SetScale(GCuptr seq, GSvec* v);
  void Sequence_SetFlipped(GCuptr seq, u8 flipped);
  void Sequence_SetFlags(GCuptr seq, u8 flags);
  void Sequence_SetVisibility(GCuptr seq, u32 visible);
 +#ifdef COLO_XD
-+void colo_pokemon_size_model(void* model, void* pokemon);
-+void* fightOutPokemonGetPokemonPtr(void* fop);
++void colo_pokemon_size_fight_out(void* model, void* fight_out);
 +#endif
  u8 Sequence_GetFlags(GCuptr seq);
  u8 Sequence_IsFlipped(GCuptr seq);
  u8 Sequence_IsRare(u32 seq);
-@@ -233,6 +237,10 @@ void fightGSfloorPopData(GSfloorPush* in) {
+@@ -233,6 +236,10 @@ void fightGSfloorPopData(GSfloorPush* in) {
  #endif
          *p->bgSeq = seq;
          model = Sequence_GetGSmodel(seq);
 +#ifdef COLO_XD
-+        /* port: its size (host/pokemonsize.c), as pokemonCreateSequence gives it */
-+        colo_pokemon_size_model(model, fightOutPokemonGetPokemonPtr(PC_PTR(void*, p->target)));
++        /* port: its size (host/pokemonsize.c): its Pokemon's, or a Transform target's */
++        colo_pokemon_size_fight_out(model, PC_PTR(void*, p->target));
 +#endif
          GSmodelPopState(model, &p->state);
          GSmodelGetPosition(model, &v);
@@ -121,7 +120,7 @@ index 80f5d38..fa3882d 100644
      }
  }
  
-+extern "C" void colo_pokemon_size_model(void* model, void* pokemon);   /* port: host/pokemonsize.c */
++extern "C" void colo_pokemon_size_fight_out(void* model, void* fight_out);   /* port: host/pokemonsize.c */
  Sequence* fightOutPokemonCreateSequence(FightOutPokemon* fop, u16 tenki, s8 rare) {
      Pokemon pokemon;
      u32 rnd;
@@ -129,7 +128,7 @@ index 80f5d38..fa3882d 100644
          break;
      }
      Sequence* seq = Sequence_LoadPokemon(pkx, form, rare != 0);
-+    if (seq) colo_pokemon_size_model(Sequence_GetGSmodel(seq), &pokemon);   /* port: its size again, from the personality it is drawn with */
++    if (seq) colo_pokemon_size_fight_out(Sequence_GetGSmodel(seq), fop);   /* port: its size again: its own, or a Transform target's */
      pokemonSetSequenceStatus(&pokemon, seq);
      fightOutPokemonRegWzxLoad(fop);
      return seq;

@@ -102,9 +102,37 @@ std::atomic<const char*> s_busy{nullptr};
 // (closed from there, the game exits with 0xCFFFFFFF). So a wait takes the
 // messages sent to its thread's windows as it goes, as macOS's runs the main
 // run loop. Only those: what is in the queue is the next pump's.
-void takeSentMessages() {
+//
+// It takes them without looking at the queue: a thread that waits in SendMessageTimeout for another thread's window
+// takes the messages sent to its own thread meanwhile (SMTO_NORMAL), and a message-only window on a thread of its
+// own answers at once. From Dec 4 to Dec 13 this was a PeekMessage filtered to sent messages, every millisecond of a
+// wait. Windows takes the window of a thread that keeps looking at its queue with a filter as Not Responding, though
+// its pumps take every message each frame (see leftPressProc, gx_platform.cpp: the ghost window, player reports
+// 33249854, 73195553 and 89636190).
+static std::atomic<HWND> s_answerer{nullptr};   // the message-only window that answers (nullptr: none made)
+static DWORD WINAPI answererMain(void* ready) {
+    const HWND w = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    s_answerer.store(w);
+    SetEvent(static_cast<HANDLE>(ready));
     MSG m;
-    PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+    while (w && GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
+    return 0;
+}
+void takeSentMessages() {
+    static bool tried = false;   // (only the game's thread waits here)
+    if (!tried) {
+        tried = true;
+        if (HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr)) {
+            if (HANDLE t = CreateThread(nullptr, 64 * 1024, answererMain, ready, 0, nullptr)) {
+                WaitForSingleObject(ready, 2000);
+                CloseHandle(t);
+            }
+            CloseHandle(ready);
+        }
+        if (!s_answerer.load()) logmsg("window: no window to wait on for the messages sent to the game's window");
+    }
+    DWORD_PTR r;
+    if (const HWND w = s_answerer.load()) SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_NORMAL, 100, &r);
 }
 #endif
 

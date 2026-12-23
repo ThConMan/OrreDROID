@@ -30,7 +30,7 @@ enum {
 #define HEAD_ID(k) ((0x7000u + 2 * (k)) << 16 | 0x2800u)   /* (ids past the disc's own) */
 #define DATA_ID(k) ((0x7001u + 2 * (k)) << 16 | 0x2A00u)
 
-typedef struct { u16 species; u32 rate, n; const u8* pcm; } Cry;
+typedef struct { u16 species, form; u32 rate, n; const u8* pcm; } Cry;
 static Cry* cries;
 static u32 ncries;
 static int added;                                 /* the archive is on the disc */
@@ -110,6 +110,7 @@ void colo_xd_cries_load(const u8* d, u32 n)
         if (at + 12 > n) break;
         Cry* c = &cries[ncries];
         c->species = (u16)colo_xd_species((u32)(d[at] << 8 | d[at + 1]));
+        c->form = (u16)(d[at + 2] << 8 | d[at + 3]);
         c->rate = be32(d + at + 4); c->n = be32(d + at + 8);
         at += 12;
         if (c->n > (n - at) / 2) break;
@@ -195,17 +196,19 @@ u32 colo_pack_cries_aram(void) { return 0; }
 
 /* ---- the tables ---- */
 
-static int cry_of(u32 species)
+static int cry_of(u32 species, u32 form)
 {
-    for (u32 i = 0; i < ncries; i++) if (cries[i].species == species) return (int)i;
+    for (u32 i = 0; i < ncries; i++) if (cries[i].species == species && cries[i].form == form) return (int)i;
     return -1;
 }
 
 /* A species' voice: our row of the sound table, or 0 */
-u16 colo_xd_cry_voice(u32 species)
+u16 colo_pack_form_voice(u32 species, u32 form)
 {
-    int k = cry_of(species);
-    return k >= 0 && added && sounds_copy && rd32(SOUND_TABLE) == sounds_copy ? (u16)(retail_sounds + (u32)k) : 0;
+    int k = cry_of(species, form);
+    if (k < 0 || !added || !sounds_copy || rd32(SOUND_TABLE) != sounds_copy) return 0;
+    u32 id = retail_sounds + (u32)k;
+    return rd8(sounds_copy + id * SOUND_ROW + SR_FLAGS) & FLAG_STREAM ? (u16)id : 0;
 }
 
 /* A table common_rel publishes through a pointer and a pointer to its count, copied with `extra` rows of ours: retail's

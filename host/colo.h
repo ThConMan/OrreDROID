@@ -122,6 +122,9 @@ void* colo_fn_host(gptr addr);            /* retail code address -> host functio
 gptr colo_low_alloc(u32 size);            /* host memory below 4 GiB, outside MEM1 */
 #define COLO_LOW_BASE 0x70000000u         /* its region (Linux and macOS; win32.c has its own) */
 #define COLO_LOW_END  0x80000000u
+/* os.c: the game threads made so far (OSCreateThread), and the stacks made for them in that region (a thread that has
+ * ended hands its stack on to the next), for low_alloc's message when the region is full */
+extern unsigned colo_threads_made, colo_thread_stacks_made;
 /* The largest file of Pokemon the launcher can hand the game (COLO_POKEMON_PACKS: host/pokemonpacks.c, host/xd/packs.c),
  * in MiB. The file is held in memory as long as the game runs (its models point into it). The launcher reads this
  * line (src/port.js packsFileLimit) and leaves out Replace all models' models, or doesn't start the game, rather than
@@ -203,6 +206,9 @@ int colo_pack_looks_fit(u32 species, f32* own_m, f32* own_floor, f32* look_m, f3
 int colo_pack_forms_read(const u8* d, u32 n);
 u32 colo_pack_looks_form(u32 species, u32 form);
 u16 colo_pack_looks_form_handle(u32 k, int shiny, int* own_shiny);
+/* A form's own CRYS voice in this game's sound table, or 0 to use the species' voice. */
+u16 colo_pack_form_voice(u32 species, u32 form);
+enum { MEGA_REVEAL_SLOT = 17 };   /* after the 17 standard PKX animation sections */
 int colo_pack_form_faces_read(const u8* d, u32 n);
 int colo_pack_form_faces_count(void);
 const u8* colo_pack_form_face_data(int i, u32* size, u16* species, u16* form);

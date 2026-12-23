@@ -1,0 +1,21 @@
+# A face the archive doesn't have (a modified disc's poke_face.fsys): the slot is done without a picture instead of a crash on the missing resource.
+diff --git a/src/game/gs_range_80109C88.c b/src/game/gs_range_80109C88.c
+index aff6856..3496259 100644
+--- a/src/game/gs_range_80109C88.c
++++ b/src/game/gs_range_80109C88.c
+@@ -664,6 +664,15 @@ void _menuFaceLoad(void* unused1, u32 unused2, u32 arg)
+ 
+     entry = &lbl_8047AD4C[i];
+     res = GSresGetResource(0x5c0, found1);
++    if (res == NULL) {
++        /* port: the archive had no such face (a modified disc's poke_face.fsys): the slot is done, without a
++         * picture, and the next face is read */
++        extern void colo_face_missing(u32 id, u32 key);
++        colo_face_missing(found1, key);
++        entry->state = 2;
++        menuFaceRequestPokemon(0, entry->callback, entry->arg);
++        return;
++    }
+     res[7] = 0;
+     *(u32*)(res + 0x28) -= (u32)res;
+ 

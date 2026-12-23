@@ -229,6 +229,8 @@ const toolsReady = () => ({ ready: true, mode: 'own', checked: true, appleReady:
 Object.assign(buildTools, { check: async () => toolsReady(), status: toolsReady, missingTools: () => [], environment: (_data, base = process.env) => ({ ...base }),
   environmentAtRoot: (_root, base = process.env) => ({ ...base }) });
 const release = id => games.get(id).release;
+// (the launcher pins its last release's game; the app has the one it was made with: ios_launcher.py)
+for (const id of games.ids()) if (built.games[id]?.version) Object.assign(release(id), { version: built.games[id].version, commit: built.games[id].commit });
 Object.assign(version, {
   isCurrent: (root, source) => fs.existsSync(port.binaryPath(root, process.platform, games.ofSource(source || release(games.DEFAULT)).id)),
   matchesSource: () => true, toolRoot: () => null, recoverBuild: () => false,
@@ -418,7 +420,7 @@ ipcMain.handle('orre:storage-move', (_event, id) => {
 
 // --- Battle Revolution's and the 3DS games' models: made on a computer, and copied here (models.js)
 const electron = require('./electron'), models = require('./models');
-port.pbrModelsScript = port.usumModelsScript = port.itemIconsScript = () => path.join(DATA, 'not-on-a-phone.py');   // so nothing offers to make them
+port.pbrModelsScript = port.usumModelsScript = port.itemIconsScript = port.walksScript = () => path.join(DATA, 'not-on-a-phone.py');   // so nothing offers to make them
 const kept = require('./kept'), packsFile = path.join(SRC, 'pokemon-packs.js');
 const PICTURES = `pictures-${JSON.parse(fs.readFileSync(path.join(LAUNCHER, 'package.json'), 'utf8')).version}.bin`;
 const openKept = () => { try { kept.open(path.join(DATA, 'kept', PICTURES)); } catch (error) { console.error(`the kept pictures: ${error.message}`); } };
@@ -440,5 +442,9 @@ electron.ipcMain.handle('orre:bring-models', async () => {
     return models.state(DATA);
   } finally { bringing = false; openKept(); }
 });
+// The walks of the Pokemon that follows the player are made here, once each: by a thread or two, not one a core, and by
+// one while a game plays, which has the phone's speed first
+const walkPool = require(path.join(SRC, 'walk-pool.js')), { keepParallel } = walkPool;
+walkPool.keepParallel = options => keepParallel({ ...options, workerCount: playing() ? 1 : Math.min(2, Math.max(1, require('node:os').cpus().length - 2)) });
 require(path.join(SRC, 'main.js'));
 electron.start().then(() => console.log(`launcher started${first ? ' (first run)' : ''}`), error => { console.error(error); host.say({ failed: error.message }); });

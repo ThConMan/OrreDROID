@@ -2239,8 +2239,44 @@ bool presentFrame() {
     return true;
 }
 
+// The device-local heap's budget and use, read every 30 presents on the GL thread for videoMemory (any thread)
+std::atomic<uint64_t> s_vidBudget{0}, s_vidUsed{0};
+
+void notePresentMemory() {
+    static uint32_t n = 0;
+    if (!D.vma || n++ % 30) return;
+    VmaBudget budgets[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(D.vma, budgets);
+    const VkPhysicalDeviceMemoryProperties* mp = nullptr;
+    vmaGetMemoryProperties(D.vma, &mp);
+    int best = -1;
+    for (uint32_t h = 0; h < mp->memoryHeapCount; h++)
+        if ((mp->memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) &&
+            (best < 0 || mp->memoryHeaps[h].size > mp->memoryHeaps[best].size))
+            best = int(h);
+    if (best < 0) return;
+    s_vidUsed.store(budgets[best].usage);
+    s_vidBudget.store(budgets[best].budget);
+}
+
 void present() {
-    if (s_active) presentFrame();
+    if (!s_active) return;
+    presentFrame();
+    notePresentMemory();
+}
+
+bool videoMemory(uint64_t* budget, uint64_t* used) {
+    uint64_t b = s_vidBudget.load();
+    if (!b || !s_active) return false;
+    // SMS_TEST_VIDEO_BUDGET_MB=<n> (testing): a device with that budget, as a small integrated GPU has
+    static const uint64_t test = [] {
+        const char* e = getenv("SMS_TEST_VIDEO_BUDGET_MB");
+        return e && atoi(e) > 0 ? uint64_t(atoi(e)) << 20 : 0;
+    }();
+    if (test) b = test;
+    *budget = b;
+    *used = s_vidUsed.load();
+    return true;
 }
 
 }  // namespace glvk

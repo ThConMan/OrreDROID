@@ -42,7 +42,8 @@ int colo_infinite_tms(void)
  * the game does with it stays its own: a fainted Pokemon or one at level 100 gets nothing (the game skips it first);
  * the trainer battle's, a traded Pokemon's and the Lucky Egg's 1.5x each still count; every Pokemon given EXP also gets
  * the knocked-out one's effort values, as in X and Y; and a Shadow Pokemon stores its EXP for when it is purified, as
- * it would in battle (Colosseum: once its heart gauge allows; XD: four fifths of it), shown nowhere, as before.
+ * it would in battle (four fifths of it in both games: patches/series/923-shadow-exp-as-xd.patch gives Colosseum XD's
+ * rule), shown nowhere, as before.
  *
  * patches/series/271-exp-all.patch and series-xd/401-xd-exp-all.patch go through the party four times: the Pokemon that
  * battled, then the rest, noting each one's EXP (colo_exp_all_note: nothing given yet); then, the panel shown, the same

@@ -97,9 +97,21 @@ if game.XD: HOST_FLAGS = HOST_FLAGS + ['-DCOLO_XD=1']
 # what a host file includes besides HEADERS: the shader warm-up's lists (tools/gx/shader_keys.py), the trainer sets' table,
 # the custom soundtrack's decoder
 INCLUDES = {'gx_glue.cpp': [P + '/host/shader_keys.inc', P + '/host/xd/shader_keys.inc'],
+            'gen4.c': [P + '/host/trainer_ai.inc', P + '/host/gen6_moves.inc', P + '/host/gen6_mega.inc'],
+            'online.c': [P + '/host/battleversion.h'],
+            'starters.c': [P + '/host/partymoves.h'],
+            'partymoves.c': [P + '/host/partymoves.h'],
+            'follower.c': [P + '/host/partymoves.h'],
+            'evolutions.c': [P + '/host/partymoves.h'],
+            'quickmoves.c': [P + '/host/partymoves.h'],
             'randomizer.c': [P + '/host/trainer_sets.h'],   # (Difficulty's Showdown sets: tools/sets/make_trainer_sets.js)
             # the custom soundtrack's decoder, whose struct both share
             'music.c': [P + '/host/musicdecode.h'], 'musicdecode.c': [P + '/host/musicdecode.h']}
+INCLUDES['gamecorner.c'] = glob.glob(P + '/host/gamecorner*.h') + [P + '/host/' + name for name in
+    ('gamecorner_tms.inc', 'tm_items.inc', 'tmbag.h', 'gametex.h', 'panelkit.h')]
+INCLUDES['gen4.c'] += [P + '/host/tm_items.inc', P + '/host/tm_docs.h', P + '/host/tmbag.h']
+INCLUDES['tmnames.c'] = [P + '/host/tmbag.h']
+INCLUDES['gametex.c'] = [P + '/host/gametex.h']
 def cc(src):
     o = B + '/host/' + ('xd_' if os.path.basename(os.path.dirname(src)) == 'xd' else '') + os.path.basename(src) + '.o'
     deps = HEADERS + INCLUDES.get(os.path.basename(src), [])
@@ -428,17 +440,21 @@ if WIN:
         gen_objs.append(res)
 
 out = EXE
-WRAP = '-Wl,--wrap=GSmoviePlayCheck,--wrap=GSmoviePlay,--wrap=HSD_ShadowSetSize,--wrap=GScameraLoadCameraMatrix,--wrap=GScameraLoadActiveCameraMatrix,--wrap=GScameraLoadProjection,--wrap=GSmsgFontOpen,--wrap=GSmsgFontClose,--wrap=THPGXYuv2RgbDraw,--wrap=heroMoveMain,--wrap=pokemonEvolutionCheck,--wrap=GSgfxRender,--wrap=pokemonCreate,--wrap=pokemonWazaCreate,' \
+WRAP = '-Wl,--wrap=GSmoviePlayCheck,--wrap=GSmoviePlay,--wrap=HSD_ShadowSetSize,--wrap=GScameraLoadCameraMatrix,--wrap=GScameraLoadActiveCameraMatrix,--wrap=GScameraLoadProjection,--wrap=GSmsgFontOpen,--wrap=GSmsgFontClose,--wrap=THPGXYuv2RgbDraw,--wrap=heroMoveMain,--wrap=pokemonEvolutionCheck,--wrap=GSgfxRender,--wrap=pokemonCreate,--wrap=pokemonWazaCreate,--wrap=pokemonSetDarkPokemonStatus,--wrap=gbaPokemonToGC,' \
        '--wrap=WazaSequence_Start,--wrap=wazaSequenceSysUpdate,--wrap=GSsndGetStatus,--wrap=GSsndClose,--wrap=winMsgOpenFight,--wrap=winMsgOpenFight2,--wrap=winMsgOpenFightNoWait,--wrap=winMsgCloseFight,' \
        '--wrap=menuDaemon,--wrap=windowGetKeyInfo,--wrap=menuFightDrawWaza,--wrap=menuFightDrawCmdMsg,--wrap=menuFightDrawType,--wrap=menuFightDrawSecretWazaDoc,--wrap=winSpriteDraw,--wrap=pokemonCreateRndFit,--wrap=pokemonCreateRnd,--wrap=savedataCreate,--wrap=menuOffScreenDraw,' \
        '--wrap=GSflagGet,--wrap=deckRegister,--wrap=deckUnRegister,--wrap=_ZN11DeckPokemon17getDeckPokemonObjEm,--wrap=scriptCatchPokemon,--wrap=_ZN4Hero10pokemonGetEP19HeroPokemonGetParamb,--wrap=_ZNK11DarkPokemon12getPokemonIDEv,--wrap=openMenuGBA,' \
        '--wrap=pokemon_SetPokemonWazaPp,--wrap=pokemonDB_GetGiveExp,--wrap=fightTrainer_GetOkaneBai,--wrap=pokemonAddDpFormPokemonDpFilterId,--wrap=pokemonAddDp,--wrap=peopleMoveForward,--wrap=peopleMoveAlongAngle,' \
        '--wrap=_ZN4Hero13setRestertPosEv,--wrap=floorReturnSavePoint,--wrap=heroMoveInit,--wrap=winMsgOpenField,--wrap=winMsgOpenFieldWithSE,--wrap=winMsgOpen,--wrap=winMsgOpenWithSE,--wrap=menuOpen,--wrap=menuFieldMain,--wrap=menuItemBiosGetPtr,--wrap=menuFieldDrawItem2,--wrap=floorRegisterScriptModule,--wrap=memcardTaskCall,--wrap=GSmsgOpen,--wrap=GSboundIsInViewFast,--wrap=peopleTalkCheck,--wrap=fightMenuFightTrainerGcHeroOpenMenu,--wrap=fightFloorSetMenuFightAction,--wrap=fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon,--wrap=fightOutPokemonCheckFightActionSelect,--wrap=fightEncount,--wrap=fightTrainerCreateFightTrainerDataIdToHero,--wrap=fightFloorIsGcHeroWin,--wrap=fightOutPokemonCreateFightActionUseItem,--wrap=GSfloorChange,--wrap=floorChange,--wrap=floorEventCtrlDoor,--wrap=darkPokemonGetReliveNum,--wrap=floorSound_playSound,--wrap=fightTrainerBackFightPokemonToTemotiPokemon,--wrap=fightOutPokemonIsNokoriHpFollowing' if game.XD else '-Wl,--wrap=fn_801D0748,--wrap=fightTrainerBackFightPokemonToTemotiPokemon,--wrap=fightOutPokemonIsNokoriHpFollowing,--wrap=winMsgOpenFieldWithSE,--wrap=darkPokemonCheckFlag16,--wrap=darkPokemonCheckFlag12,--wrap=darkPokemonCheckFlag14,--wrap=darkPokemonCheckFlag0C,--wrap=darkPokemonSetFlag14,--wrap=darkPokemonSetFlag0C,--wrap=fn_801EE398,--wrap=std081_flagCheckTrue,--wrap=std078_flagSetFalse,--wrap=_flagSet,--wrap=heroMoveTermEvent,--wrap=fn_801EE958,--wrap=fn_801EEB34,--wrap=fn_801EE470,--wrap=darkPokemonSaveSetDp,--wrap=darkPokemonSaveGet4A6,--wrap=darkPokemonSaveSet4A6,--wrap=darkPokemonSaveGet8,--wrap=darkPokemonSaveSet8,--wrap=darkPokemonSaveGetC,--wrap=pokemonEvolutionCheck,--wrap=floorLink,--wrap=floorRequestChange,--wrap=windowGetValue,--wrap=fn_800F7BC4,--wrap=menuModelInit,--wrap=menuModelTerm,--wrap=GSinputGetLeftStickXData,--wrap=THPPlayerOpen,--wrap=THPGXYuv2RgbDraw,--wrap=THPPlayerGetState,--wrap=msgctrlSetValue,--wrap=pokemonBiosSetPokemonWazaPp,--wrap=windowOpen,--wrap=fn_800060F0,--wrap=HSD_ShadowSetSize,--wrap=winSpriteDraw,--wrap=gfxWorldToScreen,--wrap=gfxProjectPoint,--wrap=_distortionEffectUpdateMatrices,' \
-       '--wrap=savedataCreate,--wrap=heroMoveRunEvent,--wrap=fn_8011418C,--wrap=floorReturnToSavedRoom,--wrap=menuItemBiosGetPtr,--wrap=fn_8000D3AC,--wrap=GSmsgPrintColor,--wrap=GSmsgGetRect,--wrap=heroPokemonGetBlacky,--wrap=heroPokemonGetEifie,--wrap=heroPokemonGetPrasle,--wrap=heroPokemonGetHouou,--wrap=pokemonCreate,--wrap=pokemonWazaCreate,--wrap=darkPokemonSaveGet4A0,--wrap=pokemonCheckRare,--wrap=pokemonCreateSequence,--wrap=fn_801DE190,--wrap=pokemonCreateRndFit,--wrap=GSmsgOpen,--wrap=winMsgOpenFight,--wrap=winMsgOpenFightNoWait,' \
+       '--wrap=savedataCreate,--wrap=heroMoveRunEvent,--wrap=fn_8011418C,--wrap=floorReturnToSavedRoom,--wrap=menuItemBiosGetPtr,--wrap=fn_8000D3AC,--wrap=GSmsgPrintColor,--wrap=GSmsgGetRect,--wrap=heroPokemonGetBlacky,--wrap=heroPokemonGetEifie,--wrap=heroPokemonGetPrasle,--wrap=heroPokemonGetHouou,--wrap=pokemonCreate,--wrap=pokemonWazaCreate,--wrap=pokemonSetDarkPokemonStatus,--wrap=pokeconvPokemonFromGBA,--wrap=darkPokemonSaveGet4A0,--wrap=pokemonCheckRare,--wrap=pokemonCreateSequence,--wrap=fn_801DE190,--wrap=pokemonCreateRndFit,--wrap=GSmsgOpen,--wrap=winMsgOpenFight,--wrap=winMsgOpenFightNoWait,' \
        '--wrap=wsCmd03,--wrap=GSsndGetStatus,--wrap=soundKill,--wrap=wazaSequenceEntryUpdate,--wrap=pokemonBiosSetHp,--wrap=fightTrainerKindDataBiosGetSyoukinBairitu,--wrap=pokemonAddDpFormPokemonDpFilterId,--wrap=heroMoveMain,' \
        '--wrap=menuDaemon,--wrap=menuFightDrawWaza,--wrap=menuFightDrawCmdMsg,--wrap=menuFightDrawType,--wrap=fn_8001501C,--wrap=fn_8002B088,--wrap=GSinputGetRightStickXData,--wrap=GSinputGetRightStickYData,--wrap=windowGetKeyInfo,--wrap=wazaSequenceSysStartWaza,--wrap=pcboxGetNbPokemonBox,--wrap=pcboxGetPokemonBoxNbEmptySlot,--wrap=getPokemonBoxNbUsedSlot__5PCBOXFSc,--wrap=pcboxSetPokemonBoxName,--wrap=pcboxGetPokemonBoxName,--wrap=delPokemon__5PCBOXFScSc,--wrap=setPokemon__5PCBOXFP7PokemonScSc,--wrap=getPokemon__5PCBOXFScSc,--wrap=pcboxAddPokemon,--wrap=pcboxInit,--wrap=menuOffScreenDraw'
 # Play as (host/player.c): the battle model of a trainer who'd be Wes, and a menu's model of Wes
 if not game.XD: WRAP += ',--wrap=wazaSequenceTrainerCreate,--wrap=menuPokemonModelRequestById,--wrap=heroMoveInit,--wrap=GSgfxDrawScene,--wrap=fn_80191118,--wrap=GSmodelDrawAll,--wrap=gsParticleDraw,--wrap=peopleFindTalkTarget,--wrap=fightMenuFightTrainerGcHeroOpenMenu,--wrap=fightFloorSetMenuFightAction,--wrap=fightMenuFightTrainerGcHeroSelectIrekaeFightPokemon,--wrap=fightOutPokemonCheckFightActionSelect,--wrap=fightStartEncount,--wrap=fightFloorIsGcHeroWin,--wrap=fightOutPokemonCreateFightActionUseItem,--wrap=peopleSetSpeedFromAmount,--wrap=floorEventCtrlDoor'
+# a Pokemon's size on the summary's ribbons page (host/pokemonsize.c)
+if not game.XD: WRAP += ',--wrap=fn_80096C48,--wrap=fn_80093B4C'
+# (Colosseum) a menu's Pokemon framed by the box of the meshes it shows: host/menumodelbound.c
+if not game.XD: WRAP += ',--wrap=_menuPokemonModelSetupView,--wrap=_modelBoundPObj__FP9_HSD_PObjP5GSmtxP5GSmtxP5GSmtxPv'
 # both players' trainers in a co-op battle (host/coopbattle.c)
 # XD play as (host/xd/player.c): story scenes' cameras for a taller hero
 if game.XD: WRAP += ',--wrap=cameraUpdate'
@@ -464,6 +480,8 @@ WRAP += ',--wrap=scriptAddPoint,--wrap=msgctrlSetValue' if game.XD else ',--wrap
 if not game.XD: WRAP += ',--wrap=std011_dialogDisplayYesNoMenu'
 # a trade's arrival opening the PC straight into its boxes (host/shadowtrade.c, host/xd/shadowtrade.c open_pc)
 WRAP += ',--wrap=menuOpen' if not game.XD else ',--wrap=windowCheckCursor,--wrap=windowGetValue'
+# the Pokemon that follows the player (host/follower.c): a floor's files go; its joints' ease from clip to clip
+WRAP += ',--wrap=psRemoveParticle' + (',--wrap=_Z19modelApplyAnimationP8_GSmodel' if game.XD else ',--wrap=GSmodelApplyAll')
 # sms_gx's Vulkan backend needs glslang, which CMake builds only when it could download it (else the game
 # draws with OpenGL): SMS_GX_VULKAN_BUILT in its cache says which it built, as CMake's own link would know.
 def vulkan_built():

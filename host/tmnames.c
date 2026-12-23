@@ -27,6 +27,7 @@
  * COLO_TEST_SHOP=read:shop opens a shop (11: the Poke Coupon shop's TMs). XD (host/xd/warp.c): COLO_XD_TEST_ITEMS and
  * COLO_XD_TEST_SHOP, after N field frames (shop 9: the coupon exchange's TMs). */
 #include "colo.h"
+#include "tmbag.h"
 #if COLO_XD
 extern gptr colo_xd_texture_alloc(u32 size);
 #define TEX_ALLOC colo_xd_texture_alloc
@@ -78,6 +79,10 @@ static u32 item_of_doc(u32 doc)
 {
     static u32 last_doc, last_item;
     if (!doc) return 0;
+    const u32 extra = doc - TM_MESSAGE(TM_DOC);
+    if (extra < TM_EXTRA) return TM_FIRST_ITEM + extra;
+    const u32 ball = doc - ITEM_TEXT(BALL_DOC);
+    if (ball <= CHERISH_ITEM - DUSK_ITEM) return DUSK_ITEM + ball;   /* the Game Corner's balls, past the item numbers searched */
     if (doc == last_doc) return last_item;
     last_doc = doc;
     last_item = 0;

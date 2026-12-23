@@ -33,6 +33,7 @@ extern gptr colo_xd_texture_alloc(u32 size);
 #define STB_IMAGE_IMPLEMENTATION
 #include "third_party/stb_image.h"   /* ext/sms_gx/src */
 #include "itempictures.h"   /* own_pictures */
+#include "tmbag.h"   /* the Game Corner balls' and added TMs' item numbers */
 
 extern gptr itemDataBiosGetPtr(u32 item);
 extern u32 itemDataBiosGetName(gptr data);
@@ -141,12 +142,13 @@ static u8* fit(const u8* px, int w, int h)
 /* the item's picture, read once: ICON x ICON RGBA, or 0 when it has none */
 static u8* picture(u32 item)
 {
-    static u8** pictures;   /* by item number, up to colo_item_end(1) */
+    static u8** pictures;   /* by item number, up to colo_item_end(1) or the last added TM's */
     static u8* tried;
     static u32 items;
     if (!item || !folder()) return 0;
     if (!pictures) {
         items = colo_item_end(1);
+        if (items < TM_FIRST_ITEM + TM_EXTRA) items = TM_FIRST_ITEM + TM_EXTRA;   /* the Game Corner balls (900 on), TMs past 50 (1200 on) */
         pictures = calloc(items, sizeof *pictures);
         tried = calloc(items, 1);
         if (!pictures || !tried) { items = 0; return 0; }

@@ -54,7 +54,8 @@
  * has this game go into the other's battle N field frames after it could; COLO_COOP_TEST_BUSY=A:B has this player busy
  * (as in a menu: not free) from retrace A to B; COLO_COOP_TEST_SWAP=N puts the party's first two Pokemon the other way
  * round at retrace N, as the party menu does; COLO_COOP_TEST_HURT=N:HP gives the party's first Pokemon HP hit points at retrace N
- * (XD). */
+ * (XD); COLO_COOP_TEST_AGAIN=N starts, N free field frames after a battle this game went into (the other's) is over, the
+ * same encounter as this game's own, as its script meeting that trainer again does. */
 #include "colo.h"
 #include "launcherlink.h"
 #include "mp_net.h"
@@ -75,6 +76,23 @@ extern u32 GSfloorGetCurrent(void);
 static gptr body(void) { return savedataGetStatus(0, 0); }
 static u32 current_floor(void) { return GSfloorGetCurrent(); }
 static const u32 LOCAL[][2] = { { 0xD0, 0xD8 }, { 0x1F960, 0x1F970 } };   /* play time (f64) and the hero they play as (host/xd/player.c) */
+/* Bit-packed story/event flag buffers (Level 0: 0x20, Level 1: 0x80, Level 2: 0x600, Battle Disk flags: 0x10) */
+#define FLAG_START 0x10790u
+#define FLAG_END   0x10E40u
+#define ITEMS_BLOCK_AT 0x1FD50u   /* host/itemspocket.c in reserve 2 */
+#define ITEMS_RETAIL   30u
+#define ITEMS_SLOTS    100u
+typedef struct { u32 off; u16 slots, max_qty; u8 unique, is_items; } Pocket;
+static const Pocket POCKETS[] = {
+    { 0x608u,    30, 999, 0, 1 },   /* Hero.itemNormal[30] */
+    { 0x680u,    43, 999, 1, 0 },   /* Hero.extraItem[43] (Key Items) */
+    { 0x72Cu,    16, 999, 0, 0 },   /* Hero.itemBall[16] */
+    { 0x76Cu,    64, 999, 0, 0 },   /* Hero.itemSkill[64] */
+    { 0x86Cu,    46, 999, 0, 0 },   /* Hero.itemSeed[46] */
+    { 0x924u,     3, 999, 0, 0 },   /* Hero.itemKoron[3] */
+    { 0x1FD60u, 100, 999, 0, 2 },   /* host/itemspocket.c expanded Items pocket */
+    { 0x1F9C8u, 192, 999, 0, 0 },   /* host/tmbag.h expanded TM case */
+};
 #else
 #define BODY_SIZE 0x1DFD0u
 #define FLOOR_CHANGE_INFO 0x80408378u   /* lbl_80408378: from, to, by entry (1) or place (0), entry, place, turn */
@@ -89,6 +107,23 @@ extern u32 std092_getCurrentRoomID(void);
 static gptr body(void) { return rd32(CURRENT_SAVE); }
 static u32 current_floor(void) { return rd32(FLOOR_CONTEXT) ? std092_getCurrentRoomID() : 0; }
 static const u32 LOCAL[][2] = { { 0x20, 0x24 }, { 0x1DFA0, 0x1DFD0 } };   /* play time (f32), save anywhere's place and the hero they play as */
+/* Bit-packed story/event flag buffers (Level 0: 0x20, Level 1: 0x80, Level 2: 0x600) */
+#define FLAG_START 0x1BDBCu
+#define FLAG_END   0x1C45Cu
+#define ITEMS_BLOCK_AT 0x1DA00u   /* host/itemspocket.c in save body */
+#define ITEMS_RETAIL   20u
+#define ITEMS_SLOTS    100u
+typedef struct { u32 off; u16 slots, max_qty; u8 unique, is_items; } Pocket;
+static const Pocket POCKETS[] = {
+    { 0x7F0u,    20,  99, 0, 1 },   /* HeroSaveData.normalItems[20] */
+    { 0x840u,    43,  99, 1, 0 },   /* HeroSaveData.extraItems[43] (Key Items) */
+    { 0x8ECu,    16,  99, 0, 0 },   /* HeroSaveData.ballItems[16] */
+    { 0x92Cu,    64,  99, 0, 0 },   /* HeroSaveData.skillItems[64] */
+    { 0xA2Cu,    46, 999, 0, 0 },   /* HeroSaveData.seedItems[46] */
+    { 0xAE4u,     3,  99, 0, 0 },   /* HeroSaveData.koronItems[3] */
+    { 0x1DA10u, 100,  99, 0, 2 },   /* host/itemspocket.c expanded Items pocket */
+    { 0x1DC08u, 192,  99, 0, 0 },   /* host/tmbag.h expanded TM case */
+};
 #endif
 extern void floorLink(u32 floor, u32 entry);
 extern u32 VIGetRetraceCount(void);
@@ -187,6 +222,7 @@ static int free_frames;          /* field frames this player has been free in a 
 static int replaying;            /* this game plays a floor's scene the other's has played: its changes aren't sent */
 static int goto_mark;            /* the runs that came before the other player's floor */
 static u8* replay_base;          /* the save as the replay began: what differs from it at the end, the replay made */
+static u8* replay_touched;       /* bytes (or flag bitmasks) changed by the other game's mid-scene runs during replay */
 static int stream_on;
 static int battle_seen;          /* this game's together battle has been seen going */
 static int result_cleared;       /* this battle's result has been 0 (XD's fightEncount clears the last battle's only after
@@ -225,6 +261,11 @@ static int induced_here;         /* this game's together battle is one it went i
 static u32 hold_seed;            /* the battle (its seed) whose other game's player this one waits for, free again, after it */
 static u32 free_got_seed;        /* the other game's player is free again after this battle (K_FREE) */
 static u32 free_owed_seed;       /* this game's player, once free again, says so (K_FREE) after this battle */
+/* A together battle no script of this game's played (it went into the other's, or the other's was over before this
+ * player was free): its encounter, seed and result (won), until what the other game's script did after it has come
+ * and this player has been free a while (colo_netcoop_battle_starts) */
+static u32 done_id, done_seed, done_result; static int done_live, done_frames;
+static int again_left = -1; static u32 again_id;   /* (test aid: COLO_COOP_TEST_AGAIN) */
 
 static int debug(void) { static int d = -1; if (d < 0) d = getenv("COLO_COOP_DEBUG") != NULL; return d; }
 
@@ -255,7 +296,7 @@ static int is_local(u32 off) { for (u32 i = 0; i < sizeof LOCAL / sizeof LOCAL[0
  * gives its own game its own, so the host's go to the joining game with the save (K_RULES) and are its own from then on:
  * both games then make the same teams. The Pokemon a game has (packs, later generations) can't be sent: a joining game
  * that has another number of them says so, and its battles follow the host's (below). */
-static const char* const RULES[] = { "COLO_DIFFICULTY", "COLO_SHINY_ODDS", "COLO_EXP_ALL", "COLO_HEAL_AFTER_BATTLE", "COLO_SKIP_MOVE_PROMPT" };
+static const char* const RULES[] = { "COLO_DIFFICULTY", "COLO_SMART_TRAINERS", "COLO_SHINY_ODDS", "COLO_EXP_ALL", "COLO_HEAL_AFTER_BATTLE", "COLO_SKIP_MOVE_PROMPT" };
 extern u32 colo_randomizer_species(void);           /* host/randomizer.c: the species the game has */
 extern void colo_randomizer_rules_changed(void);
 extern void colo_shiny_rules_changed(void);         /* host/shiny.c */
@@ -594,7 +635,7 @@ static void reset_transient(void)
     pending_goto_set = 0; pending_goto = 0; goto_info_set = 0; goto_sent_floor = 0; goto_mark = 0;
     induced = 0; following = 0; replaying = 0; nqueue = 0; nbqueue = 0; ndoors = 0;
     battle_wanted = 0;
-    hold_seed = 0; free_owed_seed = 0;
+    hold_seed = 0; free_owed_seed = 0; done_live = 0;
     if (!battle_here) {
         nacts = 0; nirekae = 0; nanswers = 0;
         battle_id = 0; battle_seed = 0; battle_started_here = 0; battle_induced = 0;
@@ -651,6 +692,133 @@ static void send_changes(void)
     }
 }
 
+static int is_flag(u32 off) { return off >= FLAG_START && off < FLAG_END; }
+static u16 be16(const u8* p) { return (u16)((u16)p[0] << 8 | p[1]); }
+static u32 be32(const u8* p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
+static void put_be16(u8* p, u16 v) { p[0] = (u8)(v >> 8); p[1] = (u8)v; }
+static void put_be32(u8* p, u32 v) { p[0] = (u8)(v >> 24); p[1] = (u8)(v >> 16); p[2] = (u8)(v >> 8); p[3] = (u8)v; }
+static u32 fnv1a(const u8* p, size_t n) { u32 h = 0x811C9DC5u; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x01000193u; return h; }
+
+/* Merge one bag pocket's slots overlapped by a based diff D. When both players concurrently pick up two different items
+ * (e.g. Key Items like Shadow Lab DNA samples or chests) into the same empty slot, keep the host's item in that slot
+ * and rescue the guest's item into the first free slot so neither item is lost while both pickup flags stay set.
+ * Returns nonzero if a conflict/merge modified the pocket. */
+static int merge_pocket(const Pocket* p, const Diff* d, u32 len, u8* now, u8* sh, u32* kept)
+{
+    const u32 p_end = p->off + (u32)p->slots * 4u;
+    const u32 d_end = d->off + len;
+    if (d->off >= p_end || d_end <= p->off) return 0;
+    const u32 s_first = d->off > p->off ? (d->off - p->off) / 4u : 0u;
+    const u32 s_last = d_end < p_end ? (d_end - p->off + 3u) / 4u : (u32)p->slots;
+    u16 rescued_id[64], rescued_qty[64];
+    int nrescued = 0;
+    int merged_any = 0;
+    for (u32 s = s_first; s < s_last && s < p->slots; s++) {
+        const u32 at = p->off + s * 4u;
+        u8 base_b[4], loc_b[4], rem_b[4];
+        for (u32 j = 0; j < 4; j++) {
+            loc_b[j] = now[at + j];
+            if (at + j >= d->off && at + j < d_end && !is_local(at + j)) {
+                base_b[j] = d->base[at + j - d->off];
+                rem_b[j] = d->data[at + j - d->off];
+            } else {
+                base_b[j] = loc_b[j];
+                rem_b[j] = loc_b[j];
+            }
+        }
+        const u16 base_id = be16(base_b), base_qty = be16(base_b + 2);
+        const u16 loc_id = be16(loc_b), loc_qty = be16(loc_b + 2);
+        const u16 rem_id = be16(rem_b), rem_qty = be16(rem_b + 2);
+        if (rem_id == base_id && rem_qty == base_qty) continue;
+        if (loc_id == base_id && loc_qty == base_qty) {
+            memcpy(now + at, rem_b, 4);
+            memcpy(sh + at, rem_b, 4);
+            continue;
+        }
+        if (loc_id == rem_id && loc_qty == rem_qty) {
+            memcpy(sh + at, rem_b, 4);
+            continue;
+        }
+        /* Both games modified this bag slot concurrently */
+        merged_any = 1;
+        if (loc_id != 0 && loc_id == rem_id) {
+            u16 qty;
+            if (p->unique) qty = 1;
+            else {
+                const s32 bq = base_id == loc_id ? (s32)base_qty : 0;
+                s32 q = bq + ((s32)loc_qty - bq) + ((s32)rem_qty - bq);
+                if (q < 0) q = 0;
+                if (q > (s32)p->max_qty) q = (s32)p->max_qty;
+                qty = (u16)q;
+            }
+            put_be16(now + at, qty ? loc_id : 0);
+            put_be16(now + at + 2, qty);
+            memcpy(sh + at, rem_b, 4);
+            if (be16(now + at) != rem_id || be16(now + at + 2) != rem_qty) (*kept) += 4;
+        } else if (loc_id != 0 && rem_id != 0) {
+            /* Different items placed in the same slot: host's stays in slot s, guest's is rescued in pass 2 */
+            const u16 host_id = mode == 1 ? loc_id : rem_id, host_qty = mode == 1 ? loc_qty : rem_qty;
+            const u16 guest_id = mode == 1 ? rem_id : loc_id, guest_qty = mode == 1 ? rem_qty : loc_qty;
+            put_be16(now + at, host_id);
+            put_be16(now + at + 2, host_qty);
+            memcpy(sh + at, rem_b, 4);
+            if (mode == 1) (*kept) += 4;
+            if (nrescued < 64) { rescued_id[nrescued] = guest_id; rescued_qty[nrescued] = guest_qty; nrescued++; }
+        } else if (mode == 1) {
+            memcpy(sh + at, rem_b, 4);
+            (*kept) += 4;
+        } else {
+            memcpy(now + at, rem_b, 4);
+            memcpy(sh + at, rem_b, 4);
+        }
+    }
+    /* Pass 2: place rescued items into an existing stack or the first empty slot (leaving shadow untouched so it syncs) */
+    for (int r = 0; r < nrescued; r++) {
+        const u16 id = rescued_id[r], qty = rescued_qty[r];
+        if (!id || !qty) continue;
+        int placed = 0;
+        for (u32 s = 0; s < p->slots; s++) {
+            const u32 at = p->off + s * 4u;
+            if (be16(now + at) == id) {
+                if (!p->unique) {
+                    u32 q = (u32)be16(now + at + 2) + qty;
+                    if (q > p->max_qty) q = p->max_qty;
+                    put_be16(now + at + 2, (u16)q);
+                }
+                placed = 1;
+                break;
+            }
+        }
+        if (placed) continue;
+        for (u32 s = 0; s < p->slots; s++) {
+            const u32 at = p->off + s * 4u;
+            if (be16(now + at) == 0) {
+                put_be16(now + at, id);
+                put_be16(now + at + 2, qty);
+                if (debug()) colo_log("multiplayer: rescued colliding bag item %u (x%u) into slot %u at 0x%05x\n", id, qty, s, at);
+                break;
+            }
+        }
+    }
+    return merged_any;
+}
+
+static void sync_items_block_after_merge(u8* now)
+{
+    u8* blk = now + ITEMS_BLOCK_AT;
+    if (be32(blk) != 0x4349544Du || be32(blk + 4) != ((1u << 16) | ITEMS_SLOTS)) return;
+    const u8* retail = now + POCKETS[0].off;
+    put_be32(blk + 8, fnv1a(retail, ITEMS_RETAIL * 4u));
+    put_be32(blk + 12, fnv1a(blk, 12u));
+}
+
+static int in_any_pocket(u32 off)
+{
+    for (u32 i = 0; i < sizeof POCKETS / sizeof POCKETS[0]; i++)
+        if (off >= POCKETS[i].off && off < POCKETS[i].off + (u32)POCKETS[i].slots * 4u) return 1;
+    return 0;
+}
+
 static void take(const Diff* d)
 {
     const gptr b = body();
@@ -658,10 +826,28 @@ static void take(const Diff* d)
     const u32 len = d->off + d->len > BODY_SIZE ? BODY_SIZE - d->off : d->len;
     u8* now = (u8*)G(b);
     u32 kept = 0;
+    int items_merged = 0;
+    if (d->based) {
+        for (u32 i = 0; i < sizeof POCKETS / sizeof POCKETS[0]; i++)
+            if (merge_pocket(&POCKETS[i], d, len, now, shadow, &kept)) items_merged |= POCKETS[i].is_items;
+    }
     for (u32 k = 0; k < len; k++) {
         const u32 at = d->off + k;
         if (is_local(at)) continue;
+        if (d->based && in_any_pocket(at)) continue;
         if (d->based && d->data[k] == d->base[k]) continue;   /* not a change of theirs: a gap in the run */
+        if (d->based && is_flag(at)) {
+            /* Story/event flags are bit-packed 8 per byte: 3-way bitwise merge preserves disjoint flag edits made by
+             * both players in the same byte (e.g. Windmill Gear quest flags 0x403/0x404/0x407 or nearby pickup flags). */
+            const u8 base = d->base[k];
+            const u8 local_diff = (u8)(now[at] ^ base);
+            const u8 remote_diff = (u8)(d->data[k] ^ base);
+            const u8 merged = (u8)(base ^ (local_diff | remote_diff));
+            now[at] = merged;
+            shadow[at] = d->data[k];
+            if (merged != d->data[k]) kept++;
+            continue;
+        }
         if (mode == 1 && d->based && now[at] != d->base[k] && now[at] != d->data[k]) {
             /* both games changed it: the host's stands, and goes to the other game again (its shadow as theirs) */
             shadow[at] = d->data[k];
@@ -671,6 +857,7 @@ static void take(const Diff* d)
         now[at] = d->data[k];
         shadow[at] = d->data[k];
     }
+    if (items_merged || (d->off < ITEMS_BLOCK_AT + 0x10u && d->off + len > ITEMS_BLOCK_AT)) sync_items_block_after_merge(now);
     if (diff_log()) colo_log("multiplayer: took %u bytes at 0x%05x @%u\n", len, d->off, VIGetRetraceCount());
     if (kept && debug()) colo_log("multiplayer: %u bytes at 0x%05x the other game changed from what this one has: this one's stand\n", kept, d->off);
 }
@@ -814,7 +1001,10 @@ static void poll(void)
                     colo_log("multiplayer: the host's battle %u is over (result %u, %d runs)\n", id, result, nbqueue);
                 } else {
                     /* a battle this game isn't in: what it changed goes in as the rest does */
-                    if (battle_wanted && id == battle_id) battle_wanted = 0;
+                    if (battle_wanted && id == battle_id) {
+                        battle_wanted = 0;
+                        if (result == 2) { done_id = id; done_seed = battle_seed; done_result = result; done_live = 1; done_frames = 0; }
+                    }
                     for (int i = 0; i < nbqueue; i++) *push(&queue, &nqueue, &capqueue) = bqueue[i];
                     nbqueue = 0;
                     colo_log("multiplayer: the host's battle %u, which this game wasn't in, is over\n", id);
@@ -978,6 +1168,12 @@ u32 colo_netcoop_battle_ends(u32 result)
         free_owed_seed = stream_seed;
         hold_seed = induced_here ? stream_seed : 0;
     }
+    /* That player's game still has the trainer as they were before the battle until the other game's changes come (the
+     * flag that says they're beaten comes after their words), and its own script can meet them again in the meantime:
+     * the trainer who sees the player, the place they step on, a talk. The battle isn't played again then
+     * (colo_netcoop_battle_starts). */
+    if (induced_here && shared && with_other() && result == 2) { done_id = battle_id; done_seed = stream_seed; done_result = result; done_live = 1; done_frames = 0; }
+    if (induced_here && getenv("COLO_COOP_TEST_AGAIN")) { again_left = atoi(getenv("COLO_COOP_TEST_AGAIN")); again_id = battle_id; }
     induced_here = 0;
     battle_here = 0; stream_on = 0; quiet_thread = 0; my_trainer = 0; hide_slot = -1; seed_known = 0; battle_started_here = 0;
     left_battle = 0; other_done = 0; host_final = 0; host_result = NO_RESULT; done_sent = 0; nbqueue = 0;
@@ -1102,7 +1298,13 @@ void colo_netcoop_field(int free, const f32* pos, f32 rot, int hero, int battle,
         hold_seed = 0;
         notice("");
         free_frames = 0;
-        return;   /* (the next field frame goes on from here, with what came meanwhile) */
+        /* (on, in this field frame: what came meanwhile goes in below, before the hero moves. Left to the next one, the
+         * hero moved a frame with the trainer not beaten here: a talk then was the battle again) */
+    }
+    if (again_left >= 0 && free && !battle && shared && again_left-- == 0) {
+        extern void colo_netcoop_start_battle(u32 id);
+        colo_log("multiplayer: test: battle %u again, as this game's own @%u\n", again_id, VIGetRetraceCount());
+        colo_netcoop_start_battle(again_id);
     }
     if (!free || battle || !shared) return;
     if (pending_goto_set) {   /* first: the other player's floor, before what came after it */
@@ -1129,7 +1331,12 @@ void colo_netcoop_field(int free, const f32* pos, f32 rot, int hero, int battle,
             colo_log("multiplayer: to floor 0x%x, where the other player is%s @%u\n", pending_goto, done_there ? "" : " (its scene plays here too)", VIGetRetraceCount());
             induced = 1;
             replaying = !done_there;
-            if (replaying && body()) { if (!replay_base) replay_base = malloc(BODY_SIZE); memcpy(replay_base, G(body()), BODY_SIZE); }
+            if (replaying && body()) {
+                if (!replay_base) replay_base = malloc(BODY_SIZE);
+                if (!replay_touched) replay_touched = malloc(BODY_SIZE);
+                memcpy(replay_base, G(body()), BODY_SIZE);
+                memset(replay_touched, 0, BODY_SIZE);
+            }
             following = 1;
             const u32 to = (u32)goto_info[4] << 24 | (u32)goto_info[5] << 16 | (u32)goto_info[6] << 8 | goto_info[7];
             if (goto_info_set && to == pending_goto) {   /* the same entry or place as theirs */
@@ -1157,24 +1364,58 @@ void colo_netcoop_field(int free, const f32* pos, f32 rot, int hero, int battle,
     if (battle_wanted) return;
     if (replaying) {
         if (free_frames < SETTLE_FRAMES) return;
-        replaying = 0;   /* the scene is over here too: what this one did kept to itself, the other's later runs taken */
-        /* the other game's mid-scene runs: each byte the replay changed too stays this game's (theirs is a step behind it
-         * or the same), the rest taken */
+        replaying = 0;   /* the scene is over here too: absorb only what the other's scene touched, send the rest */
         u32 kept = 0;
         u8* now = (u8*)G(body());
+        if (replay_touched) memset(replay_touched, 0, BODY_SIZE);
         for (int i = 0; i < nqueue; i++) {
             const Diff* d = &queue[i];
             if (!(d->during && d->scene) || !replay_base) { take(d); continue; }
-            for (u32 k = 0; k < d->len && d->off + k < BODY_SIZE; k++) {
+            const u32 len = d->off >= BODY_SIZE ? 0 : (d->off + d->len > BODY_SIZE ? BODY_SIZE - d->off : d->len);
+            int items_merged = 0;
+            if (d->based) {
+                for (u32 p = 0; p < sizeof POCKETS / sizeof POCKETS[0]; p++)
+                    if (merge_pocket(&POCKETS[p], d, len, now, shadow, &kept)) items_merged |= POCKETS[p].is_items;
+            }
+            for (u32 k = 0; k < len; k++) {
                 const u32 at = d->off + k;
                 if (is_local(at)) continue;
+                if (d->based && in_any_pocket(at)) continue;
                 if (d->based && d->data[k] == d->base[k]) continue;   /* a gap in the run, not a change */
+                if (is_flag(at)) {
+                    const u8 base = d->based ? d->base[k] : replay_base[at];
+                    const u8 local_diff = (u8)(now[at] ^ replay_base[at]);
+                    const u8 remote_diff = (u8)(d->data[k] ^ base);
+                    const u8 take_bits = (u8)(remote_diff & ~local_diff);
+                    if (take_bits) now[at] = (u8)((now[at] & ~take_bits) | (d->data[k] & take_bits));
+                    if (replay_touched) replay_touched[at] |= remote_diff;
+                    if (remote_diff & local_diff) kept++;
+                    continue;
+                }
+                if (replay_touched) replay_touched[at] = 0xFF;
                 if (now[at] != replay_base[at]) { kept++; continue; }
                 now[at] = d->data[k]; shadow[at] = d->data[k];
             }
+            if (items_merged || (d->off < ITEMS_BLOCK_AT + 0x10u && d->off + len > ITEMS_BLOCK_AT)) sync_items_block_after_merge(now);
         }
         nqueue = 0;
-        absorb();
+        /* Only absorb bytes/bits that the other game's mid-scene runs actually touched: if this player followed the
+         * other through an ordinary door and picked up an item or set a flag within the 30-frame settle window, leave
+         * those changes unsynced in shadow so send_changes() sends them instead of swallowing them. */
+        if (replay_touched) {
+            for (u32 i = 0; i < BODY_SIZE; i++) {
+                if (is_local(i) || !replay_touched[i]) continue;
+                if (is_flag(i)) {
+                    const u8 t = replay_touched[i];
+                    shadow[i] = (u8)((shadow[i] & ~t) | (now[i] & t));
+                } else {
+                    shadow[i] = now[i];
+                }
+            }
+        } else {
+            absorb();
+        }
+        send_changes();
         if (debug()) colo_log("multiplayer: %u bytes of the other game's mid-scene runs kept as the replay made them\n", kept);
         u32 f; f32 p[3], r; int h, fl;
         if (colo_netcoop_remote(&f, p, &r, &h, &fl) && f == local_pose.floor &&
@@ -1189,6 +1430,10 @@ void colo_netcoop_field(int free, const f32* pos, f32 rot, int hero, int battle,
     }
     for (int i = 0; i < nqueue; i++) take(&queue[i]);
     nqueue = 0;
+    if (done_live && (free_got_seed == done_seed || !with_other()) && ++done_frames >= SETTLE_FRAMES) {
+        done_live = 0;   /* (what the other game's script did after it has come, and this player has been free a while since) */
+        if (debug()) colo_log("multiplayer: battle %u is behind this player\n", done_id);
+    }
     if (ndoors > 0) {
         send_changes();   /* (first: what this game changed itself goes, before the doors' changes are taken as agreed) */
         extern void colo_netcoop_apply_door(u32 floor, u32 index, int open);
@@ -1366,10 +1611,15 @@ static int with_other(void) { return colo_netcoop_together(); }
 
 void colo_netcoop_battle_begin(void);
 
-/* the wrapped battle start (fightStartEncount, fightEncount): 1 when this game's battle is a together one */
-void colo_netcoop_battle_starts(u32 id)
+/* the wrapped battle start (fightStartEncount, fightEncount), as this game's battle begins. -1: it's played (a battle
+ * together, or this game's own); else this game's script has met again the trainer of a battle together it had no
+ * script for, before what the other game's did after it came: not played again, its result (won) is returned as the
+ * battle start's, and the script goes on from it (the trainer's words once beaten, the flag that says so). Played,
+ * that was the same battle a second time in both games (the other's player went into it too), and the trainer the
+ * other's script had sent on their way was fought again. */
+s32 colo_netcoop_battle_starts(u32 id)
 {
-    if (!colo_netcoop_on()) return;
+    if (!colo_netcoop_on()) return -1;
     in_encounter = 1;
     induced_here = 0;
     if (battle_induced) {
@@ -1377,16 +1627,22 @@ void colo_netcoop_battle_starts(u32 id)
         battle_here = 1; battle_started_here = 0; induced_here = 1;
         colo_log("multiplayer: battle %u, the other player's, seed %08x\n", id, battle_seed);
         colo_netcoop_battle_begin();
-        return;
+        return -1;
     }
-    if (!with_other()) return;
-    if (battle_here && battle_id == id) { battle_started_here = 1; colo_netcoop_battle_begin(); return; }   /* the other's, started here too */
+    if (!with_other()) return -1;
+    if (battle_here && battle_id == id) { battle_started_here = 1; colo_netcoop_battle_begin(); return -1; }   /* the other's, started here too */
     if (battle_wanted && battle_id == id) {   /* the other game's, which this game's own scene starts too: one battle */
         battle_wanted = 0;
         battle_here = 1; battle_started_here = 0; seed_known = 1;
         colo_log("multiplayer: battle %u, the other player's too, seed %08x\n", id, battle_seed);
         colo_netcoop_battle_begin();
-        return;
+        return -1;
+    }
+    if (done_live && done_id == id && !battle_here) {
+        done_live = 0; in_encounter = 0;
+        colo_log("multiplayer: battle %u again, which this game went into (or missed) with no script of its own: not played again, its result (%u) @%u\n",
+                 id, done_result, VIGetRetraceCount());
+        return (s32)done_result;
     }
     if (!replaying) send_changes();   /* the party and the rest as this game has them now */
     battle_id = id;
@@ -1398,6 +1654,7 @@ void colo_netcoop_battle_starts(u32 id)
     battle_here = 1; battle_started_here = 1;
     colo_log("multiplayer: battle %u, sent to the other player%s\n", id, mode == 1 ? "" : " (its seed from the host)");
     colo_netcoop_battle_begin();
+    return -1;
 }
 
 /* each game's battle start wrap: 1 while this game's battle is one it went into because the other's began (no script of
@@ -1429,6 +1686,7 @@ void colo_netcoop_battle_begin(void)
     for (int n = 0; !seed_known && with_other(); n++) { poll(); yield(); }
     if (!seed_known) { battle_here = 0; return; }   /* the other player went: this game's battle is its own */
     rng = stream_seed = battle_seed; draws = 0; stream_on = 1; battle_seen = 1; result_cleared = 0;
+    done_live = 0;
     left_battle = 0; other_done = 0; host_final = 0; host_result = NO_RESULT; done_sent = 0; nbqueue = 0;
     if (body()) { if (!battle_base) battle_base = malloc(BODY_SIZE); if (battle_base) memcpy(battle_base, G(body()), BODY_SIZE); }
     turn_out = turn_in = irekae_n = asked_n = 0; asking = 0;

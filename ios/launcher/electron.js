@@ -68,8 +68,13 @@ class WebContents extends EventEmitter {
   send(channel, ...args) { send(channel, args); }
   setWindowOpenHandler() {}
   isDestroyed() { return this.window.isDestroyed(); }
-  getZoomFactor() { return 1; }
-  setZoomFactor() {}
+  getZoomFactor() { return this.zoom || 1; }
+  // Settings' "Text and UI size": the page has the screen's width divided by it (page.js), so everything still fits
+  setZoomFactor(zoom) {
+    if (!(zoom >= 0.5 && zoom <= 3) || zoom === this.getZoomFactor()) return;
+    this.zoom = zoom;
+    send('orre:zoom', [zoom]);
+  }
   openDevTools() {}
 }
 const windows = [];
@@ -198,10 +203,15 @@ async function body(request, limit = 512 << 20) {
 }
 
 // index.html with the phone's own pieces first, and a content policy that lets the pages reach this server
+const viewport = zoom => zoom === 1 ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
+  : `initial-scale=${zoom}, minimum-scale=${zoom}, maximum-scale=${zoom}, user-scalable=no, viewport-fit=cover`;
 function page() {
+  const contents = windows[0]?.webContents;
+  contents?.emit('did-finish-load');   // (the launcher sets its size then)
+  const zoom = contents?.getZoomFactor() || 1;
   let html = fs.readFileSync(path.join(STATIC.src, 'index.html'), 'utf8');
   html = html.replace(/img-src 'self' data: colo-texture:/, "img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:");
-  html = html.replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">');
+  html = html.replace(/<meta name="viewport"[^>]*>/, `<meta name="viewport" content="${viewport(zoom)}">`);
   html = unlimited.page(html, STATIC.src);
   const first = html.indexOf('<script');
   return html.slice(0, first) + '<script src="/phone/codec.js"></script>\n  <script src="/phone/page.js"></script>\n  <script src="/phone/preload.js"></script>\n  ' + html.slice(first).replace('</head>', '  <link rel="stylesheet" href="/phone/phone.css">\n</head>');

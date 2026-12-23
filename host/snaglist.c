@@ -340,15 +340,17 @@ void colo_xd_shadow_met(u32 id, gptr trainer)
     colo_log("snag list: Shadow id %u met, its trainer kept: %s\n", id, kept);
 }
 
-/* Test aid (host/xd/warp.c, once the player can move): COLO_XD_TEST_SHADOWS=ID.STATUS[.SPECIES[.NAME[@FLOOR[#GAUGE[/NEAR]]]]],...
+/* Test aid (host/xd/warp.c, once the player can move): COLO_XD_TEST_SHADOWS=ID.STATUS[.SPECIES[.NAME[@FLOOR[#GAUGE[/NEAR[!WHERE:SUB]]]]]],...
  * sets a Shadow id's status (1 met, 2 got away, 3 snagged, 4 purified) as the game does (met:
  * darkPokemonBiosSetFightFlag, the order met), gives an extra's record a species, keeps a trainer's NAME (letters)
  * and the FLOOR it was met on (a battle's floor; outside one the game's own call leaves 0), and gives its record a heart
- * GAUGE and an extra's the story id its row was made from, NEAR (as a save met under other settings has) */
+ * GAUGE and an extra's the story id its row was made from, NEAR (as a save met under other settings has), and a snagged
+ * one a place, WHERE:SUB (DarkPokemon::setPlace: 1 the party, 2 PC box SUB from 0, 3 a Purification Chamber) */
 void colo_xd_snaglist_test(void)
 {
     extern void darkPokemonBiosSetFightFlag(u32 id);
     extern void _ZN11DarkPokemon12setPokemonIDEt(gptr dark, u16 species);
+    extern void _ZN11DarkPokemon8setPlaceE16darkPokemonWhereh(gptr dark, s32 where, u8 sub);
     static int done;
     const char* e = getenv("COLO_XD_TEST_SHADOWS");
     if (done || !e) return;
@@ -360,7 +362,7 @@ void colo_xd_snaglist_test(void)
         e = end;
         if (*e == '.') { status = (u32)strtoul(e + 1, &end, 0); e = end; }
         if (*e == '.') { species = (u32)strtoul(e + 1, &end, 0); e = end; }
-        if (*e == '.') for (e++; *e && *e != ',' && *e != '@' && *e != '#' && n < XD_NAME_LEN; e++) name[n++] = *e;
+        if (*e == '.') for (e++; *e && *e != ',' && *e != '@' && *e != '#' && *e != '!' && n < XD_NAME_LEN; e++) name[n++] = *e;
         name[n] = 0;
         u32 floor = 0;
         if (*e == '@') { floor = (u32)strtoul(e + 1, &end, 0); e = end; }
@@ -368,6 +370,10 @@ void colo_xd_snaglist_test(void)
         u32 near = 0;
         if (*e == '#') { gauge = strtol(e + 1, &end, 0); e = end; }
         if (*e == '/') { near = (u32)strtoul(e + 1, &end, 0); e = end; }
+        long where = -1;
+        u32 sub = 0;
+        if (*e == '!') { where = strtol(e + 1, &end, 0); e = end; }
+        if (*e == ':') { sub = (u32)strtoul(e + 1, &end, 0); e = end; }
         gptr r = id && id < XD_IDS ? darkPokemonGetDarkPokemon(id) : 0;
         if (r) {
             if (species) _ZN11DarkPokemon12setPokemonIDEt(r, (u16)species);
@@ -377,8 +383,9 @@ void colo_xd_snaglist_test(void)
             if (floor) wr16(r + XD_REC_FLOOR, (u16)floor);
             if (gauge >= 0) wr32(r + 0x24, (u32)gauge);   /* (DarkPokemon::getDarkPointDirect) */
             if (near) wr8(r + 0x41, (u8)near);   /* (host/randomizer.c XD_REC_NEAR) */
-            colo_log("test shadow: id %u status %u, species %u, trainer %s, floor %u, gauge %d, near %u\n", id, status_of(r), species, name,
-                     floor, (int)(s32)rd32(r + 0x24), rd8(r + 0x41));
+            if (where >= 0) _ZN11DarkPokemon8setPlaceE16darkPokemonWhereh(r, (s32)where, (u8)sub);
+            colo_log("test shadow: id %u status %u, species %u, trainer %s, floor %u, gauge %d, near %u, place %u:%u\n", id, status_of(r), species,
+                     name, floor, (int)(s32)rd32(r + 0x24), rd8(r + 0x41), (rd32(r) >> 15) & 7, rd8(r + 0x11));
         }
         while (*e && *e != ',') e++;
         if (*e == ',') e++;

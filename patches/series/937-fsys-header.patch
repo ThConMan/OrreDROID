@@ -1,0 +1,80 @@
+# Validate the header before caching it or passing its table size to GSmemAlloc.
+# Propagate a failed GSmemShrink instead of writing alignment through a null entry.
+diff --git a/src/game/fsys/fsys_file_candidate_8017DB74_gc20.c b/src/game/fsys/fsys_file_candidate_8017DB74_gc20.c
+--- a/src/game/fsys/fsys_file_candidate_8017DB74_gc20.c
++++ b/src/game/fsys/fsys_file_candidate_8017DB74_gc20.c
+@@ -169,6 +169,16 @@
+     }
+ }
+
++extern u32 GSdvdGetLength(u32 fileInfo);
++extern s32 GSdvdRead(u32 fileInfo, void* dst, s32 size, s32 offset);
++extern void colo_fsys_error(const char* name, u32 magic, u32 size, u32 length, int alloc);
++
++static int fsysValidHeader(FSYSSlot* slot, u32 length)
++{
++    u32 size = slot->field_1C;
++    return slot->field_00 == FSYS_MAGIC && size >= 0x40 && size <= length &&
++           size <= 0x1800000 && slot->numEntries <= (size - 0x40) / 4;
++}
+ /* Address: 0x8017DB74 | size: 0x330 */
+ void fsysSlotReadNextEntry(FSYSSlot* slot)
+ {
+@@ -181,6 +191,15 @@
+     u32 tocCached;
+
+     loaded = 0;
++    /* A failed read or a bad cache entry must not become an allocation size. */
++    u32 length = slot->fileInfo0 ? GSdvdGetLength(slot->fileInfo0) : slot->totalDecompSize;
++    if (!fsysValidHeader(slot, length)) {
++        if (!slot->fileInfo0 || GSdvdRead(slot->fileInfo0, slot, 0x40, 0) != 0x40 ||
++            !fsysValidHeader(slot, length)) {
++            colo_fsys_error(slot->filename, slot->field_00, slot->field_1C, length, 0);
++            return;
++        }
++    }
+     DCFlushRange(slot, 0x40);
+     numEntries = slot->numEntries;
+     tocSize = slot->field_1C;
+@@ -200,6 +219,9 @@
+     }
+     slot->archiveData = fsysAlloc((tocSize + 0x1F) & ~0x1F);
+-    GS_ASSERT(slot->archiveData);
++    if (!slot->archiveData) {
++        colo_fsys_error(slot->filename, slot->field_00, tocSize, length, 1);
++        return;
++    }
+     tocCached = fn_8017F794(slot->fileHandle, 0, 1);
+     if (tocCached) {
+         fn_80180320(slot->archiveData, (void*)tocCached, (tocSize + 0x1F) & ~0x1F);
+diff --git a/src/game/gs_mem.c b/src/game/gs_mem.c
+--- a/src/game/gs_mem.c
++++ b/src/game/gs_mem.c
+@@ -475,3 +475,5 @@ u16 fn_800E2B00(u32 size, u16 alignment)
+     handle = GSmemShrink(address, size);
++    if (handle == 0)
++        return 0;
+     GSmemEntryFromHandle(handle)->align = alignment;
+     return handle;
+@@ -549,3 +551,5 @@ u16 GSmemAlloc(u32 size, u16 alignment)
+     handle = GSmemShrink(address, size);
++    if (handle == 0)
++        return 0;
+     GSmemEntryFromHandle(handle)->align = alignment;
+     return handle;
+diff --git a/src/game/fsys/fsys_system_8017AAA4.c b/src/game/fsys/fsys_system_8017AAA4.c
+--- a/src/game/fsys/fsys_system_8017AAA4.c
++++ b/src/game/fsys/fsys_system_8017AAA4.c
+@@ -134,6 +134,9 @@ static inline void* fsysAlloc(u32 size)
+     handle = GSmemAlloc(alignedSize, 0x20);
+-    if (handle != 0) {
+-        return GSmemLock(handle);
++    void* data = handle ? GSmemLock(handle) : NULL;
++    if (!data) {
++        /* The startup slot, handle and transfer buffers are all required. */
++        extern void colo_fsys_init_failed(u32 bytes);
++        colo_fsys_init_failed(alignedSize);
+     }
+-    return NULL;
++    return data;
+ }

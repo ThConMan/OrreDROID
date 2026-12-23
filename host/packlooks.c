@@ -433,6 +433,19 @@ u32 colo_pack_form_face_get_id(int i)
     return i >= 0 && i < nffaces ? ffaces[i].face_id : 0;
 }
 
+/* The menus' face loader read a face that poke_face.fsys doesn't have (patches/series/935-missing-face.patch,
+ * series-xd/935-xd-missing-face.patch): its slot is left without a picture. Retail's loader takes every face of the
+ * game's face table to be in the archive, and wrote through the missing one (Dec 12 reports 128cdd25 and c5f26bbd:
+ * Duskull's, in the starter picker, on a modified disc). Logged once a face. */
+void colo_face_missing(u32 id, u32 key)
+{
+    static u32 logged[16];
+    static u32 nlogged;
+    for (u32 i = 0; i < nlogged; i++) if (logged[i] == id) return;
+    if (nlogged < 16) logged[nlogged++] = id;
+    colo_log("faces: poke_face.fsys has no face %08x (face %u): it shows none\n", id, key);
+}
+
 void colo_pack_form_face_set_row(int i, u16 row)
 {
     if (i >= 0 && i < nffaces) ffaces[i].face_row = row;

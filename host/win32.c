@@ -33,9 +33,12 @@ gptr colo_low_alloc(u32 size)
     size = (size + 0xFFFF) & ~0xFFFFu;
     AcquireSRWLockExclusive(&low_lock);
     void* p = NULL;
-    if (low_reserved && low_next + size <= LOW_END) {
+    DWORD err = 0;
+    const int full = low_reserved && low_next + size > LOW_END;
+    if (low_reserved && !full) {
         p = VirtualAlloc((void*)low_next, size, MEM_COMMIT, PAGE_READWRITE);
         if (p) low_next += size + 0x10000;   /* an uncommitted page between stacks catches overflows */
+        else err = GetLastError();
     }
     /* from 0x70000000 up, past whatever Windows already put there; then from 256 MiB */
     for (int pass = 0; pass < 2 && !p; pass++) {
@@ -46,8 +49,19 @@ gptr colo_low_alloc(u32 size)
         }
         if (p && !pass) low_next = (uintptr_t)p + size + 0x10000;
     }
+    const uintptr_t used = low_next - LOW_BASE;
     ReleaseSRWLockExclusive(&low_lock);
-    if (!p) colo_fatal("low_alloc %x failed", size);
+    /* what ran out: the region (the Dec 11 report: a stack per movie thread, never reused), or Windows's memory (its
+     * commit limit: every allocation fails, wherever it is; the Nov 14 report) */
+    if (!p && full)
+        colo_fatal("low_alloc %x failed: the game's thread stack region %x-%x is full after %u game threads (%u stacks made for "
+                   "them; the rest is the port's buffers), and nothing below it was free", size, LOW_BASE, LOW_END,
+                   colo_threads_made, colo_thread_stacks_made);
+    if (!p && low_reserved)
+        colo_fatal("low_alloc %x failed: Windows has no memory left to give (error %lu, with %u KiB of the game's thread stack "
+                   "region used, %u game threads, %u stacks)", size, err, (unsigned)(used >> 10), colo_threads_made, colo_thread_stacks_made);
+    if (!p) colo_fatal("low_alloc %x failed: the game's thread stack region %x-%x could not be reserved, and nothing below 4 GiB "
+                       "was free (%u game threads, %u stacks)", size, LOW_BASE, LOW_END, colo_threads_made, colo_thread_stacks_made);
     return GA(p);
 }
 /* MEM1's cached and uncached addresses (main.c map_memory), held the same way until it maps them. Windows hands out
@@ -56,11 +70,31 @@ gptr colo_low_alloc(u32 size)
  * MEM1 could not be mapped there ("cannot map MEM1 at 0x80000000 (error 487)", a Dec 6 report with 480 pack Pokémon). */
 static const gptr mem1_views[2] = {MEM1_BASE, 0xC0000000u};
 static int mem1_held[2];
+/* The two 64 KiB pages the game uses past MEM1, the hardware registers' (0xCC000000) and the locked cache's
+ * (0xE0000000: GSgfx's state and the GS scratch blocks), committed first thing too. map_memory committed them after the
+ * packs were read, without a check: with MEM1's views held, the room under 4 GiB ran out further up, and with 1371 pack
+ * Pokemon something of the host's was already at 0xE0000000 (Dec 12 report 7f4b5f91). The game kept its graphics state
+ * in that memory: GSgfx found a request buffer "already alloced" there, recorded its commands through a pointer it
+ * never set, and crashed at start in gfxRecordCommand. */
+static const gptr fixed_pages[2] = {0xCC000000u, 0xE0000000u};
+static int fixed_ours[2];
 __attribute__((constructor(101))) static void low_reserve(void)
 {
     low_reserved = VirtualAlloc((void*)LOW_BASE, LOW_END - LOW_BASE, MEM_RESERVE, PAGE_READWRITE) == (void*)LOW_BASE;
     for (int i = 0; i < 2; i++)
         mem1_held[i] = VirtualAlloc(G(mem1_views[i]), COLO_MEM_WINDOW_WANT, MEM_RESERVE, PAGE_NOACCESS) == G(mem1_views[i]);
+    for (int i = 0; i < 2; i++)
+        fixed_ours[i] = VirtualAlloc(G(fixed_pages[i]), 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == G(fixed_pages[i]);
+}
+/* 1 if the page at `at` (0xCC000000 or 0xE0000000) is the game's: committed at the start, or now */
+int colo_win32_fixed_page(gptr at)
+{
+    for (int i = 0; i < 2; i++)
+        if (fixed_pages[i] == at) {
+            if (!fixed_ours[i]) fixed_ours[i] = VirtualAlloc(G(at), 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == G(at);
+            return fixed_ours[i];
+        }
+    return 0;
 }
 /* the hold at `at` let go, right before MEM1 is mapped there (a mapping cannot go over a reservation) */
 void colo_win32_unhold_mem1(gptr at)
@@ -142,17 +176,53 @@ int colo_thread_create(pthread_t* t, void* (*fn)(void*), void* arg, gptr stack, 
     return r;
 }
 
-/* where a thread is now, by its handle (the stuck check, host/os.c: sms_gx's GL thread): stopped for a moment to read
- * its registers */
+/* where a thread is now, by its handle (the stuck check, host/os.c: a game thread, sms_gx's GL thread): stopped for a
+ * moment to read its registers. Returns 1 with them, 0 when it can't, -1 when the thread didn't stop within 300 ms.
+ * SuspendThread only asks; GetThreadContext waits until the thread has stopped, and a thread inside some system calls
+ * (a graphics driver's, the window system's) doesn't stop until it comes out of them. The stuck check waited there
+ * before its first word, and said nothing at all (Stable 0.7.1, which read the GL thread's registers first: player
+ * reports 60ced22d, 3106ed4d, 6e8eeef9, Dec 12). So a thread of its own does it, and the check waits for it 300 ms; one
+ * that doesn't come back is left to finish (it resumes the thread once it has stopped), and the next asks say -1. */
+static HANDLE peek_go, peek_done, peek_target;
+static CONTEXT peek_ctx;
+static volatile LONG peek_busy;   /* a look is under way (or one that didn't come back in time is still waiting) */
+static volatile int peek_ok;
+static DWORD WINAPI peeker(LPVOID p)
+{
+    (void)p;
+    for (;;) {
+        WaitForSingleObject(peek_go, INFINITE);
+        int ok = 0;
+        if (SuspendThread(peek_target) != (DWORD)-1) {
+            memset(&peek_ctx, 0, sizeof peek_ctx);
+            peek_ctx.ContextFlags = CONTEXT_CONTROL;
+            ok = GetThreadContext(peek_target, &peek_ctx) != 0;
+            ResumeThread(peek_target);
+        }
+        peek_ok = ok;
+        SetEvent(peek_done);
+        InterlockedExchange(&peek_busy, 0);   /* (after the event: a new ask resets it first) */
+    }
+    return 0;
+}
 int colo_handle_pc_sp(void* handle, u64* pc, u64* sp)
 {
-    HANDLE h = (HANDLE)handle;
-    if (!h || SuspendThread(h) == (DWORD)-1) return 0;
-    CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_CONTROL;
-    int ok = GetThreadContext(h, &c) != 0;
-    ResumeThread(h);
-    if (ok) { *pc = c.Rip; *sp = c.Rsp; }
-    return ok;
+    if (!handle) return 0;
+    if (!peek_go) {
+        HANDLE go = CreateEventA(NULL, FALSE, FALSE, NULL), done = CreateEventA(NULL, FALSE, FALSE, NULL);
+        HANDLE t = go && done ? CreateThread(NULL, 64 << 10, peeker, NULL, 0, NULL) : NULL;
+        if (!t) return 0;
+        CloseHandle(t);
+        peek_done = done;
+        peek_go = go;
+    }
+    if (InterlockedCompareExchange(&peek_busy, 1, 0) != 0) return -1;
+    ResetEvent(peek_done);
+    peek_target = (HANDLE)handle;
+    SetEvent(peek_go);
+    if (WaitForSingleObject(peek_done, 300) != WAIT_OBJECT_0) return -1;
+    if (peek_ok) { *pc = peek_ctx.Rip; *sp = peek_ctx.Rsp; }
+    return peek_ok;
 }
 /* where a game thread is now (the stuck check, host/os.c) */
 int colo_thread_pc_sp(pthread_t t, u64* pc, u64* sp) { return colo_handle_pc_sp((void*)pthread_gethandle(t), pc, sp); }
@@ -306,6 +376,42 @@ void colo_sleep_until(const struct timespec* t)
         if (timer && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(timer, INFINITE);
         else Sleep((DWORD)(ns / 1000000));
     }
+}
+
+/* ---------------------------------------------------------------- the stuck check's look at the windows */
+unsigned long colo_os_thread_id(void) { return GetCurrentThreadId(); }
+
+/* The game's own top-level windows as Windows sees them, for the stuck check (host/os.c): each one's thread, whether
+ * it shows, and whether Windows takes it as not responding (IsHungAppWindow: what makes it offer to close the game).
+ * Only user32's calls, no lock of the C library's. Returns how many of them are hung; `out` describes them all. */
+extern size_t colo_rawfmt(char* o, size_t n, const char* fmt, ...);
+typedef struct { char* out; size_t n, at; int hung, count; } WindowList;
+static BOOL CALLBACK window_one(HWND w, LPARAM p)
+{
+    WindowList* l = (WindowList*)p;
+    DWORD pid = 0;
+    const DWORD tid = GetWindowThreadProcessId(w, &pid);
+    if (pid != GetCurrentProcessId()) return TRUE;
+    const int shown = IsWindowVisible(w) != 0, hung = IsHungAppWindow(w) != 0;
+    l->hung += hung;
+    if (l->count++ >= 8 || l->at + 1 >= l->n) return TRUE;
+    char cls[64]; cls[0] = 0;
+    GetClassNameA(w, cls, sizeof cls);
+    l->at += colo_rawfmt(l->out + l->at, l->n - l->at, "%swindow %lx (%s) of thread %lu, %s%s", l->count > 1 ? "; " : "",
+                         (unsigned long)(uintptr_t)w, cls, (unsigned long)tid, shown ? "shown" : "hidden",
+                         hung ? ", NOT RESPONDING to Windows" : "");
+    return TRUE;
+}
+/* Whether Windows takes the game's window as not responding: one call into the system for its HWND, nothing to
+ * enumerate (EnumWindows takes the heap's lock, which a thread that stopped in the heap would hold) */
+int colo_win32_window_hung(void* hwnd) { return hwnd && IsWindow((HWND)hwnd) && IsHungAppWindow((HWND)hwnd); }
+int colo_win32_windows(char* out, size_t n)
+{
+    WindowList l = { out, n, 0, 0, 0 };
+    if (n) out[0] = 0;
+    EnumWindows(window_one, (LPARAM)&l);
+    if (!l.count && n) colo_rawfmt(out, n, "no window of the game's");
+    return l.hung;
 }
 
 /* ---------------------------------------------------------------- startup */

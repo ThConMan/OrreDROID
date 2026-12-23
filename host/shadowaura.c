@@ -102,6 +102,7 @@ void colo_shadow_aura_rolls_end(u32 own)
  * particles makes takes that particle's family once made (psinterpret.c), so it needs no note of its own. */
 void colo_shadow_aura_gen_made(u32 id)
 {
+    { extern void colo_follower_gen_made(u32 id); colo_follower_gen_made(id); }   /* (host/follower.c's, which roll here too) */
     if (depth == 0 || stepping || id == 0 || family_find(id) >= 0) return;
     const u32 i = next_family++ % FAMILIES;
     families[i].id = (u16)id;

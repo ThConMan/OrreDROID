@@ -680,6 +680,9 @@ u8* colo_player_model_battle(const char* archive, u32* n)
     return d;
 }
 
+/* The title has a model with the same id. Only reserve space for the actual imported field file. */
+static u32 imported_field_size;
+
 /* The character's field model, for field_common.fsys's entry `id` when it is Wes's; NULL for any other */
 u8* colo_player_model_field(const char* archive, u32 id, u32* n)
 {
@@ -691,8 +694,31 @@ u8* colo_player_model_field(const char* archive, u32 id, u32* n)
         free(d);
         return NULL;
     }
-    if (d) colo_log("imported hero: field model from %s (%u bytes)\n", path, *n);
+    if (d) {
+        imported_field_size = *n;
+        colo_log("imported hero: field model from %s (%u bytes)\n", path, *n);
+    }
     return d;
+}
+
+/* The imported field file stays loaded while travelling and can leave too little room for Phenac's
+ * buildings and collision data even after the ride. Register a port-owned buffer under the usual key.
+ * The loader still decompresses and parses into it, and releasing the group drops the registration
+ * without freeing the buffer. The same field_common file is used throughout the run. */
+extern void GSresRegisterResource(gptr data, u32 group, u32 id, gptr release);
+extern gptr GSresGetResource(u32 group, u32 id);
+#include "field_archive.inc"
+
+gptr colo_player_field_buffer(u32 group, u32 id, u32 total)
+{
+    static gptr buffer;
+    if (id != WES_FIELD || !imported_field_size || total != ((imported_field_size + 31) & ~31u) + 0x60 ||
+        colo_online_enabled() || GSresFindById(id)) return 0;
+    if (!buffer) buffer = colo_low_alloc(total);
+    GSresRegisterResource(buffer, group, id, 0);
+    if (GSresGetResource(group, id) != buffer) return 0;
+    if (logging()) colo_log("imported hero: field buffer outside the floor heap (%u bytes)\n", total);
+    return buffer;
 }
 
 /* ---- the rides between places ----
@@ -701,8 +727,8 @@ u8* colo_player_model_field(const char* archive, u32 id, u32* n)
  * makes each with the hero in Wes's place (its src/hero-vehicle.js: Wes's meshes taken off, every joint kept, the
  * hero's battle model seated as he sits and moved by the motorcycle's clip), COLO_HERO_VEHICLES/<hero>/<archive>/<entry>.dat
  * for each Game Boy Advance hero (the archive's name without .fsys, the entry's id in 8 hex digits), and an imported
- * character's in COLO_HERO_MODEL/vehicles/<archive>/<entry>.dat. Each is served in place of the disc's entry in every
- * archive that has one (the world map's, the motorcycle parked outside Outskirt Stand, the people archive's copies)
+ * character's in COLO_HERO_MODEL/vehicles/<archive>/<entry>.dat. Except for an imported character on the world map
+ * (colo_player_world_bike below), each replaces the disc's entry in the world map, Outskirt Stand and people archives
  * when it opens (host/hdmodels.c prepare_archive), for the hero played then. people_archive.fsys first opens on the title, where a new game's picker can be browsing the heroes, so it gets
  * the hero's only when one is settled. Wes's own (and a file that isn't one) leaves the disc's. */
 static const char* const VEHICLE_ARCHIVES[] = {"world_map.fsys", "s1_out.fsys", "people_archive.fsys"};
@@ -727,8 +753,7 @@ int colo_player_vehicle_archive(const char* archive)
     return vehicle_path(archive, 0, path, sizeof path);
 }
 
-/* the ride with the hero on it for `archive`'s entry `id` (the caller's to free), or NULL for the disc's */
-u8* colo_player_vehicle(const char* archive, u32 id, u32* n)
+static u8* read_vehicle(const char* archive, u32 id, u32* n)
 {
     char path[1024];
     if (!vehicle_path(archive, id, path, sizeof path)) return NULL;
@@ -740,6 +765,45 @@ u8* colo_player_vehicle(const char* archive, u32 id, u32* n)
     }
     if (d) colo_log("play as: %s's ride %08x from %s\n", archive, id, path);
     return d;
+}
+
+/* Keep the disc's small bikes in world_map.fsys for imported characters. Both variants load alongside
+ * the field hero, with their compressed buffers still live. Even a 5 MiB hero can exhaust the floor heap
+ * before floorReadObjPreFunc registers either model, leaving worldMapBikeRide with a NULL resource. */
+u8* colo_player_vehicle(const char* archive, u32 id, u32* n)
+{
+    const char* imported = getenv("COLO_HERO_MODEL");
+    if (imported && *imported && archive && !strcmp(archive, "world_map.fsys")) return NULL;
+    return read_vehicle(archive, id, n);
+}
+
+/* floorOpenObject asks for the selected bike's model set. As for the co-op partner, parse the file once in
+ * port memory. The two sidecars have distinct skeletons. Keep each set alive for later trips, and return
+ * NULL to leave the disc model in place if the imported ride is missing or cannot be read. */
+extern u32 std092_getCurrentRoomID(void);
+extern s32 HSD_ArchiveParse(gptr archive, gptr src, u32 size);
+extern gptr HSD_ArchiveGetPublicAddress(gptr archive, gptr name);
+
+gptr colo_player_world_bike(u32 id, gptr name)
+{
+    static gptr models[2];
+    static int tried[2];
+    const char* imported = getenv("COLO_HERO_MODEL");
+    if (!imported || !*imported || colo_online_enabled() || std092_getCurrentRoomID() != 0x38e) return 0;
+    const int sidecar = id == 0x0c6b1000;   /* Rui, otherwise Umbreon and Espeon */
+    if (!tried[sidecar]) {
+        tried[sidecar] = 1;
+        u32 n = 0;
+        u8* raw = read_vehicle("world_map.fsys", (id & 0xffff0000u) | 0x0400, &n);
+        if (!raw) return 0;
+        const gptr archive = colo_low_alloc(0x60 + n), data = archive + 0x60;
+        memcpy(G(data), raw, n);
+        free(raw);
+        if (HSD_ArchiveParse(archive, data, n) < 0) return 0;
+        const gptr scene = HSD_ArchiveGetPublicAddress(archive, name);
+        if (scene && rd32(scene)) models[sidecar] = rd32(rd32(scene));
+    }
+    return models[sidecar];
 }
 #undef BE32
 

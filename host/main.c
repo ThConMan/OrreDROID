@@ -272,8 +272,8 @@ static void map_memory(void)
             colo_log("warning: MEM1 past %u MiB could not be mapped (error %lu): the game's heap is %u MiB smaller\n",
                      base >> 20, (unsigned long)GetLastError(), (want - base) >> 20);
     }
-    VirtualAlloc(G(0xCC000000), 0x00010000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-    VirtualAlloc(G(0xE0000000), 0x00010000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!colo_win32_fixed_page(0xCC000000u)) colo_log("warning: no hardware registers' page at 0xCC000000\n");
+    if (!colo_win32_fixed_page(0xE0000000u)) colo_fatal("cannot map the locked cache at 0xE0000000: something else has its addresses");
 }
 #else
 static void on_signal(int sig, siginfo_t* si, void* uc)
@@ -388,8 +388,11 @@ int colo_host_main(int argc, char** argv)
         colo_log("warning: no physical view of MEM1\n");
     if (want > base) map_more(memfd, base, want);
 #endif
-    mmap(G(0xCC000000), 0x00010000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-    mmap(G(0xE0000000), 0x00010000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    /* checked: a page something else had would be used as the game's (GSgfx's state is in the locked cache) */
+    if (mmap(G(0xCC000000), 0x00010000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != G(0xCC000000))
+        colo_log("warning: no hardware registers' page at 0xCC000000\n");
+    if (mmap(G(0xE0000000), 0x00010000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != G(0xE0000000))
+        colo_fatal("cannot map the locked cache at 0xE0000000: something else has its addresses");
 #if COLO_BASE && !COLO_IOS
     /* On the console a pointer wraps at 4 GiB; here game code's arithmetic does not, so a file
      * offset plus a base in MEM1 (the i32 index a large unsigned value makes negative) or a
@@ -411,6 +414,9 @@ int colo_host_main(int argc, char** argv)
     low_memory();
     window_icon();
     extern void colo_apply_fixups(void); colo_apply_fixups();
+#if !COLO_XD
+    extern void colo_summary_size_layout(void); colo_summary_size_layout();   /* (host/pokemonsize.c) */
+#endif
 #if COLO_BASE && !COLO_AOT
     extern void colo_fntab_resolve(void); colo_fntab_resolve();
 #endif

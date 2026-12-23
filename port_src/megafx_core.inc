@@ -137,18 +137,18 @@ static void* mfx_model_jobj(void* model);
 static void mfx_model_matrices(void* model);
 
 /* start the effect on a model (where it stands now, sized to it); camera: XD's for it */
-static void mfx_start(void* model, void* camera, u32 set)
+static MfxRun* mfx_start(void* model, void* camera, u32 set)
 {
     u8* file = colo_megafx_file();
     MfxRun* r = &mfx_runs[0];
     f32 lo[3], hi[3], height, across, radius;
     u32 n = 0, i;
-    if (!file || MU32(file, 0) != MGFX || !model) return;
+    if (!file || MU32(file, 0) != MGFX || !model) return NULL;
     for (i = 0; i < MFX_RUNS; i++)
         if (!mfx_runs[i].on) { r = &mfx_runs[i]; break; }
     mfx_model_matrices(model);
     mfx_joints(mfx_model_jobj(model), lo, hi, &n);
-    if (n == 0) return;
+    if (n == 0) return NULL;
     /* where it stands: its root joint's place across (its body's, which a long tail or neck doesn't pull aside), the
      * lowest joint's height (its feet, on the ground) */
     {
@@ -179,6 +179,7 @@ static void mfx_start(void* model, void* camera, u32 set)
     r->frame = 0;
     r->on = 1;
     colo_megafx_note(1, (u32)(s32)(r->scale * 1000.0f), (u32)(s32)(height * 1000.0f), (u32)(s32)(across * 1000.0f));
+    return r;
 }
 
 static s32 mfx_any(void)
@@ -192,8 +193,10 @@ static s32 mfx_any(void)
 /* each 1/60 s step of the game's particles */
 static void mfx_update(u32 steps)
 {
-    u8* file = colo_megafx_file();
+    u8* file;
     u32 i;
+    if (!mfx_any()) return;   /* (the file is read the first time an effect starts, not on the title screen's first frame) */
+    file = colo_megafx_file();
     for (i = 0; i < MFX_RUNS; i++) {
         MfxRun* r = &mfx_runs[i];
         if (!r->on) continue;
@@ -362,10 +365,12 @@ static void mfx_batches(MfxRun* r, u8* file, u8* part, f32 view[3][4], u32 layer
 /* the effect's runs, drawn with this camera: the opaque shell first, then what is blended */
 static void mfx_draw(void* cobj, void* camera)
 {
-    u8* file = colo_megafx_file();
+    u8* file;
     f32 view[3][4];
     u32 i, p, layer;
-    if (!file || !mfx_any() || !cobj) return;
+    if (!mfx_any() || !cobj) return;
+    file = colo_megafx_file();
+    if (!file) return;
     HSD_CObjGetViewingMtx(cobj, view);
     for (layer = 0; layer < 2; layer++) {
         for (i = 0; i < MFX_RUNS; i++) {

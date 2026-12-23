@@ -4,10 +4,11 @@
  *
  * Which battles: the ones the game would send the player to a Pokemon Center for losing (the encounter's
  * zenmetuFlag, which the game reads at the same place to decide that), so the story's trainers, and XD's wild and
- * Poke Spot Pokemon. Not the battles in a row that the games deliberately don't heal between: Mt. Battle's, the
- * Colosseums' rounds (in the story and Battle Mode) and XD's Orre Colosseum, Battle CDs and Battle Bingo, nor Battle
- * Mode's and online battles (which don't play with the story's party anyway; an online battle is never healed after,
- * whatever its encounter says). A battle lost, or run from, is left as the game leaves it.
+ * Poke Spot Pokemon, and XD's few story battles whose scripts go on after a loss (story_battle, below). Not the
+ * battles in a row that the games deliberately don't heal between: Mt. Battle's, the Colosseums' rounds (in the
+ * story and Battle Mode) and XD's Orre Colosseum, Battle CDs and Battle Bingo, nor Battle Mode's and online battles
+ * (which don't play with the story's party anyway; an online battle is never healed after, whatever its encounter
+ * says). A battle lost, or run from, is left as the game leaves it.
  *
  * Each game's battle from the field returns through fightStartEncount (Colosseum) / fightEncount (XD), wrapped in
  * host/coop.c and host/xd/coop.c, which call colo_heal_after_battle with the battle's result once it has returned.
@@ -68,6 +69,21 @@ static void log_party(const char* when)
     colo_log("%s\n", line);
 }
 
+/* XD: a story trainer's battle (fight kind 2, a trainer, or 16, a boss) the game doesn't send the player to a Pokemon
+ * Center for losing, as its script goes on either way: the disc's three, Miror B.'s first (encounter 278, at the Cave
+ * Poke Spot), Zook's with Ardos at Gateon Port (217) and with Biden in the Cipher Key Lair (350). Each is a battle on its
+ * own, not one of a row, so it's healed after as the other story battles are. Colosseum's are left as they were. */
+static int story_battle(gptr encounter)
+{
+#if COLO_XD
+    const u32 kind = fightEncountDataBiosGetFightKind(encounter) & 0xFF;
+    return kind == 2 || kind == 16;
+#else
+    (void)encounter;
+    return 0;
+#endif
+}
+
 /* the battle of encounter `id` has returned with `result` (the game's battle result) */
 void colo_heal_after_battle(u32 id, u32 result)
 {
@@ -76,7 +92,7 @@ void colo_heal_after_battle(u32 id, u32 result)
     const char* why = 0;
     if (!encounter) why = "no encounter";
     else if (colo_online_enabled()) why = "an online battle";
-    else if (!(fightEncountDataBiosGetZenmetuFlag(encounter) & 0xFF)) why = "a battle a loss of doesn't send the player to a Pokemon Center";
+    else if (!(fightEncountDataBiosGetZenmetuFlag(encounter) & 0xFF) && !story_battle(encounter)) why = "a battle a loss of doesn't send the player to a Pokemon Center";
     else if (!(__real_fightFloorIsGcHeroWin(0, result & 0xFFFF) & 0xFF)) why = "not won";
     if (log_on())
         colo_log("heal after battle: encounter %u (kind %u, Pokemon Center if lost %u), result %u: %s%s\n", id & 0xFFFF,

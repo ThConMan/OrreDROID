@@ -1,0 +1,70 @@
+# Story editor: use the selected trainer’s lines for battle dialogue and its animation preload.
+# Apply shininess only to ordinary opponents, after the trainer ID is final.
+diff --git a/src/game/pxdvs/app/fight/fightActionFlow.cpp b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+--- a/src/game/pxdvs/app/fight/fightActionFlow.cpp
++++ b/src/game/pxdvs/app/fight/fightActionFlow.cpp
+@@ -1,3 +1,4 @@
++extern "C" unsigned int colo_story_quote(unsigned int trainer, unsigned int slot, unsigned int original);
+ /* port: Illusion: the name and the model of the Pokemon one in disguise looks like (host/gen6_abilities.inc) */
+ extern "C" unsigned int colo_gen6_illusion_name(void* pokemon);
+ extern "C" unsigned int colo_gen6_illusion_disguise(void* trainer, void* fightPokemon);
+@@ -395,4 +396,4 @@
+ extern "C" {
+-s32 GSmsgGetLength(PCARG(u16, u32));
++u32 GSmsgGetLength(u32);
+ s32 Sequence_SetVisibility(u32, s32);
+ bool WazaSequence_IsActive(WazaSequence* sequence);
+@@ -668,13 +669,13 @@
+     } else {
+         wazaId = 0x5a;
+     }
+-    msgA = fightTrainerDB_GetSerihuMsgId(trainerId, 1);
++    msgA = colo_story_quote(trainerId, 1, fightTrainerDB_GetSerihuMsgId(trainerId, 1));
+     if (fightTrainer_GetNigeruCount(trainer) == 0) {
+-        msgB = fightTrainerDB_GetSerihuMsgId(trainerId, 2);
++        msgB = colo_story_quote(trainerId, 2, fightTrainerDB_GetSerihuMsgId(trainerId, 2));
+     } else {
+         msgB = fightTrainerDB_GetSerihuMsgId(trainerId, 3);
+         if (msgB == 0) {
+-            msgB = fightTrainerDB_GetSerihuMsgId(trainerId, 2);
++            msgB = colo_story_quote(trainerId, 2, fightTrainerDB_GetSerihuMsgId(trainerId, 2));
+         }
+     }
+     switch ((u16)fightFloor_GetEncountDataId(0)) {
+@@ -1234,8 +1235,10 @@
+     if (var_r28 == 0) {
+         var_r28 = 0x5F;
+     }
+-    var_r27 = fightTrainerDB_GetSerihuMsgId(temp_r21, 0U);
++    var_r27 = colo_story_quote(temp_r21, 0, fightTrainerDB_GetSerihuMsgId(temp_r21, 0U));
+     temp_r21_2 = GSmsgGetLength(var_r27) * 5;
++    /* A short custom line must outlast the battle transition. Disc lines use 16-bit IDs. */
++    if (var_r27 > 0xFFFF && temp_r21_2 < 100) temp_r21_2 = 100;
+     if (fightKind_CheckFightKind(0xAU) != 0) {
+         var_r27 = 0;
+     }
+@@ -1520,7 +1523,7 @@
+         msgA = 0x5f;
+     }
+     extern u16 fightTrainerDB_GetSerihuMsgId(u16, u8);
+-    msgB = fightTrainerDB_GetSerihuMsgId(trainerId, 0);
++    msgB = colo_story_quote(trainerId, 0, fightTrainerDB_GetSerihuMsgId(trainerId, 0));
+     if (fightKind_CheckFightKind(10)) {
+         msgB = 0;
+     }
+diff --git a/src/game/pxdvs/app/fight/fightTrainer.cpp b/src/game/pxdvs/app/fight/fightTrainer.cpp
+--- a/src/game/pxdvs/app/fight/fightTrainer.cpp
++++ b/src/game/pxdvs/app/fight/fightTrainer.cpp
+@@ -1,3 +1,4 @@
++extern "C" void colo_story_shiny(void* pokemon, unsigned int trainer);
+ extern "C" unsigned int colo_xd_shadow_story(unsigned int id);   /* port: Shadowtrade entries (host/xd/shadowtrade.c) */
+ /* port: the lock on a Shadow Pokemon's first roll (host/shiny.c, COLO_SHINY_SHADOW) */
+ extern "C" signed char colo_xd_shadow_rare(void);
+@@ -1934,6 +1935,7 @@
+         party[i] = heroBiosGetPokemonPtr(hero, i);
+         if (party[i] != 0) {
+             pokemon_SetCatchTrainerRnd(new_var[i], rnd);
++            colo_story_shiny(new_var[i], rnd);
+         }
+     }
+ }

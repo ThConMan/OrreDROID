@@ -23,13 +23,20 @@
 #include "macos.h"
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
+#include <mach/mach.h>
 #include <mach/mach_time.h>
+#if !COLO_IOS   /* (an iPhone has neither) */
+#include <mach/mach_vm.h>
+#include <libproc.h>
+#endif
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <errno.h>
+#include <string.h>
+#include <unistd.h>
 #ifdef __aarch64__
 #include <libkern/OSCacheControl.h>
 #define COLO_ELF_MACHINE 183   /* EM_AARCH64 */
@@ -50,6 +57,44 @@ extern void (*colo_game_init_array_start[])(void), (*colo_game_init_array_end[])
 
 u64 colo_game_lo, colo_game_hi;            /* the image's range (crash reports) */
 
+/* What already holds [lo, hi) when one of the game's fixed ranges is taken, for a bug report: each
+ * region there, with the system's tag for it (malloc, Rosetta, dyld, a stack...) and the file
+ * mapped there. A player's Mac (the x86_64 build, macOS 26) found the image's range taken before main,
+ * with nothing to say by what. */
+static const char* tag_name(unsigned tag)
+{
+    switch (tag) {
+    case VM_MEMORY_MALLOC: case VM_MEMORY_MALLOC_SMALL: case VM_MEMORY_MALLOC_LARGE: case VM_MEMORY_MALLOC_HUGE:
+    case VM_MEMORY_MALLOC_TINY: case VM_MEMORY_MALLOC_NANO: return "malloc";
+    case VM_MEMORY_ROSETTA: return "Rosetta";
+    case VM_MEMORY_STACK: return "thread stack";
+    case VM_MEMORY_DYLD: case VM_MEMORY_DYLD_MALLOC: return "dyld";
+    case VM_MEMORY_IOKIT: return "IOKit";
+    case VM_MEMORY_IOACCELERATOR: return "IOAccelerator (graphics)";
+    default: return "";
+    }
+}
+static void say_holders(u64 lo, u64 hi)
+{
+    mach_vm_address_t a = lo;
+    for (int n = 0; n < 8; n++) {
+        mach_vm_size_t s = 0; natural_t depth = 0;
+        vm_region_submap_info_data_64_t info; mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
+        if (mach_vm_region_recurse(mach_task_self(), &a, &s, &depth, (vm_region_recurse_info_t)&info, &count) != KERN_SUCCESS ||
+            a >= hi) {
+            if (!n) fprintf(stderr, "  nothing is mapped in %llx-%llx now\n", lo, hi);
+            return;
+        }
+        char path[512];
+        if (proc_regionfilename(getpid(), a, path, sizeof path) <= 0) path[0] = 0;
+        const char* kind = tag_name(info.user_tag);
+        fprintf(stderr, "  %llx-%llx (%llu KiB) is taken: tag %u%s%s%s%s, protection %d\n", (unsigned long long)a,
+                (unsigned long long)(a + s), (unsigned long long)(s >> 10), info.user_tag, kind[0] ? " " : "", kind,
+                path[0] ? ", file " : "", path, info.protection);
+        a += s;
+    }
+}
+
 void colo_macos_load_game(void)
 {
     /* The stacks' region (colo_low_alloc), before anything else can use it. The system allocates
@@ -57,6 +102,7 @@ void colo_macos_load_game(void)
      * free space, right after the last stack: the next stack then finds its address taken. */
     if (colo_mmap_noreplace(G(COLO_LOW_BASE), COLO_LOW_END - COLO_LOW_BASE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0) != G(COLO_LOW_BASE)) {
         fprintf(stderr, "cannot reserve %x-%x for the game's stacks: %s\n", COLO_LOW_BASE, COLO_LOW_END, strerror(errno));
+        say_holders((u64)(uintptr_t)G(COLO_LOW_BASE), (u64)(uintptr_t)G(COLO_LOW_BASE) + (COLO_LOW_END - COLO_LOW_BASE));
         exit(1);
     }
     unsigned long size = 0;
@@ -81,7 +127,11 @@ void colo_macos_load_game(void)
     /* code and data together, writable and executable (Rosetta translates the code as it runs) */
     void* p = colo_mmap_noreplace((void*)(uintptr_t)lo, hi - lo, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON, -1, 0);
 #endif
-    if (p != (void*)(uintptr_t)lo) { fprintf(stderr, "cannot map the game image at %llx: %s\n", lo, strerror(errno)); exit(1); }
+    if (p != (void*)(uintptr_t)lo) {
+        fprintf(stderr, "cannot map the game image at %llx-%llx: %s\n", lo, hi, strerror(errno));
+        say_holders(lo, hi);
+        exit(1);
+    }
     for (int i = 0; i < eh->phnum; i++) {
         const Elf64Phdr* ph = (const Elf64Phdr*)(elf + eh->phoff + (u64)i * eh->phentsize);
         if (ph->type != 1 || !ph->memsz) continue;

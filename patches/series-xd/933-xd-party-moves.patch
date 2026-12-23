@@ -1,0 +1,15 @@
+# With MOVES and FOLLOW both present the cancel highlight is on the sixth row.
+diff --git a/src/game/menuPokemon.cpp b/src/game/menuPokemon.cpp
+index 6bb821a..b069af3 100644
+--- a/src/game/menuPokemon.cpp
++++ b/src/game/menuPokemon.cpp
+@@ -1117,6 +1117,9 @@ void menuPokemonDrawCur(tagWINDOW_WORK* w, tagSPRITE_WORK* sp) {
+             break;
+         }
+         break;
++    case 5:
++        if (sp->id == 0x7F43) winSpriteSetDisp(sp, true);
++        break;
+     }
+ }
+ }

@@ -1,0 +1,31 @@
+# The world map loads both motorcycles before the player picks a destination. For imported characters,
+# open just the chosen ride from host memory (host/player.c), keeping the disc model as a fallback.
+# Keep the imported field model in port memory as well, leaving room for the destination (Phenac City).
+diff --git a/src/game/floor.c b/src/game/floor.c
+--- a/src/game/floor.c
++++ b/src/game/floor.c
+@@ -1270,4 +1270,9 @@
+     archive = GSresFindById(modelIndex);
++    if (modelIndex == 0x0C6B1000 || modelIndex == 0x0C6C1000) {
++        extern void* colo_player_world_bike(u32 id, const char* name);
++        void* bike = colo_player_world_bike(modelIndex, lbl_802720B0);
++        if (bike != NULL) archive = bike;
++    }
+     if (special != 0) {
+         if (archive == NULL) {
+             GSlogWrite("%s: got NULL pointer archive\n", lbl_8035B868);
+diff --git a/src/game/gs_field_resource.c b/src/game/gs_field_resource.c
+--- a/src/game/gs_field_resource.c
++++ b/src/game/gs_field_resource.c
+@@ -391,7 +391,10 @@
+ /* 0x80114A70 | 0x70 | floorReadObjPreFunc (string-proven: lbl_80272460) */
+ void* floorReadObjPreFunc(void* owner, u32 param, u32 alloc_size) {
++    extern void* colo_player_field_buffer(u32 group, u32 id, u32 total);
+     u32 total = ((alloc_size + 0x1F) & ~0x1F) + 0x60;
+-    HSDArchiveBuffer* archive = GSresAllocResourceAlign(total, 0x20, (u32)owner, param, (void*)0);
++    HSDArchiveBuffer* archive = colo_player_field_buffer((u32)owner, param, total);
++    if (archive == (void*)0)
++        archive = GSresAllocResourceAlign(total, 0x20, (u32)owner, param, (void*)0);
+     if (archive == (void*)0) {
+         GSlogWrite(lbl_80272460, total);
+         return (void*)0;
