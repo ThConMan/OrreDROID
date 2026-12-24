@@ -1969,14 +1969,19 @@ static void uploadUniforms(const ShaderProgram* sp, float texW[8], float texH[8]
     UNI(uLineWidth, linewidth, lw, glUniform1fv(sp->uLineWidth, 1, lw));
     // Scenery's shadows are see-through sheets a twentieth of a unit over the ground. From across a town the depth buffer
     // tells apart no less than a fifth of one, so ground and shadow took turns, in stripes that ran as the camera moved. What
-    // is blended over the scene without writing depth is tested that many of its steps nearer (SMS_GX_DECAL_BIAS=0: as it is).
-    static const float decal = [] { const char* e = getenv("SMS_GX_DECAL_BIAS"); return e ? float(atof(e)) : 4.0f; }();
+    // is blended over the scene without writing depth is tested up to this many of its steps nearer (SMS_GX_DECAL_BIAS=0: as
+    // it is), but only from where a step is as coarse as those gaps: close by the steps are fine, and the shadow of a
+    // desk under a carpet (Phenac's Pokemon Center, 0.02 apart) must stay under it.
+    static const float decal = [] { const char* e = getenv("SMS_GX_DECAL_BIAS"); return e ? float(atof(e)) : 6.0f; }();
+    static const float coarse = [] { const char* e = getenv("SMS_GX_DECAL_STEP"); return e ? float(atof(e)) : 0.024f; }();
     const bool persp = !(g.xfReg[XFR_PROJ + 6] & 1), over = persp && (g.bp[BP_ZMODE] & 0x1F) == 0x07 && (g.bp[BP_CMODE0] & 1);
     float proj[8] = {xff(XFR_PROJ), xff(XFR_PROJ + 1), xff(XFR_PROJ + 2), xff(XFR_PROJ + 3),
                      xff(XFR_PROJ + 4), xff(XFR_PROJ + 5), persp ? 0.0f : 1.0f, over ? -decal : 0.0f};
     UNI(uProj, proj, proj, glUniform4fv(sp->uProj, 2, proj));
     UNI(uVFix, vfix, s_viewFix, glUniform4fv(sp->uVFix, 3, s_viewFix));
-    float vp[8] = {xff(XFR_VIEWPORT), xff(XFR_VIEWPORT + 1), xff(XFR_VIEWPORT + 2), 0.0f,
+    // (a depth step at distance w is w * w / (the projection's last term * the depth range))
+    const float from = over ? sqrtf(coarse * fabsf(xff(XFR_PROJ + 5) * xff(XFR_VIEWPORT + 2))) : 0.0f;
+    float vp[8] = {xff(XFR_VIEWPORT), xff(XFR_VIEWPORT + 1), xff(XFR_VIEWPORT + 2), from,
                    xff(XFR_VIEWPORT + 3), xff(XFR_VIEWPORT + 4), xff(XFR_VIEWPORT + 5), 0.0f};
     if (s_efbW != EFB_W) {  // the draw's widescreen mapping (centre and half-width, clip x scale)
         vp[4] = (vp[4] - 342.0f) * s_xmap.a + s_xmap.b + 342.0f;

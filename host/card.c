@@ -456,6 +456,20 @@ s32 CARDRenameAsync(s32 chan, gptr oldn, gptr newn, gptr cb)
 static const char* save_name(void) { return COLO_XD ? "PokemonXD" : "pokemon_colosseum"; }
 int colo_card_slot(void) { load_dir(); return slot ? slot : 1; }
 
+/* A file a new game made and nobody saved in: every copy of the save in it is whole and has been saved 0 times (the count
+ * after its first word, which the game's own Continue goes by too). Anything else, a damaged file too, is a save. */
+static int never_saved(const char* path)
+{
+    enum { COPIES = COLO_XD ? 2 : 3, COPY = COLO_XD ? 0x28000 : 0x1E000 };
+    static const u8 none[8] = {1, 1, COLO_XD ? 1 : 0, 0, 0, 0, 0, 0};
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    int n = 0;
+    for (u8 b[8]; n < COPIES && !fseek(f, 0x6000 + n * COPY, SEEK_SET) && fread(b, 1, 8, f) == 8 && !memcmp(b, none, 8); ) n++;
+    fclose(f);
+    return n == COPIES;
+}
+
 /* slot n's save and the launcher's summary of it, save-info.txt beside it: "trainer=..." and "detail=..." (UTF-8; the
  * launcher writes it again whenever it starts the game, and after) */
 static void read_slot_info(ColoCardSlot* s)
@@ -466,7 +480,7 @@ static void read_slot_info(ColoCardSlot* s)
     struct stat st;
     s->has_auto = colo_autosave_newest(d, &s->autosave);
     if (s->has_auto && colo_autosave_promote(d) && s->n == slot) { memset(files, 0, sizeof files); loaded = 0; load_dir(); }
-    if (!stat(p, &st) && st.st_size > 0 && st.st_size % SECTOR == 0) { s->has_save = 1; s->saved = (long long)st.st_mtime; }
+    if (!stat(p, &st) && st.st_size > 0 && st.st_size % SECTOR == 0) { s->has_save = 1; s->saved = (long long)st.st_mtime; s->never_saved = never_saved(p); }
     snprintf(p, sizeof p, "%s/save-info.txt", d);
     FILE* f = fopen(p, "rb");
     if (!f) return;

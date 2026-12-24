@@ -1,6 +1,20 @@
 {
  "releases": [
   {
+   "version": "0.5.4",
+   "date": "2026-12-23",
+   "title": "Steadier shadows and smoother menus",
+   "app": [
+    "\"Set up your game\" no longer flashes up while the app is loading.",
+    "The button prompts picture in Settings fits narrow phones."
+   ],
+   "games": [
+    "Fixed shadows on floors and carpets flickering while you run indoors, such as at the desk in Phenac City's Pokémon Center. Both games.",
+    "Moving through the in-game Settings no longer makes the game and its sound pause at each press.",
+    "Continue no longer lists an empty save left by a new game you never saved in. Your saves are untouched."
+   ]
+  },
+  {
    "version": "0.5.3",
    "date": "2026-12-23",
    "title": "Smoother running for your hero",

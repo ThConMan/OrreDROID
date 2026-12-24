@@ -393,7 +393,7 @@ static int list_saves(ColoCardSlot* out)
     int count = 0;
     const int loaded = game_loaded();
     for (int i = 0; i < n; i++)
-        if (all[i].has_save && (all[i].n != current || loaded)) out[count++] = all[i];
+        if (all[i].has_save && (all[i].n != current ? !all[i].never_saved : loaded)) out[count++] = all[i];
     qsort(out, (size_t)count, sizeof *out, by_newest);
     return count;
 }

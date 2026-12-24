@@ -272,3 +272,10 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
   .changelog-page .changelog-columns { display: block; }
   .changelog-page .changelog-column + .changelog-column { margin-top: 24px; }
 }
+
+/* Until the launcher knows whether the game is set up, nothing rather than its page for setting it up */
+.orre-phone #page-home:not(.ready-mode):not(.has-panel) :is(.intro, .setup-flow) { visibility: hidden; }
+
+/* The button prompts' preview: as wide as there is room for */
+.orre-phone .prompt-row span { width: auto; flex: 1 1 0; min-width: 0; }
+.orre-phone .prompt-row img { max-width: 50%; height: auto; flex: none; }

@@ -8,6 +8,7 @@ enum { COLO_CARD_SLOTS_MAX = 99 };
 typedef struct {
     int n;             /* slot number: 1 is card-a, N card-a-N */
     int has_save;      /* the game's save is on it */
+    int never_saved;   /* and it is only the file a new game makes: nobody has saved in it yet */
     long long saved;   /* when the save was last written (seconds since 1970), 0 without one */
     char trainer[48];  /* the launcher's summary of it (save-info.txt), or empty */
     char detail[160];

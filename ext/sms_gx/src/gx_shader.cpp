@@ -194,7 +194,7 @@ static std::string genVS(const ShaderKey& k) {
          // viewport in EFB pixels, then to GL clip space over the whole EFB (row 0 = EFB top)
          "  gl_Position.x = ((u_vp[1].x - 342.0) * clip.w + u_vp[0].x * clip.x) * (2.0 / u_efb.x) - clip.w;\n"
          "  gl_Position.y = ((u_vp[1].y - 342.0) * clip.w + u_vp[0].y * clip.y) * (2.0 / u_efb.y) - clip.w;\n"
-         "  float zw = (u_vp[1].z + u_proj[1].w) * clip.w + u_vp[0].z * clip.z;\n"
+         "  float zw = u_vp[1].z * clip.w + u_vp[0].z * clip.z + u_proj[1].w * max(clip.w - u_vp[0].w, 0.0);\n"
          "  gl_Position.z = zw * (2.0 / 16777215.0) - clip.w;\n"
          "  gl_Position.w = clip.w;\n";
     if (k.clip) s += "  gl_ClipDistance[0] = clip.z + clip.w;\n  gl_ClipDistance[1] = -clip.z;\n";

@@ -287,9 +287,20 @@ static void draw(int pic_w, int pic_h)
         c.w = w; c.h = h;
         if (!c.px) { c.w = c.h = 0; return; }
     }
-    memset(c.px, 0, (size_t)w * h * 4);
-    round_rect(&c, 0, 0, w, h, 16 * u, C_BORDER, NULL);
-    round_rect(&c, 1.5f * u, 1.5f * u, w - 1.5f * u, h - 1.5f * u, 15 * u, C_PANEL_TOP, &C_PANEL_BOTTOM);
+    /* the bare panel is kept: on a phone's screen it takes most of the drawing, long enough at each press for the sound
+     * and the picture to stop a moment */
+    static Canvas bare;
+    const size_t size = (size_t)w * h * 4;
+    const int same = bare.px && bare.w == w && bare.h == h;
+    if (same) memcpy(c.px, bare.px, size);
+    else {
+        memset(c.px, 0, size);
+        round_rect(&c, 0, 0, w, h, 16 * u, C_BORDER, NULL);
+        round_rect(&c, 1.5f * u, 1.5f * u, w - 1.5f * u, h - 1.5f * u, 15 * u, C_PANEL_TOP, &C_PANEL_BOTTOM);
+        free(bare.px);
+        bare = (Canvas){malloc(size), w, h};
+        if (bare.px) memcpy(bare.px, c.px, size);
+    }
 
     text(&c, pad, 60 * u, 32 * u, C_TITLE, 0, "Settings");
 
