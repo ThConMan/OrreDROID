@@ -1,6 +1,6 @@
 /* The in-game Settings screen, for Colosseum and XD alike: the field menu's SETTINGS opens it (Colosseum:
- * host/saveanywhere.c; XD: host/xd/fieldmenu.c), and it shows the options of host/settings.c on three pages, Display,
- * Graphics and Sound, changing each at once.
+ * host/saveanywhere.c; XD: host/xd/fieldmenu.c), and it shows the options of host/settings.c on five pages, Display,
+ * Graphics, Sound, Co-op and Cheats, changing each at once.
  *
  * It is the port's own screen, not the game's: drawn here into a picture with the Inter typeface the HD text uses (ext/inter,
  * built in: host/hdfont.c), and shown over the game's picture, dimmed, by the renderer (GXPC_GamePanel, ext/sms_gx's
@@ -11,6 +11,7 @@
  * keyboard, any controller and the GameCube adapter all work): up and down pick a row, left and right change it, A
  * changes it too (the next value, or a switch over), L and R turn the page, and B or START closes it. While it is open,
  * and until its buttons are let go after it closes, the game sees an idle controller (and L + R is not fast-forward).
+ * A finger works it too (host/touch.c): a tap turns the page, changes a row or goes back, and a drag scrolls the rows.
  * The game waits meanwhile, in the field menu's event: the world stands still, the music plays on (so the volumes can be
  * heard as they change).
  *
@@ -25,9 +26,12 @@
 #include <string.h>
 
 #include "panelkit.h"
+#include "touch.h"
 extern u32 VIGetRetraceCount(void);
 void GXPC_GamePanel(const u8* rgba, int width, int height, u32 dim);   /* sms_gx: gx_game_panel.cpp */
 void GXPC_GamePanelSize(int* w, int* h);
+int GXPC_GamePanelAt(int* x, int* y, int* w, int* h);
+void GXPC_WindowSize(int* w, int* h);
 void GXPC_GamePanelTop(int y);
 void GXPC_GamePanelLeft(int x);
 void GXPC_SettingsMenuOpen(int open);
@@ -63,6 +67,15 @@ static const char* note;   /* a line in place of the hint for a while */
 static char note_buf[160];
 static u32 note_until;
 static u32 signature, signature_at;
+
+/* ---- a finger ---- */
+/* where things are in the picture as last drawn, in its pixels */
+static struct { float u; int w, h; float tab[COLO_SETTINGS_PAGES][2], back[2]; } drawn;
+static struct { int down; float x, y, row_y; int moved; } finger;   /* the one on the screen */
+/* what it did, for the game's thread (colo_settings_pad_ex) to carry out */
+static volatile int tapped, scrolled;
+static float tap_x, tap_y, tap_from_y;
+enum { ROWS_TOP = 152 };
 
 /* ---- drawing ---- */
 
@@ -311,6 +324,7 @@ static void draw(int pic_w, int pic_h)
     for (int p = 0; p < COLO_SETTINGS_PAGES; p++) {
         const char* name = colo_settings_page_name(p);
         const float tw = text_width(name, 18 * u) + 36 * u;
+        drawn.tab[p][0] = x; drawn.tab[p][1] = x + tw;
         if (p == page) round_rect(&c, x, tab_y0, x + tw, tab_y1, (tab_y1 - tab_y0) / 2, C_ACCENT, NULL);
         text(&c, x + tw / 2, tab_base, 18 * u, p == page ? C_WHITE : C_DIM, 1, name);
         x += tw + 6 * u;
@@ -320,8 +334,10 @@ static void draw(int pic_w, int pic_h)
 
     /* the rows */
     const int n = row_count();
-    const float rows_top = 152 * u, rh = ROW_H * u;
-    if (n == 0) text(&c, pad + 6 * u, rows_top + 30 * u, 18 * u, C_DIM, 0, "Nothing here can be changed on this computer.");
+    const float rows_top = ROWS_TOP * u, rh = ROW_H * u;
+    drawn.u = u; drawn.w = w; drawn.h = h;
+    if (n == 0) text(&c, pad + 6 * u, rows_top + 30 * u, 18 * u, C_DIM, 0,
+                     page == COLO_SETTINGS_CHEATS ? "Cheats are off while you play in someone else's game." : "Nothing here can be changed now.");
     for (int i = first[page]; i < n && i < first[page] + VISIBLE_ROWS; i++)
         draw_row(&c, u, w, pad, rows_top + (i - first[page]) * rh, colo_settings_row(page, i), i == sel[page]);
     if (first[page] > 0) arrow(&c, w / 2.0f, rows_top - 3 * u, 12 * u, -2, C_ARROW);
@@ -348,8 +364,10 @@ static void draw(int pic_w, int pic_h)
     x += badge(&c, x, foot, u, "A", C_BADGE_A) + 8 * u;
     text(&c, x, foot, 16 * u, C_HINT, 0, a_verb);
     x += text_width(a_verb, 16 * u) + 24 * u;
+    drawn.back[0] = x - 12 * u;
     x += badge(&c, x, foot, u, "B", C_BADGE_B) + 8 * u;
     text(&c, x, foot, 16 * u, C_HINT, 0, "Back");
+    drawn.back[1] = x + text_width("Back", 16 * u) + 12 * u;
     const char* foot_right = page == COLO_SETTINGS_COOP ? "Your save stays live while you host."
         : colo_settings_kept() ? "Changes are kept for next time." : "Changes last until the game closes.";
     text(&c, w - pad, foot, 15 * u, C_DIM, 2, foot_right);
@@ -403,6 +421,9 @@ static void trigger_action(void)
         snprintf(note_buf, sizeof note_buf, "Copied %s to your clipboard.", colo_netcoop_code());
         note = note_buf;
         note_until = VIGetRetraceCount() + NOTE_RETRACES;
+    } else if (ok && !strncmp(r->s->id, "cheat", 5)) {
+        note = !strcmp(r->s->id, "cheatHeal") ? "Your party will be healed when you close the menus." : "Every cheat is off.";
+        note_until = VIGetRetraceCount() + NOTE_RETRACES;
     } else if (!ok) {
         const char* err = colo_netcoop_error();
         if (err && err[0]) {
@@ -442,6 +463,7 @@ static void change(int delta, int wrap_around)
 static void close_screen(void)
 {
     open_ = 0;
+    finger.down = tapped = scrolled = 0;
     draining = 1;
     note = NULL;
     shortcut_shown = 0;
@@ -457,6 +479,7 @@ void colo_settings_open(void)
 {
     if (open_) return;
     open_ = 1;
+    finger.down = tapped = scrolled = 0;
     draining = 0;
     fresh_open = 1;
     shortcut_shown = 0;
@@ -494,6 +517,89 @@ void colo_settings_pause_menu(int open)
 int colo_settings_pause_menu_open(void) { return pause_menu && !open_; }
 
 int colo_settings_is_open(void) { return open_; }
+
+int colo_settings_finger(int what, float x, float y)
+{
+    int px, py, pw, ph, ww = 0, wh = 0;
+    if (what < 0 || !open_ || !drawn.w || !GXPC_GamePanelAt(&px, &py, &pw, &ph)) { finger.down = 0; return 0; }
+    GXPC_WindowSize(&ww, &wh);
+    x = x * (float)ww - (float)px; y = y * (float)wh - (float)py;
+    if (what == TOUCH_DOWN) {
+        if (finger.down || x < 0 || y < 0 || x >= (float)pw || y >= (float)ph) return 0;
+        finger.down = 1; finger.moved = 0;
+        finger.x = x; finger.y = finger.row_y = y;
+        return 1;
+    }
+    if (!finger.down) return 0;
+    const float rh = ROW_H * drawn.u;
+    if (what == TOUCH_MOVE) {
+        if (fabsf(y - finger.y) > rh * 0.5f) finger.moved = 1;
+        while (finger.moved && y - finger.row_y >= rh) { finger.row_y += rh; scrolled--; }
+        while (finger.moved && y - finger.row_y <= -rh) { finger.row_y -= rh; scrolled++; }
+        return 1;
+    }
+    finger.down = 0;
+    if (!finger.moved) { tap_x = x; tap_y = y; tap_from_y = finger.y; tapped = 1; }
+    return 1;
+}
+
+float colo_settings_behind(float x0, float y0, float x1, float y1)
+{
+    int px, py, pw, ph;
+    if (!open_ || x1 <= x0 || y1 <= y0 || !GXPC_GamePanelAt(&px, &py, &pw, &ph)) return 0;
+    const float w = fminf(x1, (float)(px + pw)) - fmaxf(x0, (float)px), h = fminf(y1, (float)(py + ph)) - fmaxf(y0, (float)py);
+    return w > 0 && h > 0 ? w * h / ((x1 - x0) * (y1 - y0)) : 0;
+}
+
+static void turn_to(int p)
+{
+    if (p == page) return;
+    page = p;
+    note = NULL;
+    keep_visible();
+    dirty = 1;
+}
+
+static void scroll_rows(int by)
+{
+    const int most = row_count() - VISIBLE_ROWS, was = first[page];
+    int to = was + by;
+    if (to > most) to = most;
+    if (to < 0) to = 0;
+    if (to == was) return;
+    first[page] = to;
+    if (sel[page] < to) sel[page] = to;   /* the picked row stays in view */
+    if (sel[page] >= to + VISIBLE_ROWS) sel[page] = to + VISIBLE_ROWS - 1;
+    note = NULL;
+    dirty = 1;
+}
+
+/* a tap on the picture; 1: it was Back */
+static int tap(float x, float y, float from_y)
+{
+    const float u = drawn.u, top = ROWS_TOP * u, rh = ROW_H * u, right = (float)drawn.w - 36 * u;
+    if (from_y < 140 * u) {
+        for (int p = 0; p < COLO_SETTINGS_PAGES; p++)
+            if (y >= 72 * u && x >= drawn.tab[p][0] - 3 * u && x < drawn.tab[p][1] + 3 * u) turn_to(p);
+        return 0;
+    }
+    if (from_y >= (float)drawn.h - 60 * u) return x >= drawn.back[0] && x < drawn.back[1];
+    if (from_y < top) { scroll_rows(-1); return 0; }
+    const int at = (int)((from_y - top) / rh);
+    if (at >= VISIBLE_ROWS) { if (at == VISIBLE_ROWS) scroll_rows(1); return 0; }
+    const int i = first[page] + at;
+    const ColoSettingRow* r = i < row_count() ? colo_settings_row(page, i) : NULL;
+    if (!r) return 0;
+    if (sel[page] != i) { sel[page] = i; note = NULL; dirty = 1; }
+    /* its right side changes it; a switch, all of it; the name of another only picks it, for its hint */
+    if (r->kind == COLO_ROW_SWITCH && r->s->count() == 2) change(1, 1);
+    else if (r->kind == COLO_ROW_ACTION) { if (x >= right - 180 * u) trigger_action(); }
+    else if (r->kind == COLO_ROW_SLIDER) {
+        const float x0 = right - 250 * u, x1 = right - 60 * u, t = clamp01((x - x0) / (x1 - x0));
+        if (x >= x0 - 16 * u) change((int)lroundf(t * (float)(r->s->count() - 1)) - r->s->get(), 0);
+    } else if (x >= right - 262 * u) change(x < right - 125 * u ? -1 : 1, 0);
+    return 0;
+}
 
 int colo_settings_pad(u16 buttons, int sx, int sy)
 {
@@ -575,6 +681,11 @@ int colo_settings_pad_ex(u16 buttons, int sx, int sy, int select_held)
             else if (r && r->kind != COLO_ROW_SLIDER) change(1, 1);
         }
         keep_visible();
+    }
+    if (scrolled) { const int by = scrolled; scrolled = 0; scroll_rows(by); }
+    if (tapped) {
+        tapped = 0;
+        if (!fresh_open && tap(tap_x, tap_y, tap_from_y)) { close_screen(); return 1; }
     }
     if (note && (s32)(now - note_until) >= 0) { note = NULL; dirty = 1; }
 

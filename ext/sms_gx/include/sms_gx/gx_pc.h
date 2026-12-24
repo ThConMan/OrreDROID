@@ -378,6 +378,8 @@ void GXPC_GBAState(int socket, int state, const char* caption);
 // thread; only a window shows it (and SMS_WINDOW_SHOTS), not SMS_SHOTS or the XFB dumps.
 void GXPC_GamePanel(const uint8_t* rgba, int width, int height, uint32_t dim);
 void GXPC_GamePanelSize(int* w, int* h);
+// Where the panel was last shown, in the window's pixels (GXPC_WindowSize): 1, or 0 while none is.
+int GXPC_GamePanelAt(int* x, int* y, int* w, int* h);
 // The window's own size. GXPC_SetPictureArea: where the picture goes in a window of that size, {left, top, width, height}
 // in its pixels, with GXPC_GamePanel's panels on the part of it that shows (a phone's picture that the player moved or
 // sized, or a phone held upright, its controls underneath). `fit` is the area the picture's own shape is fitted into

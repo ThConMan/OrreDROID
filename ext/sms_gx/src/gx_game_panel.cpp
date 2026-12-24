@@ -31,6 +31,8 @@ gx::PictureArea s_fit{}, s_area{};  // GXPC_SetPictureArea's
 int s_areaWinW = 0, s_areaWinH = 0;  // the window they are for; 0: none
 std::atomic<int> s_top{-1};    // the panel's top in the window; below 0: centred
 std::atomic<int> s_left{-1};   // the panel's left in the window; below 0: centred
+int s_atX = 0, s_atY = 0;      // where it was last shown (s_lock)
+bool s_shown = false;
 
 }  // namespace
 
@@ -40,6 +42,7 @@ extern "C" void GXPC_GamePanel(const uint8_t* rgba, int width, int height, uint3
     if (!rgba || width <= 0 || height <= 0) {
         s_px.clear();
         s_w = s_h = 0;
+        s_shown = false;
     } else {
         s_px.assign(rgba, rgba + size_t(width) * height * 4);
         s_w = width;
@@ -54,6 +57,13 @@ extern "C" void GXPC_GamePanelLeft(int x) { s_left = x; }
 extern "C" void GXPC_GamePanelSize(int* w, int* h) {
     if (w) *w = s_picW.load();
     if (h) *h = s_picH.load();
+}
+
+extern "C" int GXPC_GamePanelAt(int* x, int* y, int* w, int* h) {
+    std::lock_guard<std::mutex> lock(s_lock);
+    if (!s_shown) return 0;
+    *x = s_atX, *y = s_atY, *w = s_w, *h = s_h;
+    return 1;
 }
 
 extern "C" void GXPC_WindowSize(int* w, int* h) {
@@ -114,9 +124,10 @@ void gamePanelRender(int winW, int winH) {
     }
     const int top = s_top.load();
     const int left = s_left.load();
-    drawOverlayPanel(OVERLAY_GAME_PANEL, s_fresh ? s_px.data() : nullptr, s_w, s_h,
-                     left >= 0 ? px + left : px + (pw - s_w) / 2,
-                     top >= 0 ? py + top : py + (ph - s_h) / 2, 1, winW, winH);
+    s_atX = left >= 0 ? px + left : px + (pw - s_w) / 2;
+    s_atY = top >= 0 ? py + top : py + (ph - s_h) / 2;
+    s_shown = true;
+    drawOverlayPanel(OVERLAY_GAME_PANEL, s_fresh ? s_px.data() : nullptr, s_w, s_h, s_atX, s_atY, 1, winW, winH);
     s_fresh = false;
 }
 

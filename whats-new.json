@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "version": "0.5.5",
+   "date": "2026-12-24",
+   "title": "A cheat menu you can tap",
+   "app": [],
+   "games": [
+    "New Cheats page: open the START menu, choose SETTINGS, then Cheats. It has walk speed, faster purification, EXP and money multipliers, infinite HP and PP, one-hit KO, always catch, snag any Pokémon, shiny Shadow Pokémon and Heal party. Both games.",
+    "Cheats start off, stay as you set them until you change them, and never work in online battles.",
+    "You can now tap and drag in the in-game Settings instead of using the buttons. Controllers work there as before."
+   ]
+  },
+  {
    "version": "0.5.4",
    "date": "2026-12-23",
    "title": "Steadier shadows and smoother menus",

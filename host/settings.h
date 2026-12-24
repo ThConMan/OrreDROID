@@ -19,9 +19,13 @@ int colo_settings_pause_menu_open(void);
  * buttons and stick, and returns 1: the game then sees an idle controller */
 int colo_settings_pad(u16 buttons, int stick_x, int stick_y);
 int colo_settings_pad_ex(u16 buttons, int stick_x, int stick_y, int select_held);
+/* a finger on the window (host/touch.h's TOUCH_*, and 0 to 1 across it from its top left): 1 when it is the screen's; -1: the fingers are gone */
+int colo_settings_finger(int what, float x, float y);
+/* how much of a box, in the window's pixels, the screen is behind while it is up: 0 to 1 */
+float colo_settings_behind(float x0, float y0, float x1, float y1);
 
 /* ---- the options (settings.c) ---- */
-enum { COLO_SETTINGS_DISPLAY, COLO_SETTINGS_GRAPHICS, COLO_SETTINGS_SOUND, COLO_SETTINGS_COOP, COLO_SETTINGS_PAGES };
+enum { COLO_SETTINGS_DISPLAY, COLO_SETTINGS_GRAPHICS, COLO_SETTINGS_SOUND, COLO_SETTINGS_COOP, COLO_SETTINGS_CHEATS, COLO_SETTINGS_PAGES };
 enum { COLO_ROW_LIST, COLO_ROW_SWITCH, COLO_ROW_SLIDER, COLO_ROW_ACTION };
 
 typedef struct {

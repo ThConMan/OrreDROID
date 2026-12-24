@@ -193,6 +193,7 @@ GXPC_GBAScreen
 GXPC_GBAState
 GXPC_GameInputBlocked
 GXPC_GamePanel
+GXPC_GamePanelAt
 GXPC_GamePanelLeft
 GXPC_GamePanelSize
 GXPC_GamePanelTop

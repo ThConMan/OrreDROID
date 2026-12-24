@@ -241,6 +241,40 @@ static const PortSetting follow_setting = {
     "pokemonFollow", 0, 0, "", "", 0, NULL, follow_count, follow_name, follow_get, follow_set
 };
 
+/* ---- the cheats (host/cheats.c, the F9 menu's), which keep themselves ---- */
+#include "cheats.h"
+#include "port_include/port_cheats.h"
+extern int colo_netcoop_guest(void);
+/* a joined story's cheats are its host's */
+static int cheat_avail(void) { return port_cheat_usable(0) && !colo_netcoop_guest(); }
+#define CHEAT_SETTING(ID) \
+    static int count_##ID(void) { return port_cheat_row(CHEAT_##ID)->count; } \
+    static const char* name_##ID(int value) { return !value ? "Off" : count_##ID() == 2 ? "On" : port_cheat_row(CHEAT_##ID)->names[value]; } \
+    static int get_##ID(void) { return port_cheat_get(CHEAT_##ID); } \
+    static int set_##ID(int value) { port_cheat_set(CHEAT_##ID, value); return port_cheat_get(CHEAT_##ID) == value; }
+CHEAT_SETTING(WALK) CHEAT_SETTING(PURIFY) CHEAT_SETTING(EXP) CHEAT_SETTING(MONEY) CHEAT_SETTING(HP) CHEAT_SETTING(OHKO)
+CHEAT_SETTING(PP) CHEAT_SETTING(SNAG) CHEAT_SETTING(SNAG_ANY) CHEAT_SETTING(SHINY)
+static int button_count(void) { return 1; }
+static int button_get(void) { return 0; }
+static const char* heal_name(int value) { (void)value; return "Heal"; }
+static int heal_set(int value) { (void)value; port_cheat_press(CHEAT_HEAL); return 1; }
+static const char* clear_name(int value) { (void)value; return "Turn off"; }
+static int clear_set(int value)
+{
+    (void)value;
+    for (int i = 0; i < CHEAT_COUNT; i++) if (port_cheat_get(i)) port_cheat_set(i, 0);
+    return 1;
+}
+#define CHEAT_ROW(ID, KEY) {KEY, 0, 0, "", "", 0, cheat_avail, count_##ID, name_##ID, get_##ID, set_##ID}
+static const PortSetting cheat_settings[] = {
+    CHEAT_ROW(WALK, "cheatWalk"), CHEAT_ROW(PURIFY, "cheatPurify"), CHEAT_ROW(EXP, "cheatExp"), CHEAT_ROW(MONEY, "cheatMoney"),
+    CHEAT_ROW(HP, "cheatHp"), CHEAT_ROW(OHKO, "cheatOhko"), CHEAT_ROW(PP, "cheatPp"), CHEAT_ROW(SNAG, "cheatSnag"),
+    CHEAT_ROW(SNAG_ANY, "cheatSnagAny"), CHEAT_ROW(SHINY, "cheatShiny"),
+    {"cheatHeal", 0, 0, "", "", 0, cheat_avail, button_count, heal_name, button_get, heal_set},
+    {"cheatsOff", 0, 0, "", "", 0, cheat_avail, button_count, clear_name, button_get, clear_set},
+};
+enum { CHEAT_SETTINGS = sizeof cheat_settings / sizeof cheat_settings[0] };
+
 /* ---- the rows ---- */
 
 static const struct {
@@ -296,6 +330,18 @@ static const struct {
      "List your co-op room in the launcher's public lobby so anyone on the same game and version can join.", COLO_ROW_SWITCH},
     {COLO_SETTINGS_COOP, "coopCode", "Co-op code",
      "Press A to copy this code to your clipboard and send it to a friend to join from the launcher.", COLO_ROW_ACTION},
+    {COLO_SETTINGS_CHEATS, "cheatWalk", "Walk speed", "You walk and run this much faster.", COLO_ROW_LIST},
+    {COLO_SETTINGS_CHEATS, "cheatPurify", "Faster purification", "A Shadow Pokémon's heart gauge opens this many times as fast.", COLO_ROW_LIST},
+    {COLO_SETTINGS_CHEATS, "cheatExp", "EXP multiplier", "Battles give this many times the EXP. Points.", COLO_ROW_LIST},
+    {COLO_SETTINGS_CHEATS, "cheatMoney", "Money multiplier", "Winning a battle pays this many times as much.", COLO_ROW_LIST},
+    {COLO_SETTINGS_CHEATS, "cheatHp", "Infinite HP", "Your Pokémon lose no HP.", COLO_ROW_SWITCH},
+    {COLO_SETTINGS_CHEATS, "cheatOhko", "One-hit KO", "Any damaging hit by your Pokémon knocks out its target.", COLO_ROW_SWITCH},
+    {COLO_SETTINGS_CHEATS, "cheatPp", "Infinite PP", "Your Pokémon's moves use no PP.", COLO_ROW_SWITCH},
+    {COLO_SETTINGS_CHEATS, "cheatSnag", "Always catch", "Every ball you throw catches.", COLO_ROW_SWITCH},
+    {COLO_SETTINGS_CHEATS, "cheatSnagAny", "Snag any Pokémon", "Snag trainers' ordinary Pokémon, not only Shadow Pokémon.", COLO_ROW_SWITCH},
+    {COLO_SETTINGS_CHEATS, "cheatShiny", "Shiny Shadow Pokémon", "Shadow Pokémon you haven't snagged yet are shiny. That stays in your save.", COLO_ROW_SWITCH},
+    {COLO_SETTINGS_CHEATS, "cheatHeal", "Heal party", "Heals your party when you close the menus.", COLO_ROW_ACTION},
+    {COLO_SETTINGS_CHEATS, "cheatsOff", "All cheats", "Turns every cheat off.", COLO_ROW_ACTION},
 };
 enum { DEFS = sizeof defs / sizeof defs[0] };
 
@@ -318,6 +364,8 @@ static const PortSetting* find(const char* id)
     if (!strcmp(follow_setting.id, id)) return &follow_setting;
     for (int i = 0; i < 3; i++)
         if (!strcmp(coop_settings[i].id, id)) return &coop_settings[i];
+    for (int i = 0; i < CHEAT_SETTINGS; i++)
+        if (!strcmp(cheat_settings[i].id, id)) return &cheat_settings[i];
     return NULL;
 }
 
@@ -342,7 +390,7 @@ static int shown(int i)
 
 const char* colo_settings_page_name(int page)
 {
-    static const char* const names[COLO_SETTINGS_PAGES] = {"Display", "Graphics", "Sound", "Co-op"};
+    static const char* const names[COLO_SETTINGS_PAGES] = {"Display", "Graphics", "Sound", "Co-op", "Cheats"};
     return (unsigned)page < COLO_SETTINGS_PAGES ? names[page] : "";
 }
 
@@ -423,6 +471,6 @@ int colo_settings_set(const ColoSettingRow* row, int value)
     /* the value now in force (the renderer can list a value again in another place, or round it) */
     const char* name = s->valueName(s->get());
     colo_log("settings: %s %s\n", row->label, name);
-    if (row->kind != COLO_ROW_ACTION && strncmp(s->id, "coop", 4)) keep(s->id, name);
+    if (row->kind != COLO_ROW_ACTION && strncmp(s->id, "coop", 4) && strncmp(s->id, "cheat", 5)) keep(s->id, name);
     return 1;
 }

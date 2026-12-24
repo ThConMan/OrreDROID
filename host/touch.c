@@ -31,6 +31,7 @@
  *
  * COLO_TOUCH_TEST=read:what:finger:x:y,... plays touches (what: d, m or u), counted in controller reads. */
 #include "touch.h"
+#include "settings.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,7 +144,7 @@ static float picture_end(void)
 }
 
 /* ---- fingers ---- */
-enum { NOTHING = -1, SLIDING = -2, SCREEN = -3, TOOLBAR = -4, TOOL = -100 };   /* TOOL - n: the toolbar's button n */
+enum { NOTHING = -1, SLIDING = -2, SCREEN = -3, TOOLBAR = -4, SETTINGS = -6, TOOL = -100 };   /* TOOL - n: the toolbar's button n */
 typedef struct { long long id; int used, on; float x, y, from_x, from_y; int reads; } Finger;   /* reads: since it pressed */
 static Finger fingers[10];
 static u16 tapped;             /* pressed since the last read, however briefly */
@@ -780,13 +781,19 @@ static void use_tool(int n)
 
 /* ---------------------------------------------------------------- fingers */
 
+/* a control over the Settings screen, more than a little: put away while that is up, as it would take the taps meant for it */
+static int over_settings(int c)
+{
+    return !editing && colo_settings_behind(mid_x(c) - half_w(c), mid_y(c) - half_h(c), mid_x(c) + half_w(c), mid_y(c) + half_h(c)) > 0.25f;
+}
+
 /* the control at a point, the nearest where they overlap; reach: how far past its edge still counts, in halves of it */
 static int control_at(float x, float y, int buttons_only, float reach)
 {
     int best = NOTHING;
     float nearest = 1 + reach;
     for (int c = 0; c < CONTROLS; c++) {
-        if (!there(c) || (!editing && (!places[c].shown || c == STATS || c == SAVED)) || (buttons_only && !is_button(c))) continue;
+        if (!there(c) || (!editing && (!places[c].shown || c == STATS || c == SAVED)) || (buttons_only && !is_button(c)) || over_settings(c)) continue;
         const float dx = fabsf(x - mid_x(c)) / half_w(c), dy = fabsf(y - mid_y(c)) / half_h(c);
         const float d = wide(c) != 1 ? fmaxf(dx, dy) : hypotf(dx, dy);
         if (d < nearest) { nearest = d; best = c; }
@@ -907,6 +914,7 @@ void colo_touch_finger(int what, long long id, float x, float y)
         if (!f) f = spare;
         if (!f) return;
         *f = (Finger){id, 1, NOTHING, x * (float)win_w, y * (float)win_h, 0, 0, 0};
+        if (!editing && colo_settings_finger(what, x, y)) { f->on = SETTINGS; return; }
         if (away) { away = 0; return; }   /* this touch only brings them back */
         if (editing) { edit_down(f); return; }
         const int c = control_at(f->x, f->y, 0, 0.15f);
@@ -921,6 +929,11 @@ void colo_touch_finger(int what, long long id, float x, float y)
     }
     if (!f) return;
     f->x = x * (float)win_w; f->y = y * (float)win_h;
+    if (f->on == SETTINGS) {
+        colo_settings_finger(what, x, y);
+        if (what == TOUCH_UP) f->used = 0;
+        return;
+    }
     if (what == TOUCH_MOVE) {
         if (editing) edit_move(f);
         else if (is_button(f->on) || f->on == SLIDING) {   /* a thumb rolled from one button onto another presses that one */
@@ -951,6 +964,7 @@ void colo_touch_finger(int what, long long id, float x, float y)
 void colo_touch_release(void)
 {
     if (editing) save_layout();
+    colo_settings_finger(-1, 0, 0);
     memset(fingers, 0, sizeof fingers);
     memset(down, 0, sizeof down);
     tapped = 0; tapped_pad = 0; pinch_from = 0;
@@ -1457,7 +1471,7 @@ void colo_touch_read(TouchPad* out, int controller_used)
     draw_edges();
     for (int c = 0; c < CONTROLS; c++) {
         if (c == STATS || c == SAVED) continue;
-        if (away || !there(c) || (!places[c].shown && !editing)) { hide(c); if (c <= CSTICK) hide(SLOT_KNOB + c); continue; }
+        if (away || !there(c) || (!places[c].shown && !editing) || over_settings(c)) { hide(c); if (c <= CSTICK) hide(SLOT_KNOB + c); continue; }
         draw_control(c, c == DPAD ? pad : c == EDIT || c == MENU ? held_by_finger(c) && !editing : down[c] || (out->buttons & kinds[c].bit) == kinds[c].bit);
         if (c <= CSTICK) draw_knob(c, SLOT_KNOB + c, c == STICK ? out->sx : out->cx, c == STICK ? out->sy : out->cy);
     }
