@@ -402,7 +402,7 @@ enum OverlaySlot {
     OVERLAY_GAME_PANEL_DIM = OVERLAY_GBA_TEXT + 4,  // the game's own picture over its own (gx_game_panel.cpp): the dimming
     OVERLAY_GAME_PANEL,                           // and the picture
     OVERLAY_TOUCH,  // touch controls (gx_touch_overlay.cpp): GXPC_TOUCH_PANELS slots
-    OVERLAY_SLOTS = OVERLAY_TOUCH + 33
+    OVERLAY_SLOTS = OVERLAY_TOUCH + 41
 };
 // Where GXPC_PresentXFB last put the game's picture in the window (from its top left).
 struct PresentRect { int x, y, w, h; };

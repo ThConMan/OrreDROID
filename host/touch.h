@@ -12,6 +12,7 @@ typedef struct {
 } TouchPad;
 
 enum { TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP };
+enum { TOUCH_KEY_WARP, TOUCH_KEY_UP, TOUCH_KEY_DOWN, TOUCH_KEY_OK, TOUCH_KEY_BACK };   /* colo_touch_key, for the renderer's menus */
 
 int colo_touch_on(void);
 /* a finger, across the window from its top left (0 to 1) */

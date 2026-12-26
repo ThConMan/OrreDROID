@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "version": "0.5.6",
+   "date": "2026-12-25",
+   "title": "A button for every hotkey",
+   "app": [],
+   "games": [
+    "Every hotkey can be a button. Tap EDIT, Add button, Hotkeys, then the one you want: pause menu, bag left and right, battle moves, fast forward, slow walk, warp, cheats, settings, stats, GBA screen, select or quit.",
+    "Too many buttons? Tap EDIT, then Fewer buttons. It leaves the stick, A, B, START and one button that switches tabs in your bag. All buttons brings the rest back.",
+    "You can add up to 16 buttons of your own, up from 8. Buttons you already added stay as they are."
+   ]
+  },
+  {
    "version": "0.5.5",
    "date": "2026-12-24",
    "title": "A cheat menu you can tap",

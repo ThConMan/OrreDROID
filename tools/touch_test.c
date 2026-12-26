@@ -33,6 +33,21 @@ void GXPC_TouchPanel(int slot, const u8* rgba, int w, int h, int x, int y)
 /* a game at 60 frames a second with a slow one now and then, on a warm phone */
 static float test_fps = 59.8f;
 int colo_fps(void) { return 60; }
+static int menu_up, online_now, settings_at = -1;   /* the warp menu, an online battle, and the settings page asked for */
+static char keys_sent[64];
+void colo_settings_open_page(int page) { settings_at = page; }
+int colo_settings_is_open(void) { return 0; }
+int colo_settings_finger(int what, float x, float y) { (void)what; (void)x; (void)y; return 0; }
+float colo_settings_behind(float x0, float y0, float x1, float y1) { (void)x0; (void)y0; (void)x1; (void)y1; return 0; }
+int GXPC_GameInputBlocked(void) { return menu_up; }
+int colo_online_enabled(void) { return online_now; }
+static int quick_on;
+void colo_quick_moves_turn_on(void) { quick_on = 1; }
+void colo_touch_key(int key, int down, int again)
+{
+    const size_t n = strlen(keys_sent);
+    if (n + 2 < sizeof keys_sent) snprintf(keys_sent + n, sizeof keys_sent - n, "%c%c", down ? again ? '*' : '+' : '-', "WUDAB"[key]);
+}
 static int pauses;
 static int left;
 void colo_autosave_leave(void) { left++; }
@@ -73,6 +88,7 @@ static void tap(int id, int c) { on(TOUCH_DOWN, id, c, 0, 0); on(TOUCH_UP, id, c
 static void tool(int n)
 {
     float bx, by, x, y, w, h;
+    if (picking >= 0 && n < PRESSES && (n >= PLAIN) != hot_page) tool(OTHER_PAGE);
     if (picking < 0 && !tool_box(n, &x, &y, &w, &h)) {   /* a tool of the first toolbar, as the player gets to it */
         if (n == BACK) return;
         tool(BACK);
@@ -241,7 +257,7 @@ int main(int argc, char** argv)
     pad(); CHECK(places[BUTTON_A].size > 0.1f && places[BUTTON_B].size <= 1 && places[BUTTON_B].x < 1 && opacity == 10 && places[EDIT].shown);
     remove(layout_path());
 
-    /* buttons of the player's own: one that presses A, one that presses L and R, up to eight, kept in the file */
+    /* buttons of the player's own: one that presses A, one that presses L and R, up to sixteen, kept in the file */
     opacity = 50; memset(places, 0, sizeof places); win_w = win_h = 0; pad();
     tap(1, EDIT); pad(); tap(1, BUTTON_A); tool(CHOOSE); CHECK(picking == NOTHING);   /* (only an added one's) */
     tool(ADD); CHECK(picking == ADDED);
@@ -285,10 +301,10 @@ int main(int argc, char** argv)
     tool(DONE);
     /* full, then removed */
     tap(1, EDIT);
-    for (int i = 0; i < 10; i++) { tool(ADD); if (picking < 0) break; tool(i); tool(PICKED); }
+    for (int i = 0; i < CONTROLS; i++) { tool(ADD); if (picking < 0) break; tool(i); if (picking >= 0) tool(PICKED); }
     for (int c = ADDED; c < CONTROLS; c++) CHECK(there(c));
     pad(); snprintf(name, sizeof name, "%s/full.ppm", dir); picture(name);
-    overlaps("with eight added buttons");
+    overlaps("with sixteen added buttons");
     for (int c = ADDED; c < CONTROLS; c++) { chosen = c; tool(HIDE); CHECK(!there(c)); }
     pad(); CHECK(!panels[ADDED].w);
     tool(DONE);
@@ -458,6 +474,71 @@ int main(int argc, char** argv)
     tool(RESET); tool(RESET); CHECK(!screen.set && !shown_set && !places[BUTTON_L].set && !places[STICK].colour);
     tool(UNDO); CHECK(shown_set && places[STICK].colour == 1);   /* even that */
     tool(RESET); tool(RESET); tool(DONE); remove(layout_path());
+
+    /* hot keys: each by its name, with what the game gets for it, kept in the file */
+    tap(1, EDIT); tool(ADD); CHECK(!hot_page); tool(OTHER_PAGE); CHECK(hot_page); pad(); snprintf(name, sizeof name, "%s/hot-keys.ppm", dir); picture(name);
+    tool(OTHER_PAGE); pad(); snprintf(name, sizeof name, "%s/hot-keys-other.ppm", dir); picture(name); tool(CANCEL);
+    static const struct { u32 bit; u16 want; int cx, cy; } hot[] = {{PREV_TAB, 1, 0, 0}, {NEXT_TAB, 2, 0, 0}, {GAME_MENU, 0x1000, 0, 0}, {QUICK_MOVES, 0x10, 0, 0},
+        {0x8000, 0x8000, 0, 0}, {TO_SETTINGS, 0, 0, 0}, {TO_CHEATS, 0, 0, 0}, {TO_WARP, 0, 0, 0}, {WALK, 0, 0, 0}, {RESET_GAME, 0x1600, 0, 0}, {0x4000, 0x4000, 0, 0}, {0x2000, 0x2000, 0, 0},
+        {C_UP, 0, 0, 100}, {C_DOWN, 0, 0, -100}, {C_LEFT, 0, -100, 0}, {TO_STATS, 0, 0, 0}};   /* sixteen at most, so no C_RIGHT */
+    for (int k = PLAIN; k < PRESSES; k++) { int in = 0; for (int i = 0; i < (int)(sizeof hot / sizeof *hot); i++) in |= hot[i].bit == presses[k].bit; CHECK(in); }
+    const int hots = sizeof hot / sizeof *hot;
+    for (int i = 0; i < hots; i++) {
+        tool(ADD);
+        for (int k = 0; k < PRESSES; k++) if (presses[k].bit == hot[i].bit) tool(k);
+        if (picking >= 0) tool(PICKED);
+        CHECK(picking < 0 && chosen == ADDED + i && kinds[ADDED + i].bit == hot[i].bit);
+    }
+    tool(BACK); overlaps("with every hot key"); tool(DONE); pad();
+    snprintf(name, sizeof name, "%s/hot-keys-all.ppm", dir); picture(name);
+    for (int c = ADDED; c < CONTROLS; c++) set_presses(c, 0);
+    memset(places, 0, sizeof places); win_w = win_h = 0; pad();
+    for (int i = 0; i < hots; i++) {
+        settings_at = -1; keys_sent[0] = 0;
+        const int stats_were = stats;
+        CHECK(kinds[ADDED + i].bit == hot[i].bit);
+        on(TOUCH_DOWN, 1, ADDED + i, 0, 0);
+        for (int k = 0; k < 3; k++) { t = pad(); CHECK(t.buttons == hot[i].want && t.cx == hot[i].cx && t.cy == hot[i].cy && t.active); }
+        CHECK(settings_at == (hot[i].bit == TO_SETTINGS ? COLO_SETTINGS_DISPLAY : hot[i].bit == TO_CHEATS ? COLO_SETTINGS_CHEATS : -1));
+        CHECK(quick_on == (i >= 3));
+        CHECK((stats != stats_were) == (hot[i].bit == TO_STATS));
+        CHECK(!strcmp(keys_sent, hot[i].bit == TO_WARP ? "+W-W" : ""));
+        on(TOUCH_UP, 1, ADDED + i, 0, 0); t = pad(); CHECK(!t.buttons && !t.cx && !t.cy);
+    }
+    /* not in an online battle; walking slowly is half the stick */
+    online_now = 1; settings_at = -1; keys_sent[0] = 0;
+    tap(1, ADDED + 5); tap(1, ADDED + 6); tap(1, ADDED + 7); pad(); CHECK(settings_at == -1 && !*keys_sent); online_now = 0;
+    on(TOUCH_DOWN, 1, STICK, 0, 0); on(TOUCH_MOVE, 1, STICK, 3, 0); t = pad(); CHECK(t.sx == 100);
+    on(TOUCH_DOWN, 2, ADDED + 8, 0, 0); t = pad(); CHECK(t.sx == 50);
+    on(TOUCH_UP, 2, ADDED + 8, 0, 0); on(TOUCH_UP, 1, STICK, 0, 0); pad(); pad();
+    /* the warp menu gets keys, the game nothing, not even the press that closes it */
+    menu_up = 1; keys_sent[0] = 0;
+    on(TOUCH_DOWN, 1, STICK, 0, 0); on(TOUCH_MOVE, 1, STICK, 0, 3);
+    for (int i = 0; i < 31; i++) { t = pad(); CHECK(!t.sy); }
+    on(TOUCH_UP, 1, STICK, 0, 0); pad(); CHECK(!strcmp(keys_sent, "+D*D*D-D"));
+    keys_sent[0] = 0; on(TOUCH_DOWN, 1, BUTTON_B, 0, 0); t = pad(); CHECK(!t.buttons); menu_up = 0;
+    t = pad(); CHECK(!t.buttons); t = pad(); CHECK(!t.buttons && !strcmp(keys_sent, "+B-B"));
+    on(TOUCH_UP, 1, BUTTON_B, 0, 0); pad(); tap(1, BUTTON_B); t = pad(); CHECK(t.buttons == 0x200); pad();
+    tap(1, EDIT); tool(RESET); tool(RESET); tool(DONE); remove(layout_path());
+
+    /* fewer buttons, and all again, each way the phone is held */
+    for (int i = 0; i < 2; i++) {
+        if (i) { putenv((char*)uprights[0].safe); tw = uprights[0].w; th = uprights[0].h; } else { tw = 2556; th = 1179; }
+        for (int c = ADDED; c < CONTROLS; c++) set_presses(c, 0);
+        memset(places, 0, sizeof places); win_w = win_h = 0; remove(layout_path()); pad();
+        tap(1, EDIT); tool(FEWER); tool(DONE); pad();
+        CHECK(few() && kinds[ADDED].bit == NEXT_TAB && places[STICK].shown && places[BUTTON_A].shown && places[BUTTON_B].shown && places[BUTTON_START].shown && places[EDIT].shown && places[MENU].shown);
+        for (int c = 0; c < CONTROLS; c++) if (is_extra(c)) CHECK(!places[c].shown && !panels[c].w);
+        for (int a = 0; a < CONTROLS; a++) for (int b = a + 1; b < CONTROLS; b++)
+            if (there(a) && there(b) && places[a].shown && places[b].shown) CHECK(fabsf(mid_x(a) - mid_x(b)) > half_w(a) + half_w(b) - 1 || fabsf(mid_y(a) - mid_y(b)) > half_h(a) + half_h(b) - 1 || (kinds[a].wide == 1 && kinds[b].wide == 1));
+        snprintf(name, sizeof name, "%s/few-%d.ppm", dir, i); picture(name);
+        tap(1, ADDED); t = pad(); CHECK(t.buttons == PAD_RIGHT); pad();
+        for (int c = ADDED; c < CONTROLS; c++) set_presses(c, 0);
+        memset(places, 0, sizeof places); win_w = win_h = 0; pad(); CHECK(few() && there(ADDED));
+        tap(1, EDIT); tool(FEWER); CHECK(!few() && !there(ADDED) && places[BUTTON_Y].shown); overlaps("all buttons again");
+        tool(UNDO); CHECK(few() && there(ADDED)); tool(DONE); remove(layout_path());
+    }
+    tw = 2556; th = 1179; memset(places, 0, sizeof places); win_w = win_h = 0; for (int c = ADDED; c < CONTROLS; c++) set_presses(c, 0); pad(); remove(layout_path());
 
     /* a broken line does no harm */
     f = fopen(layout_path(), "w");

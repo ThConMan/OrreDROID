@@ -3,8 +3,8 @@
  * On by default on an iPhone. COLO_TOUCH=1 turns them on elsewhere, where the mouse is a finger (for testing);
  * COLO_TOUCH=0 turns them off. Using a real controller puts them away, and a touch brings them back.
  *
- * EDIT opens the editor. Nothing picked: add up to eight buttons that press what the player picks (one of the
- * controller's, or several at once), how strongly the controls show, whether a press is felt, whether the Control Stick
+ * EDIT opens the editor. Nothing picked: add up to sixteen buttons that do what the player picks (a hotkey by what it does,
+ * one of the controller's buttons, or several at once), leave only the few buttons the games need, how strongly the controls show, whether a press is felt, whether the Control Stick
  * starts wherever the thumb lands, and the live stats: the frame rate alone, or with the frame times, the memory, and the
  * phone's heat and battery, in a box that moves and sizes as a control does (and presses nothing); COLO_STATS=1 starts with
  * them all. A control picked (tapped): drag it to move it, pinch (or Smaller and Bigger) to size it, make it wider or
@@ -23,7 +23,7 @@
  *   A = 0.80 0.60 0.20 on   the middle, across and down the screen (0 to 1), the height as a part of the screen's, on or off;
  *                           then any of: rapid (pressed over and over while held) or stays (down until the next tap),
  *                           wide=1.50 (times as wide), colour=red, strength=80 (percent; 0: it works but isn't seen)
- *   ADD L+R = 0.50 0.50 0.14 on   a button of the player's own
+ *   ADD L+R = 0.50 0.50 0.14 on   a button of the player's own; a hotkey by its name: ADD NEXT_TAB = ...
  *
  * A phone held upright has the game's picture at the top, as wide as the screen, and the controls under it in places of
  * their own, kept in touch-vertical.txt (COLO_TOUCH_LAYOUT's path with -vertical before its ending). They make room for a
@@ -53,15 +53,19 @@ typedef struct { float fps, frame_ms, worst_ms, gpu_ms; int width, height; } Liv
 extern void GXPC_LiveStats(Live* out);
 extern int GXPC_FrameTimes(float* ms, int most);
 extern int colo_fps(void);   /* past 120: no limit */
+extern int GXPC_GameInputBlocked(void);   /* the warp or cheat menu is up */
+extern int colo_online_enabled(void);
+extern void colo_quick_moves_turn_on(void);
+extern void colo_touch_key(int key, int down, int again);   /* pad.cpp */
 extern int colo_hdfont_text(const char* utf8, float height, u8* out, int w, int h, int max_w);
 
-enum { STICK, CSTICK, DPAD, BUTTON_A, BUTTON_B, BUTTON_X, BUTTON_Y, BUTTON_Z, BUTTON_L, BUTTON_R, BUTTON_START, FAST, EDIT, MENU, STATS, SAVED, ADDED, CONTROLS = ADDED + 8 };
+enum { STICK, CSTICK, DPAD, BUTTON_A, BUTTON_B, BUTTON_X, BUTTON_Y, BUTTON_Z, BUTTON_L, BUTTON_R, BUTTON_START, FAST, EDIT, MENU, STATS, SAVED, ADDED, CONTROLS = ADDED + 16 };
 enum { SLOT_KNOB = CONTROLS, SLOT_CKNOB, SLOT_NOTE, SLOT_EDGE, SLOT_BAR = SLOT_EDGE + 4, SLOTS };   /* the renderer's panels: the controls, then these */
 enum { PAD_LEFT = 1, PAD_RIGHT = 2, PAD_DOWN = 4, PAD_UP = 8 };
 
 /* Where each starts: from the left (right when negative) and up from the bottom (down from the top when negative), and
  * its height, all in screen heights. The sides are left clear of the phone's camera, the bottom of its home bar. */
-static struct { const char *name, *title, *label; u16 bit; u8 rgb[3]; float side, up, size, wide; } kinds[CONTROLS] = {
+static struct { const char *name, *title, *label; u32 bit; u8 rgb[3]; float side, up, size, wide; } kinds[CONTROLS] = {
     {"STICK", "Control Stick", "", 0, {150, 150, 160}, 0.40f, 0.36f, 0.36f, 1},
     {"CSTICK", "C Stick", "C", 0, {235, 190, 40}, -0.42f, 0.17f, 0.21f, 1},
     {"DPAD", "D-Pad", "", 0, {150, 150, 160}, 0.72f, 0.18f, 0.25f, 1},
@@ -89,15 +93,37 @@ static const struct { float side, up, size; } upright_places[ADDED] = {
 };
 enum { UPRIGHT_TALL = 103 };   /* as much room as they need, in hundredths of the width */
 
-/* What an added button can press, in the picker's order (a row of four at a time) */
-static const struct { const char *name, *label; u16 bit; } presses[] = {
-    {"A", "A", 0x0100}, {"B", "B", 0x0200}, {"X", "X", 0x0400}, {"Y", "Y", 0x0800},
-    {"UP", "Up", PAD_UP}, {"DOWN", "Down", PAD_DOWN}, {"LEFT", "Left", PAD_LEFT}, {"RIGHT", "Right", PAD_RIGHT},
-    {"L", "L", 0x0040}, {"R", "R", 0x0020}, {"Z", "Z", 0x0010}, {"START", "START", 0x1000},
-    {"FAST", ">>", 0x8000}, {"GBA", "GBA", 0x4000}, {"SELECT", "SEL", 0x2000},
+/* The hotkeys: what the games and the port do with a button, by what it does. Above the controller's own bits; most are
+ * one of its buttons by another name (pressed_as), checked in both games' menus: Left and Right turn the bag's pockets and a
+ * Pokemon's pages, and X, Y and START all open the field menu. */
+enum { PREV_TAB = 1 << 16, NEXT_TAB = 1 << 17, GAME_MENU = 1 << 18, QUICK_MOVES = 1 << 19, RESET_GAME = 1 << 20, WALK = 1 << 21,
+       TO_SETTINGS = 1 << 22, TO_CHEATS = 1 << 23, TO_WARP = 1 << 24, C_UP = 1 << 25, C_DOWN = 1 << 26, C_LEFT = 1 << 27, C_RIGHT = 1 << 28, TO_STATS = 1 << 29 };
+static u32 pressed_as(u32 b)
+{
+    if (b & PREV_TAB) b |= PAD_LEFT;
+    if (b & NEXT_TAB) b |= PAD_RIGHT;
+    if (b & GAME_MENU) b |= 0x1000;
+    if (b & QUICK_MOVES) b |= 0x0010;
+    if (b & RESET_GAME) b |= 0x1600;   /* (B, X and START) */
+    return b;
+}
+
+/* What an added button can do, in the picker's order (a row of four at a time, three of the hotkeys): the controller's buttons on one page, the
+ * hotkeys on the other, everything the keyboard has that makes sense on a phone, by the name that is then on the button */
+enum { PLAIN = 16, HOT_CELLS = 3 };
+static const struct { const char *name, *label; u32 bit; const char *title; } presses[] = {
+    {"A", "A", 0x0100, NULL}, {"B", "B", 0x0200, NULL}, {"X", "X", 0x0400, NULL}, {"Y", "Y", 0x0800, NULL},
+    {"UP", "Up", PAD_UP, NULL}, {"DOWN", "Down", PAD_DOWN, NULL}, {"LEFT", "Left", PAD_LEFT, NULL}, {"RIGHT", "Right", PAD_RIGHT, NULL},
+    {"L", "L", 0x0040, NULL}, {"R", "R", 0x0020, NULL}, {"Z", "Z", 0x0010, NULL}, {"START", "START", 0x1000, NULL},
+    {"C_UP", "C Up", C_UP, NULL}, {"C_DOWN", "C Down", C_DOWN, NULL}, {"C_LEFT", "C Left", C_LEFT, NULL}, {"C_RIGHT", "C Right", C_RIGHT, NULL},
+    {"GAME_MENU", "PAUSE", GAME_MENU, "Pause menu"}, {"PREV_TAB", "BAG <", PREV_TAB, "Bag left"}, {"NEXT_TAB", "BAG >", NEXT_TAB, "Bag right"},
+    {"QUICK_MOVES", "MOVES", QUICK_MOVES, "Battle moves"}, {"FAST", "FAST", 0x8000, "Fast forward"}, {"WALK", "WALK", WALK, "Slow walk"},
+    {"WARP", "WARP", TO_WARP, "Warp"}, {"CHEATS", "CHEATS", TO_CHEATS, "Cheats"}, {"SETTINGS", "SETTINGS", TO_SETTINGS, "Settings"},
+    {"STATS", "STATS", TO_STATS, "Show stats"}, {"GBA", "GBA", 0x4000, "GBA screen"}, {"SELECT", "SELECT", 0x2000, "Select"},
+    {"RESET", "QUIT", RESET_GAME, "Quit game"},
 };
 enum { PRESSES = sizeof presses / sizeof *presses };
-static char added_label[CONTROLS - ADDED][24];
+static char added_label[CONTROLS - ADDED][64];
 
 enum { ONCE, RAPID, STAYS };   /* how a button presses */
 enum { RAPID_READS = 3 };      /* controller reads down, then as many up: ten presses a second */
@@ -147,7 +173,7 @@ static float picture_end(void)
 enum { NOTHING = -1, SLIDING = -2, SCREEN = -3, TOOLBAR = -4, SETTINGS = -6, TOOL = -100 };   /* TOOL - n: the toolbar's button n */
 typedef struct { long long id; int used, on; float x, y, from_x, from_y; int reads; } Finger;   /* reads: since it pressed */
 static Finger fingers[10];
-static u16 tapped;             /* pressed since the last read, however briefly */
+static u32 tapped;             /* pressed since the last read, however briefly */
 static u8 tapped_pad;
 static u8 down[CONTROLS];     /* a button that stays, and is down */
 static float stick_x, stick_y; /* the Control Stick's middle, while it is held */
@@ -156,15 +182,16 @@ static int away;               /* a controller is being used */
 /* ---- the editor ---- */
 enum { ADD = 1, THE_SCREEN, WHICH_STATS, UNDO, FADE, STICK_MODE, BUZZ, RESET, DONE,
        SMALLER, BIGGER, NARROWER, WIDER, DUPLICATE, HIDE, CHOOSE, HOW, COLOUR, STRONG, NORMAL, BACK,
-       SHORTER, TALLER, MIDDLE_IT, TOOLS };
+       SHORTER, TALLER, MIDDLE_IT, FEWER, TOOLS };
 enum { ROWS = 4, CELLS = 4 };
 /* the tools there are with nothing picked, with a control, and with the game's picture */
-static const u8 general[ROWS][CELLS] = {{ADD, THE_SCREEN, WHICH_STATS, UNDO}, {FADE, STICK_MODE, BUZZ, RESET}, {DONE}};
+static const u8 general[ROWS][CELLS] = {{ADD, THE_SCREEN, WHICH_STATS, UNDO}, {FADE, STICK_MODE, BUZZ, RESET}, {FEWER, DONE}};
 static const u8 for_control[ROWS][CELLS] = {{SMALLER, BIGGER, NARROWER, WIDER}, {DUPLICATE, HIDE, CHOOSE, HOW}, {COLOUR, STRONG, NORMAL, UNDO}, {BACK, DONE}};
 static const u8 for_screen[ROWS][CELLS] = {{SMALLER, BIGGER, NARROWER, WIDER}, {SHORTER, TALLER, MIDDLE_IT, NORMAL}, {UNDO, BACK, DONE}};
-enum { CANCEL = PRESSES, PICKED, PICKS };   /* the picker's: what can be pressed, then these */
+enum { OTHER_PAGE = PRESSES, CANCEL, PICKED, PICKS };   /* the picker's: what can be pressed, then these */
 static int picking = NOTHING;   /* the added button whose presses are being picked */
-static u16 picks;
+static u32 picks;
+static int hot_page;            /* the picker's page */
 static int editing, chosen = NOTHING, changed, sure;
 static float bar_x = 0.5f, bar_y = 0.5f;
 static float pinch_from, pinch_size, pinch_x, pinch_y;
@@ -206,10 +233,11 @@ static void feel(void)
 
 /* ---------------------------------------------------------------- the layout */
 /* an added button presses these; none: it is gone */
-static void set_presses(int c, u16 bits)
+static void set_presses(int c, u32 bits)
 {
     char* label = added_label[c - ADDED];
-    int n = 0, last = 0;
+    int n = 0;
+    u32 last = 0;
     label[0] = 0;
     for (int i = 0; i < PRESSES; i++) {
         if (!(bits & presses[i].bit)) continue;
@@ -332,7 +360,7 @@ static void load_layout(void)
 {
     FILE* f = fopen(layout_path(), "r");
     if (!f) return;
-    char line[256], name[32], value[32], shown[8];
+    char line[256], name[32], value[100], shown[8];
     int added = ADDED;
     while (fgets(line, sizeof line, f)) {
         float x, y, size, tall;
@@ -348,8 +376,8 @@ static void load_layout(void)
             keep_screen();
             continue;
         }
-        u16 bits = 0;
-        if (sscanf(line, " ADD %31s = %f %f %f %7s%n", value, &x, &y, &size, shown, &rest) >= 5) {
+        u32 bits = 0;
+        if (sscanf(line, " ADD %99s = %f %f %f %7s%n", value, &x, &y, &size, shown, &rest) >= 5) {
             for (char* each = strtok(value, "+"); each; each = strtok(NULL, "+"))
                 for (int i = 0; i < PRESSES; i++) if (!strcasecmp(each, presses[i].name)) bits |= presses[i].bit;
             if (!bits || added == CONTROLS) continue;
@@ -401,7 +429,7 @@ static void save_layout(void)
 }
 
 /* ---- undo: what the layout was before each change */
-typedef struct { Place places[CONTROLS]; u16 bits[CONTROLS - ADDED]; int opacity, floating, buzz, stats; Screen screen; } Layout;
+typedef struct { Place places[CONTROLS]; u32 bits[CONTROLS - ADDED]; int opacity, floating, buzz, stats; Screen screen; } Layout;
 enum { UNDOS = 30 };
 static Layout undo[UNDOS], settled;   /* settled: as it was when the last change was over */
 static int undos;
@@ -494,7 +522,7 @@ static const u8 (*tools(void))[CELLS] { return chosen == SCREEN ? for_screen : c
 static int buttons(void) { return picking >= 0 ? PICKS : TOOLS; }
 static int bar_rows(void)
 {
-    if (picking >= 0) return 5;
+    if (picking >= 0) return hot_page ? (PRESSES - PLAIN + HOT_CELLS - 1) / HOT_CELLS + 1 : 5;
     int n = 0;
     while (n < ROWS && tools()[n][0]) n++;
     return n;
@@ -514,9 +542,11 @@ static int tool_box(int n, float* x, float* y, float* w, float* h)
 {
     int row = 0, at = 0, cells = 0;
     if (picking >= 0) {
-        row = n >= CANCEL ? bar_rows() - 1 : n / 4;
-        at = n >= CANCEL ? n - CANCEL : n % 4;
-        cells = n >= CANCEL ? PICKS - CANCEL : row == 3 ? CANCEL - 12 : 4;
+        if (n < PRESSES && (n >= PLAIN) != hot_page) return 0;
+        if (n == PICKED && hot_page) return 0;   /* (a tap on a hotkey is enough) */
+        row = n >= PRESSES ? bar_rows() - 1 : hot_page ? (n - PLAIN) / HOT_CELLS : n / 4;
+        at = n >= PRESSES ? n - PRESSES : hot_page ? (n - PLAIN) % HOT_CELLS : n % 4;
+        cells = n >= PRESSES ? PICKS - PRESSES - hot_page : hot_page ? HOT_CELLS : 4;
     } else {
         for (int i = 0; i < ROWS * CELLS && !cells; i++)
             if (n && tools()[i / CELLS][i % CELLS] == n) { row = i / CELLS; at = i % CELLS; while (cells < CELLS && tools()[row][cells]) cells++; }
@@ -614,8 +644,12 @@ static void place_new(int c, float size, u8 how)
     *p = (Place){0.5f, 0.5f, size, 1, 1, how, 0, p->wide, 0};
     keep_inside(c);
     Place found = *p;
-    for (int i = 0; i < 400; i++) {
-        p->x = 0.05f + 0.9f * (float)(i % 20) / 19; p->y = 0.08f + 0.84f * (float)(i / 20) / 19;
+    for (int i = 0; i < 1600; i++) {
+        if (i && i % 400 == 0) {   /* no room for one as big: smaller */
+            if (best < 1e9f) break;
+            p->size *= 0.8f;
+        }
+        p->x = 0.05f + 0.9f * (float)(i % 20) / 19; p->y = 0.08f + 0.84f * (float)(i % 400 / 20) / 19;
         keep_inside(c);
         int clear = 1;
         for (int o = 0; o < CONTROLS && clear; o++)
@@ -634,7 +668,9 @@ static int spare(void)   /* an added button not in use */
 
 static void use_pick(int n)
 {
+    if (n >= PLAIN && n < PRESSES) { picks = presses[n].bit; n = PICKED; }   /* a hotkey is one tap */
     if (n < PRESSES) { picks ^= presses[n].bit; return; }
+    if (n == OTHER_PAGE) { hot_page ^= 1; return; }
     const int c = picking, is_new = !there(c);
     if (n == PICKED && !picks) return;
     picking = NOTHING;
@@ -646,6 +682,32 @@ static void use_pick(int n)
     mark_changed(c);
     settle();
     save_layout();
+}
+
+/* Only what the games need: the stick, A, B, START and one for the bag's pockets, in Y's place; or everything again */
+static int is_extra(int c) { return c == CSTICK || c == DPAD || (c >= BUTTON_X && c <= BUTTON_R) || c == FAST; }
+static int few(void)
+{
+    for (int c = 0; c < ADDED; c++) if (is_extra(c) && places[c].shown) return 0;
+    return 1;
+}
+static void show_few(int on)
+{
+    int tab = NOTHING;
+    for (int c = ADDED; c < CONTROLS; c++) if (kinds[c].bit == NEXT_TAB) tab = c;
+    for (int c = 0; c < ADDED; c++) {
+        if (!is_extra(c) && !(on && (c == STICK || c == BUTTON_A || c == BUTTON_B || c == BUTTON_START || c == MENU))) continue;
+        places[c].shown = !is_extra(c) || !on;
+        mark_changed(c);
+    }
+    if (on && tab < 0 && (tab = spare()) >= 0) {
+        const Place y = places[BUTTON_Y];
+        set_presses(tab, NEXT_TAB);
+        places[tab] = (Place){y.x, y.y, y.size * 0.8f, 1, 1, ONCE, 0, 0, 0};
+        keep_inside(tab);
+    } else if (!on && tab >= 0 && fabsf(mid_x(tab) - mid_x(BUTTON_Y)) < half_w(BUTTON_Y) && fabsf(mid_y(tab) - mid_y(BUTTON_Y)) < half_h(BUTTON_Y)) {
+        set_presses(tab, 0);   /* (Y is back there) */
+    }
 }
 
 static void use_screen_tool(int n)
@@ -678,8 +740,11 @@ static void use_tool(int n)
     case UNDO: take_back(); save_layout(); return;
     case ADD:
         picking = spare();
-        picks = 0;
+        picks = 0; hot_page = 0;
         return;
+    case FEWER:
+        show_few(!few());
+        break;
     case DUPLICATE: {   /* the chosen button again, as big and pressing the same way */
         const int c = spare();
         if (c < 0 || !is_button(chosen)) return;
@@ -695,6 +760,8 @@ static void use_tool(int n)
     case CHOOSE:
         if (chosen < ADDED) return;
         picking = chosen; picks = kinds[chosen].bit;
+        hot_page = 1;
+        for (int i = 0; i < PLAIN; i++) if (picks & presses[i].bit) hot_page = 0;
         return;
     case HOW:
         if (chosen < 0 || !kinds[chosen].bit) return;
@@ -818,6 +885,22 @@ static u8 pad_directions(const Finger* f)
     return d;
 }
 
+/* the hotkeys that are no button of the controller's: once a press */
+static void do_action(u32 bits)
+{
+    if (bits & QUICK_MOVES) colo_quick_moves_turn_on();
+    if ((bits & RESET_GAME) == RESET_GAME) colo_touch_note("Keep holding to quit");
+    if (bits & TO_STATS) { set_stats((stats + 1) % (STATS_ALL + 1)); place_defaults(); save_layout(); }
+    if (!(bits & (TO_SETTINGS | TO_CHEATS | TO_WARP))) return;
+    if (colo_online_enabled()) { colo_touch_note("Not while you play online"); return; }
+    if (bits & TO_WARP) {
+        if (colo_settings_is_open()) return;
+        colo_touch_key(TOUCH_KEY_WARP, 1, 0); colo_touch_key(TOUCH_KEY_WARP, 0, 0);
+    } else if (!GXPC_GameInputBlocked()) {
+        colo_settings_open_page(bits & TO_CHEATS ? COLO_SETTINGS_CHEATS : COLO_SETTINGS_DISPLAY);
+    }
+}
+
 static void press(Finger* f, int c)
 {
     f->on = c;
@@ -825,6 +908,7 @@ static void press(Finger* f, int c)
     feel();
     if (is_button(c) && places[c].how == STAYS) down[c] ^= 1;
     else if (is_button(c)) tapped |= kinds[c].bit;
+    if (is_button(c)) do_action(kinds[c].bit);
     if (c == DPAD) tapped_pad |= pad_directions(f);
 }
 
@@ -1077,7 +1161,7 @@ static void text(Picture* p, const char* s, float cx, float cy, float height, fl
 }
 
 /* what a panel was last drawn from: drawn again only when it differs */
-typedef struct { int w, h, a, b, c; } Look;
+typedef struct { int w, h, a, b, c; u32 bits; } Look;
 static Look looks[SLOTS];
 static int stale(int slot, Look l)
 {
@@ -1109,7 +1193,7 @@ static void draw_control(int c, int lit)
     const float w = half_w(c), h = half_h(c), a = strength(c), line = fmaxf(2, h * 0.06f);
     const float cx = stick_floats(c) ? stick_x : mid_x(c), cy = stick_floats(c) ? stick_y : mid_y(c);
     const int picked = editing && chosen == c;
-    if (!stale(c, (Look){(int)ceilf(w * 2), (int)ceilf(h * 2), lit + 1, ((int)(a * 100) * 4 + places[c].how) * COLOURS + places[c].colour, kinds[c].bit * 2 + picked})) {
+    if (!stale(c, (Look){(int)ceilf(w * 2), (int)ceilf(h * 2), lit + 1, ((int)(a * 100) * 4 + places[c].how) * COLOURS + places[c].colour, picked, kinds[c].bit})) {
         Picture p = same(w * 2, h * 2);
         show(c, &p, cx, cy);
         return;
@@ -1147,7 +1231,7 @@ static void draw_knob(int c, int slot, int x, int y)
     const float cx = (stick_floats(c) ? stick_x : mid_x(c)) + (float)x * travel / 100;
     const float cy = (stick_floats(c) ? stick_y : mid_y(c)) - (float)y * travel / 100;
     Picture p = same(r * 2, r * 2);
-    if (stale(slot, (Look){(int)ceilf(r * 2), (int)(a * 100), 1, places[c].colour, 0})) {
+    if (stale(slot, (Look){(int)ceilf(r * 2), (int)(a * 100), 1, places[c].colour, 0, 0})) {
         p = blank(r * 2, r * 2);
         if (!p.px) return;
         const float m = (float)p.w / 2;
@@ -1178,7 +1262,7 @@ static void draw_saved(void)
     const float size = half_h(SAVED) * 2, a = editing && !shown ? 0.2f : own * (float)step / SAVED_STEPS;
     const int picked = editing && chosen == SAVED;
     Picture p = same(size, size);
-    if (stale(SAVED, (Look){p.w, p.h, (int)(a * 1000), 1, picked})) {
+    if (stale(SAVED, (Look){p.w, p.h, (int)(a * 1000), 1, picked, 0})) {
         p = blank(size, size);
         if (!p.px) return;
         const float pad = size * 0.12f, side = size - pad * 2;
@@ -1206,7 +1290,7 @@ static void draw_edges(void)
         const int* l = lines[i];
         Picture p = {NULL, l[2], l[3]};
         if (p.w <= 0 || p.h <= 0) { hide(SLOT_EDGE + i); continue; }
-        if (stale(SLOT_EDGE + i, (Look){p.w, p.h, 1, 0, 0})) {
+        if (stale(SLOT_EDGE + i, (Look){p.w, p.h, 1, 0, 0, 0})) {
             p.px = malloc((size_t)p.w * (size_t)p.h * 4);
             for (int k = 0; p.px && k < p.w * p.h; k++) { memcpy(p.px + k * 4, YELLOW, 3); p.px[k * 4 + 3] = 255; }
         }
@@ -1242,7 +1326,7 @@ static void draw_stats(void)
     const float fps = unlimited && live.frame_ms > 0 ? 1000 / live.frame_ms : live.fps;
     const int picked = editing && chosen == STATS;
     Picture p = same(w, h);
-    if (!stale(STATS, (Look){(int)ceilf(w), (int)ceilf(h), stats == STATS_ALL ? beat : (int)(fps + 0.5f), stats * 2 + picked, (int)target * 2 + unlimited})) {
+    if (!stale(STATS, (Look){(int)ceilf(w), (int)ceilf(h), stats == STATS_ALL ? beat : (int)(fps + 0.5f), stats * 2 + picked, (int)target * 2 + unlimited, 0})) {
         show(STATS, &p, mid_x(STATS), mid_y(STATS));
         return;
     }
@@ -1301,14 +1385,15 @@ static void draw_bar(void)
     const Place* own_place = chosen >= 0 ? &places[chosen] : NULL;
     const int strong = !own_place ? 0 : own_place->strong < 0 ? -1 : (int)(own_place->strong * 100 + 0.5f);
     const Look look = {(int)ceilf(w), ((chosen + 4) * 64 + picking + 2) * 2 + (undos > 0), pressed * 2 + sure, ((opacity * 4 + buzz * 2 + floating) * 3 + stats) * 2 + screen.set,
-                       picking >= 0 ? picks : own_place ? ((kinds[chosen].bit * 8 + own_place->how * 2 + own_place->shown) ^ (own_place->colour * 102 + strong + 1) << 19) : 0};
+                       picking >= 0 ? hot_page + 1 : own_place ? (own_place->how * 2 + own_place->shown) * 4096 + own_place->colour * 102 + strong + 1 : few(),
+                       picking >= 0 ? picks : own_place ? kinds[chosen].bit : 0};
     if (stale(SLOT_BAR, look)) {
         p = blank(w, h);
         if (!p.px) return;
         box(&p, (float)p.w / 2, (float)p.h / 2, w / 2, h / 2, w * 0.03f, DARK, 0.9f, WHITE, 0.4f, fmaxf(2, w * 0.003f));
         const int room = spare() >= 0;
         char line[96], fade[32], colour[32], own_strength[32];
-        if (picking >= 0) snprintf(line, sizeof line, "Tap what this button presses, one or more");
+        if (picking >= 0) snprintf(line, sizeof line, hot_page ? "Tap a hotkey" : "Which button should it press?");
         else if (chosen == SCREEN) snprintf(line, sizeof line, "Game screen: drag to move, pinch to resize");
         else if (chosen >= 0) snprintf(line, sizeof line, "%s: drag to move, pinch to resize", kinds[chosen].title);
         else snprintf(line, sizeof line, "Tap a button or the game screen to change it");
@@ -1324,12 +1409,12 @@ static void draw_bar(void)
             [DONE] = "Done", [SMALLER] = "Smaller", [BIGGER] = "Bigger", [NARROWER] = "Narrower", [WIDER] = "Wider",
             [DUPLICATE] = "Duplicate", [HIDE] = own ? "Remove" : chosen >= 0 && !places[chosen].shown ? "Show" : "Hide", [CHOOSE] = "Presses...",
             [HOW] = how == RAPID ? "Rapid" : how == STAYS ? "Stays down" : "Normal press", [COLOUR] = colour, [STRONG] = own_strength,
-            [NORMAL] = "Reset this", [BACK] = "Back", [SHORTER] = "Shorter", [TALLER] = "Taller", [MIDDLE_IT] = "Center"};
+            [NORMAL] = "Reset this", [BACK] = "Back", [FEWER] = few() ? "All buttons" : "Fewer buttons", [SHORTER] = "Shorter", [TALLER] = "Taller", [MIDDLE_IT] = "Center"};
         for (int n = 0; n < buttons(); n++) {
             static const u8 GREEN[3] = {40, 150, 100}, RED[3] = {190, 60, 60}, GREY[3] = {85, 92, 112}, GOLD[3] = {200, 140, 30};
             float tx, ty, tw, th;
             if (!tool_box(n, &tx, &ty, &tw, &th)) continue;
-            const char* label = picking < 0 ? labels[n] : n < PRESSES ? presses[n].label : n == CANCEL ? "Cancel" : "OK";
+            const char* label = picking < 0 ? labels[n] : n < PRESSES ? (presses[n].title ? presses[n].title : presses[n].label) : n == OTHER_PAGE ? (hot_page ? "Back" : "Hotkeys") : n == CANCEL ? "Cancel" : "OK";
             const u8* rgb = GREY;
             int works = 1;
             if (picking >= 0) {
@@ -1365,7 +1450,7 @@ static void draw_note(void)
     note_left--;
     const float h = fminf((float)win_w, (float)win_h) * 0.062f, w = h * (1.2f + (float)strlen(note) * 0.42f);
     Picture p = same(w, h);
-    if (!stale(SLOT_NOTE, (Look){p.w, p.h, notes, 0, 0})) return;
+    if (!stale(SLOT_NOTE, (Look){p.w, p.h, notes, 0, 0, 0})) return;
     p = blank(w, h);
     if (!p.px) return;
     box(&p, (float)p.w / 2, (float)p.h / 2, w / 2, h / 2, h / 2, DARK, 0.72f, WHITE, 0.25f, fmaxf(1, h * 0.04f));
@@ -1439,6 +1524,29 @@ void colo_touch_controllers(int count)
     }
 }
 
+/* The warp menu is the renderer's and takes keys, not the controller: the touch controls work it as they do the game */
+static int work_menu(u32 held, int sy)   /* 1: they are the menu's, and what closed it is until it is let go */
+{
+    enum { AFTER = 24, EVERY = 5 };   /* controller reads until a direction repeats, and between repeats */
+    static u32 was;
+    static int reads, letting_go;
+    const int up = GXPC_GameInputBlocked(), any = held || sy;
+    static const struct { u32 bit; int key; } keys[] = {{PAD_UP, TOUCH_KEY_UP}, {PAD_DOWN, TOUCH_KEY_DOWN}, {0x0100, TOUCH_KEY_OK}, {0x0200, TOUCH_KEY_BACK}};
+    if (sy > 50) held |= PAD_UP;
+    if (sy < -50) held |= PAD_DOWN;
+    if (!up) held = 0;
+    reads = held == was ? reads + 1 : 0;
+    for (int i = 0; i < 4; i++) {
+        const u32 b = keys[i].bit;
+        if (held & ~was & b) colo_touch_key(keys[i].key, 1, 0);
+        else if (was & ~held & b) colo_touch_key(keys[i].key, 0, 0);
+        else if (held & b & (PAD_UP | PAD_DOWN) && reads >= AFTER && reads % EVERY == 0) colo_touch_key(keys[i].key, 1, 1);
+    }
+    was = held;
+    letting_go = up || (letting_go && any);
+    return letting_go;
+}
+
 void colo_touch_read(TouchPad* out, int controller_used)
 {
     memset(out, 0, sizeof *out);
@@ -1446,9 +1554,10 @@ void colo_touch_read(TouchPad* out, int controller_used)
     play_test();
     if (controller_used && !editing && !away) { colo_touch_release(); away = 1; colo_log("[touch] put away: a controller is being used\n"); }
     u8 pad = 0;
+    u32 held = 0;   /* the hotkeys too */
     if (!editing && !away) {
         pad = tapped_pad;
-        out->buttons = tapped;
+        held = tapped;
         for (int i = 0; i < 10; i++) {
             Finger* f = &fingers[i];
             if (!f->used || f->on < 0) continue;
@@ -1456,15 +1565,21 @@ void colo_touch_read(TouchPad* out, int controller_used)
             if (f->on == STICK) read_stick(f, STICK, &out->sx, &out->sy);
             else if (f->on == CSTICK) read_stick(f, CSTICK, &out->cx, &out->cy);
             else if (f->on == DPAD) pad |= pad_directions(f);
-            else if (places[f->on].how == ONCE || (places[f->on].how == RAPID && f->reads / RAPID_READS % 2 == 0)) out->buttons |= kinds[f->on].bit;
+            else if (places[f->on].how == ONCE || (places[f->on].how == RAPID && f->reads / RAPID_READS % 2 == 0)) held |= kinds[f->on].bit;
             f->reads++;
         }
-        for (int c = 0; c < CONTROLS; c++) if (down[c]) out->buttons |= kinds[c].bit;
-        out->buttons |= pad;
+        for (int c = 0; c < CONTROLS; c++) if (down[c]) held |= kinds[c].bit;
+        out->buttons = (u16)(pressed_as(held) | pad);
+        if (held & (C_LEFT | C_RIGHT)) out->cx = (held & C_RIGHT ? 100 : 0) - (held & C_LEFT ? 100 : 0);
+        if (held & (C_UP | C_DOWN)) out->cy = (held & C_UP ? 100 : 0) - (held & C_DOWN ? 100 : 0);
         if (out->buttons & kinds[BUTTON_L].bit) out->l = 255;
         if (out->buttons & kinds[BUTTON_R].bit) out->r = 255;
     }
     tapped = 0; tapped_pad = 0;
+    const int knob_x = out->sx, knob_y = out->sy;
+    if (held & WALK) { out->sx /= 2; out->sy /= 2; }
+    held |= out->buttons;
+    if (work_menu(out->buttons, out->sy)) { out->buttons = 0; out->sx = out->sy = out->cx = out->cy = out->l = out->r = 0; }
 
     draw_stats();
     draw_saved();
@@ -1472,8 +1587,8 @@ void colo_touch_read(TouchPad* out, int controller_used)
     for (int c = 0; c < CONTROLS; c++) {
         if (c == STATS || c == SAVED) continue;
         if (away || !there(c) || (!places[c].shown && !editing) || over_settings(c)) { hide(c); if (c <= CSTICK) hide(SLOT_KNOB + c); continue; }
-        draw_control(c, c == DPAD ? pad : c == EDIT || c == MENU ? held_by_finger(c) && !editing : down[c] || (out->buttons & kinds[c].bit) == kinds[c].bit);
-        if (c <= CSTICK) draw_knob(c, SLOT_KNOB + c, c == STICK ? out->sx : out->cx, c == STICK ? out->sy : out->cy);
+        draw_control(c, c == DPAD ? pad : c == EDIT || c == MENU ? held_by_finger(c) && !editing : down[c] || (held & kinds[c].bit) == kinds[c].bit);
+        if (c <= CSTICK) draw_knob(c, SLOT_KNOB + c, c == STICK ? knob_x : out->cx, c == STICK ? knob_y : out->cy);
     }
     if (editing && !dragging()) draw_bar(); else hide(SLOT_BAR);
     draw_note();

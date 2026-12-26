@@ -87,12 +87,14 @@ extern const void* GXPC_ButtonPrompt(int glyph, int* style);   /* ext/sms_gx gx_
 static int in_daemon, looked;     /* menuDaemon is running; its keys have been looked at this frame */
 static int quick;                  /* the move window was opened by Z */
 
+static int enabled = -1;
 int colo_quick_moves_enabled(void)
 {
-    static int on = -1;
-    if (on < 0) { const char* e = getenv("COLO_QUICK_MOVES"); on = e && *e && strcmp(e, "0"); }
-    return on;
+    if (enabled < 0) { const char* e = getenv("COLO_QUICK_MOVES"); enabled = e && *e && strcmp(e, "0"); }
+    return enabled;
 }
+/* the touch controls' own button for them: whoever presses it wants them, whatever the setting */
+void colo_quick_moves_turn_on(void) { enabled = 1; }
 
 /* puts the cursor of menu `id` on `item`; 0 when the item can't be picked (a slot with no move) */
 static int put_cursor(u32 id, u32 item)

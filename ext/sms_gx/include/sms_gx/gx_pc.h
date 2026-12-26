@@ -398,7 +398,7 @@ void GXPC_GamePanelTop(int y);
 void GXPC_GamePanelLeft(int x);
 // Touch controls (the Colosseum port's host/touch.c, gx_touch_overlay.cpp): RGBA8 panels with their top left at (x, y)
 // in window pixels, over the game's panel. NULL keeps the panel's picture and moves it; a width of 0 hides it. Any thread.
-enum { GXPC_TOUCH_PANELS = 33 };
+enum { GXPC_TOUCH_PANELS = 41 };
 void GXPC_TouchPanel(int slot, const uint8_t* rgba, int width, int height, int x, int y);
 // Captures every nth frame of the window as SMS_WINDOW_SHOTS does (0 stops): a test aid's recording.
 void GXPC_WindowRecord(int every);

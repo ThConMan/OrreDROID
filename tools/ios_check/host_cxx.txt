@@ -65,6 +65,7 @@ colo_pad_coop_shortcut_prompt
 colo_pad_early_init
 colo_pad_gba_keys
 colo_pad_now
+colo_touch_key
 colo_pad_probe
 colo_pad_steering
 colo_platform_init

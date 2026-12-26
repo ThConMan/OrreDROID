@@ -508,6 +508,21 @@ void fill(int port, Status& st)
     if (port == 0 && held(C_FF, s, kb)) st.b |= 0x8000;   // FAST_FORWARD's own binding (not a GameCube button)
 }
 
+}  // namespace
+/* a key for the renderer's own menus (the warp menu), from the touch controls: again: it repeats */
+extern "C" void colo_touch_key(int key, int down, int again)
+{
+    static const SDL_Scancode codes[] = {SDL_SCANCODE_F8, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_ESCAPE};
+    SDL_Event e = {};
+    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    e.key.repeat = (Uint8)again;
+    e.key.keysym.scancode = codes[key];
+    e.key.keysym.sym = SDL_GetKeyFromScancode(codes[key]);
+    SDL_PushEvent(&e);
+}
+namespace {
+
 // the mouse as a finger on the touch controls, for testing them
 void mouse_finger(int what, u32 window, u32 mouse, int x, int y)
 {
