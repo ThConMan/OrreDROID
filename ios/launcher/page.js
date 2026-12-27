@@ -131,13 +131,66 @@
     dialog.showModal();
     return { dialog, close };
   }
+  // An Android web view once failed to open a picture it opened every time after: two ways, and again after a moment
+  async function opened(file) {
+    let wrong;
+    for (const wait of [0, 300, 1200]) {
+      if (wait) await new Promise(done => setTimeout(done, wait));
+      const image = new Image(), link = URL.createObjectURL(file);
+      try {
+        image.src = link;
+        await image.decode();
+        return { picture: image, width: image.naturalWidth, height: image.naturalHeight };
+      } catch (error) { wrong = error; } finally { URL.revokeObjectURL(link); }
+      try {
+        const bitmap = await createImageBitmap(file);
+        return { picture: bitmap, width: bitmap.width, height: bitmap.height };
+      } catch (error) { wrong = error; }
+    }
+    console.error('a picture for a report did not open', file.type, file.size, wrong);
+    throw new Error("This phone can't open that picture.");
+  }
+  // A picture is sent as a JPEG of at most 2000 pixels a side, which also leaves out where it was taken. A clip goes as it is
+  async function forReport(file) {
+    if (!file.type.startsWith('image/')) return new Uint8Array(await file.arrayBuffer());
+    const { picture, width, height } = await opened(file);
+    const scale = Math.min(1, 2000 / Math.max(width, height));
+    const canvas = make('canvas', { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) });
+    canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const small = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.85));
+    if (!small) throw new Error("This phone couldn't make that picture smaller.");
+    return new Uint8Array(await small.arrayBuffer());
+  }
   // A problem report: sent to the developer, or saved as a text file to send some other way
   const problem = saveFile => {
     const said = make('textarea', { rows: 4, maxLength: 1000, placeholder: 'What went wrong, and what were you doing?' });
     const who = make('input', { type: 'text', maxLength: 40, placeholder: 'Your Discord name (optional)', autocapitalize: 'off', spellcheck: false });
-    const note = make('p', { className: 'orre-note', textContent: "This sends what you write here, your device's details, the names of the files in the game folder, and the app and game logs with any crash reports to OrreiOS's developer. Your saves aren't sent. Reports are deleted after 90 days." });
+    const about = "This sends what you write here, any pictures or clips you add, your device's details, the names of the files in the game folder, and the app and game logs with any crash reports to OrreiOS's developer. Your saves aren't sent. Reports are deleted after 90 days, pictures and clips after 14.";
+    const note = make('p', { className: 'orre-note', textContent: about });
     let busy = false;
-    const shown = sheet('Report a problem', [said, who, note], [{ text: 'Cancel', act() {} },
+    const files = [], MOST = 3, BIGGEST = 20 * 2 ** 20;
+    const list = make('div', { className: 'orre-files' });
+    const choose = make('input', { type: 'file', accept: 'image/*,video/*', multiple: true, hidden: true });
+    const add = make('button', { type: 'button', className: 'orre-file', onclick: () => { if (!busy) choose.click(); } },
+      make('span', { textContent: 'Add pictures or clips (optional)' }), make('small', { textContent: `Up to ${MOST}` }));
+    const listed = () => {
+      list.replaceChildren(...files.map(file => make('button', { type: 'button', className: 'orre-file', onclick: () => { if (busy) return; files.splice(files.indexOf(file), 1); listed(); } },
+        make('span', { textContent: file.name || (file.type.startsWith('video/') ? 'Clip' : 'Picture') }), make('small', { textContent: 'Remove' }))), ...(files.length < MOST ? [add] : []));
+    };
+    choose.onchange = () => {
+      const problems = [];
+      for (const file of choose.files) {
+        if (!/^(image|video)\//.test(file.type)) problems.push('Only pictures and videos can be added.');
+        else if (file.type.startsWith('video/') && file.size > BIGGEST) problems.push(`That clip is ${Math.round(file.size / 2 ** 20)} MB. Clips can be up to 20 MB, so trim it first.`);
+        else if (files.length >= MOST) problems.push(`Up to ${MOST} pictures or clips fit in a report.`);
+        else files.push(file);
+      }
+      choose.value = '';
+      note.textContent = problems[0] || about;
+      listed();
+    };
+    listed();
+    const shown = sheet('Report a problem', [said, who, list, choose, note], [{ text: 'Cancel', act() {} },
       { text: 'Save a file', act: saveFile },
       { text: 'Send', main: true, stay: true, async act() {
         if (busy) return;
@@ -145,8 +198,14 @@
         busy = true;
         note.textContent = 'Sending…';
         try {
-          const id = await ipcRenderer.invoke('orre:report-send', { said: said.value.trim(), who: who.value.trim() });
-          shown.close(() => sheet('Report sent', [make('p', { textContent: `Thank you. Its code is ${id}, if you want to ask about it.` })], [{ text: 'OK', main: true, act() {} }], () => {}));
+          const { id, key } = await ipcRenderer.invoke('orre:report-send', { said: said.value.trim(), who: who.value.trim(), files: files.length });
+          const missed = [];
+          for (const [at, file] of files.entries()) {
+            note.textContent = `Sending ${at + 1} of ${files.length} pictures or clips…`;
+            try { await ipcRenderer.invoke('orre:report-file', { id, key, bytes: await forReport(file) }); }
+            catch (error) { missed.push(`${file.name || `Number ${at + 1}`} wasn't sent: ${String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`); }
+          }
+          shown.close(() => sheet('Report sent', [make('p', { textContent: `Thank you. Its code is ${id}, if you want to ask about it.` }), ...missed.map(textContent => make('p', { className: 'orre-note', textContent }))], [{ text: 'OK', main: true, act() {} }], () => {}));
         } catch (error) {
           note.textContent = String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
         } finally { busy = false; }

@@ -421,8 +421,9 @@ ipcMain.handle('orre:report-send', async (_event, about) => {
   if (!android) throw new Error('Reports are made on Android.');
   const said = String(about?.said || '').trim(), who = String(about?.who || '').trim();
   if (!said) throw new Error('Say what went wrong first.');
-  return require('./problem').send({ app: 'OrreDROID', version: APP_VERSION, said, who, text: await gather() });
+  return require('./problem').send({ app: 'OrreDROID', version: APP_VERSION, said, who, files: Number(about?.files) || 0, text: await gather() });
 });
+ipcMain.handle('orre:report-file', (_event, { id, key, bytes }) => require('./problem').sendFile({ app: 'OrreDROID', id: String(id), key: String(key || ''), bytes }));
 ipcMain.handle('orre:report', () => {
   if (!android) throw new Error('Reports are made on Android.');
   host.say({ report: true });
