@@ -1,0 +1,33 @@
+# A Shadow Pokemon's Shadow moves and its locked moves are entries every Shadow Pokemon shares, and XD gives them out for
+# writing as well (Colosseum only does for reading). A Shadow Ditto that transformed wrote the foe's moves over them, so
+# every Pokemon with that Shadow move knew the foe's move instead, until the game was closed. What is written to one now
+# goes to a copy that nothing reads: a Shadow Pokemon that transforms keeps its Shadow moves, and its locked ones locked.
+--- a/src/game/pxdvs/app/pokemon/pokemonBios.cpp
++++ b/src/game/pxdvs/app/pokemon/pokemonBios.cpp
+@@ -1924,6 +1924,13 @@
+     return waza->dataId;
+ }
+ 
++/* port: a shared entry (a Shadow move's, a locked move's) to write to (`unk` 0) is a copy, one for each slot */
++static PokemonWaza* sharedWaza(u32* shared, u32 wazaNum, u8 unk) {
++    static u32 copies[4];
++    if (unk != 0) return (PokemonWaza*)shared;
++    copies[wazaNum & 3] = *shared;
++    return (PokemonWaza*)&copies[wazaNum & 3];
++}
+ PokemonWaza* pokemonBiosGetPokemonWazaPtr(Pokemon* poke, u32 wazaNum, u8 unk) {
+     u8 darkWazaCount = 0;
+     u8 hidden[4] = {0, 0, 0, 0};
+@@ -1957,10 +1964,10 @@
+     } else if (pokemonBiosGetDarkFlag(poke) == 1) {
+         s32 darkWaza = darkPokemonBiosGetTemotiDarkWaza(pokemonBiosGetDarkpokemonDataId(poke), wazaNum);
+         if (darkWaza > 0x163 && darkWaza < 0x176) {
+-            return (PokemonWaza*)&_pokemon_waza_darkwaza[darkWaza - 0x164];
++            return sharedWaza(&_pokemon_waza_darkwaza[darkWaza - 0x164], wazaNum, unk);
+         }
+         if (hidden[(u16)wazaNum] == 0) {
+-            return (PokemonWaza*)&_pokemon_waza_hatena;
++            return sharedWaza(&_pokemon_waza_hatena, wazaNum, unk);
+         }
+     }
+     return &poke->wazas[(u16)wazaNum];

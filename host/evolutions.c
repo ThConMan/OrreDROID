@@ -52,6 +52,7 @@
  * does: the summary's memo tests), COLO_TEST_HOLD=slot:item[,...] gives them items to hold, COLO_TEST_LOOK=slot:look[,...] the look the launcher's Pokemon
  * editor forces (host/pokemonlook.c: the 3DS form number, 0x80 for the female model), COLO_TEST_SIZE=slot:hundredths[,...] the
  * size it gives (host/pokemonsize.c: 30 to 200);
+ * COLO_TEST_SHADOW=slot:id[,...] makes them XD's Shadow Pokemon of that id, COLO_TEST_HIDDEN=slot[,...] gives them their hidden ability;
  * COLO_TEST_DELETER=read runs the Move Deleter's script native; COLO_TEST_EVOLVE=read[:slot] checks each party Pokemon
  * as a level-up does, and evolves slot's as a purification does; COLO_EVOLUTIONS_LOG=1 logs each check.
  *
@@ -844,6 +845,24 @@ void colo_evolutions_test(u32 reads)
             pokemonSetCatchStatus(pokemon, (u32)strtoul(tc, NULL, 0), pokemonGetStatus(pokemon, 0, 0x7A, 0) & 0xFF, 4, heroBiosGetSexDataId(hero),
                                   heroBiosGetRnd(hero), heroBiosGetNamePtr(hero));
             colo_log("test party: slot %u is the hero's, caught at floor %u\n", (u32)strtoul(e + 1, NULL, 0), pokemonGetStatus(pokemon, 0, 0x71, 0) & 0xFFFF);
+        }
+#if COLO_XD
+        /* COLO_TEST_SHADOW=slot:id[,slot:id...]: that Shadow Pokemon of the disc's table (its Shadow moves and full gauge) */
+        const char* td = getenv("COLO_TEST_SHADOW");
+        for (const char* d = td; d && *d; d = strchr(d, ',') ? strchr(d, ',') + 1 : NULL) {
+            extern void pokemonSetDarkPokemonStatus(gptr pokemon, u32 id);
+            const u32 slot = (u32)strtoul(d, NULL, 0), id = strchr(d, ':') ? (u32)strtoul(strchr(d, ':') + 1, NULL, 0) : 0;
+            gptr pokemon = party_pokemon(slot);
+            pokemonSetDarkPokemonStatus(pokemon, id);
+            colo_log("test party: slot %u is Shadow Pokemon %u, moves %u %u %u %u\n", slot, id, pokemonGetStatus(pokemon, 0, 0x7F, 0) & 0xFFFF,
+                     pokemonGetStatus(pokemon, 0, 0x7F, 1) & 0xFFFF, pokemonGetStatus(pokemon, 0, 0x7F, 2) & 0xFFFF, pokemonGetStatus(pokemon, 0, 0x7F, 3) & 0xFFFF);
+        }
+#endif
+        /* COLO_TEST_HIDDEN=slot[,slot...]: they have their species' hidden ability (host/species.c) */
+        const char* ta = getenv("COLO_TEST_HIDDEN");
+        for (const char* a = ta; a && *a; a = strchr(a, ',') ? strchr(a, ',') + 1 : NULL) {
+            extern void colo_pokemon_set_hidden(gptr pokemon, int hidden);
+            colo_pokemon_set_hidden(party_pokemon((u32)strtoul(a, NULL, 0)), 1);
         }
         /* COLO_TEST_HOLD=slot:item[,slot:item...]: what they hold (a trade evolution's item: Online Trades' tests) */
         const char* th = getenv("COLO_TEST_HOLD");

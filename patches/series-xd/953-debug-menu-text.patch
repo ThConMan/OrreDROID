@@ -1,0 +1,15 @@
+# The debug menu's text table is an empty one here (symbols.txt doesn't name the disc's), and it was a single byte: GSmsgOpen
+# keeps the text list's links in a table's header, so they lay in whatever came next, on phones a script's scratch vector.
+# A script that used that cut the list, and all room, story and battle text after it was lost (the Shadow Lugia fight at
+# Citadark Isle). It has a whole header now. It stays empty: the port's added text takes its font (host/movedocs.c).
+--- a/src/game/pokecolo.cpp
++++ b/src/game/pokecolo.cpp
+@@ -445,7 +445,7 @@
+     static u8 system_error_tbl[] ATTRIBUTE_ALIGN(4) = {
+ #include "pokecolo/system_error_tbl.inc"
+     };
+-    static u8 debug_menu_tbl[] ATTRIBUTE_ALIGN(4) = {
++    static u8 debug_menu_tbl[0x10] ATTRIBUTE_ALIGN(4) = {
+ #include "pokecolo/debug_menu_tbl.inc"
+     };
+     static u8 debug_menu_fnt[] ATTRIBUTE_ALIGN(4) = {

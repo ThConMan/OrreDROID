@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "version": "0.5.7",
+   "date": "2026-12-26",
+   "title": "Shadow Lugia and Ditto fixed in XD",
+   "app": [],
+   "games": [
+    "Fixed all text disappearing at the Shadow Lugia fight at Citadark Isle in XD. Story and battle messages show again, and the fight can be finished.",
+    "Fixed a Shadow Ditto with Imposter changing the Shadow moves of your other Pokémon in XD. If yours changed, close the game and open it again to get the right moves back.",
+    "Imposter no longer says it transformed when it faces a Shadow Pokémon. It never could copy those."
+   ]
+  },
+  {
    "version": "0.5.6",
    "date": "2026-12-25",
    "title": "A button for every hotkey",

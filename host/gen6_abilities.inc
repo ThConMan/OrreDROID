@@ -689,6 +689,8 @@ static void g6a_imposter(gptr out)
     gptr foe = n == 2 && pos <= 1 ? e[1 - pos] : e[0];
     if (!alive(foe)) return;
     if (fightOutPokemonGetJoutaiMigawariHp(foe) || fightOutPokemonIsUseHensinBuff(foe) == 1 || g6_illusion(foe)) return;   /* (nor one in disguise: Showdown's transformInto) */
+    extern u8 pokemonIsDarkPokemon(gptr pokemon);
+    if (pokemonIsDarkPokemon(fightOutPokemonGetPokemonPtr(foe)) == 1) return;   /* (nor a Shadow Pokemon, as Transform fails on one) */
     build_scripts();
     gptr was_a = fightFloorGetStatus(0, 0, 0x36, 0), was_d = fightFloorGetStatus(0, 0, 0x42, 0);
     gptr was_s = fightFloorGetStatus(0, 0, 0x4B, 0);
