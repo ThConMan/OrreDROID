@@ -402,7 +402,27 @@ ipcMain.handle('orre:app-update-install', () => {
 });
 host.on('update', message => { try { require('./electron').send('orre:app-update-progress', [message]); } catch (_) { /* not started */ } });
 
-// A problem report: the app writes it (Report.java) where the player chooses
+// A problem report: the app writes it (Report.java), where the player chooses or to a file here that problem.js sends
+let gathering = null;
+function gather() {
+  gathering ||= new Promise((resolve, reject) => {
+    const late = setTimeout(() => done({ failed: 'Making the report took too long.' }), 30000);
+    const done = ({ file, failed }) => {
+      clearTimeout(late); host.off('reported', done); gathering = null;
+      if (failed) return reject(new Error(failed));
+      try { resolve(fs.readFileSync(file, 'utf8')); } catch (error) { reject(error); } finally { fs.rmSync(file, { force: true }); }
+    };
+    host.on('reported', done);
+    host.say({ gather: true });
+  });
+  return gathering;
+}
+ipcMain.handle('orre:report-send', async (_event, about) => {
+  if (!android) throw new Error('Reports are made on Android.');
+  const said = String(about?.said || '').trim(), who = String(about?.who || '').trim();
+  if (!said) throw new Error('Say what went wrong first.');
+  return require('./problem').send({ app: 'OrreDROID', version: APP_VERSION, said, who, text: await gather() });
+});
 ipcMain.handle('orre:report', () => {
   if (!android) throw new Error('Reports are made on Android.');
   host.say({ report: true });

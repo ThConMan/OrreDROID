@@ -121,7 +121,7 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
 .orre-sheet-body { display: grid; gap: 10px; min-height: 0; padding: 4px 18px 12px; overflow: auto; overscroll-behavior: contain; font-size: 16px; line-height: 1.4; }
 .orre-sheet-body p { white-space: pre-line; }
 .orre-sheet-body pre { margin: 0; font-size: 12px; white-space: pre-wrap; }
-.orre-sheet-body :is(input[type="text"], select) { width: 100%; padding: 10px 12px; border: 1px solid #ffffff2e; border-radius: 10px; background: #220718; color: #fff; }
+.orre-sheet-body :is(input[type="text"], select, textarea) { width: 100%; padding: 10px 12px; border: 1px solid #ffffff2e; border-radius: 10px; background: #220718; color: #fff; font-family: inherit; }
 .orre-note { color: #e1bbd8; }
 .orre-files { display: grid; gap: 6px; }
 .orre-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 14px; border: 1px solid #ffffff1c; border-radius: 12px; background: #ffffff12; color: #fff; font-size: 16px; text-align: left; }

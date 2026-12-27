@@ -131,6 +131,27 @@
     dialog.showModal();
     return { dialog, close };
   }
+  // A problem report: sent to the developer, or saved as a text file to send some other way
+  const problem = saveFile => {
+    const said = make('textarea', { rows: 4, maxLength: 1000, placeholder: 'What went wrong, and what were you doing?' });
+    const who = make('input', { type: 'text', maxLength: 40, placeholder: 'Your Discord name (optional)', autocapitalize: 'off', spellcheck: false });
+    const note = make('p', { className: 'orre-note', textContent: "This sends what you write here, your device's details, the names of the files in the game folder, and the app and game logs with any crash reports to OrreiOS's developer. Your saves aren't sent. Reports are deleted after 90 days." });
+    let busy = false;
+    const shown = sheet('Report a problem', [said, who, note], [{ text: 'Cancel', act() {} },
+      { text: 'Save a file', act: saveFile },
+      { text: 'Send', main: true, stay: true, async act() {
+        if (busy) return;
+        if (!said.value.trim()) { note.textContent = 'Say what went wrong first.'; said.focus(); return; }
+        busy = true;
+        note.textContent = 'Sending…';
+        try {
+          const id = await ipcRenderer.invoke('orre:report-send', { said: said.value.trim(), who: who.value.trim() });
+          shown.close(() => sheet('Report sent', [make('p', { textContent: `Thank you. Its code is ${id}, if you want to ask about it.` })], [{ text: 'OK', main: true, act() {} }], () => {}));
+        } catch (error) {
+          note.textContent = String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+        } finally { busy = false; }
+      } }], () => {});
+  };
   const reply = (id, value) => reach('/answer', { method: 'POST', body: encode({ id, value }) });
 
   // the app picks and keeps a file itself; a browser sends it
@@ -355,10 +376,7 @@
       button.lastChild.textContent = 'Storage';
       const screenTab = rail.querySelector('.orre-extra');   // (beside Screen)
       if (screenTab) screenTab.after(button); else rail.append(button);
-      // A problem report to send with a bug: the phone, the game logs, crash reports and Android's log for the app
-      const report = make('button', { type: 'button', className: 'nav-tab orre-extra', onclick: () => sheet('Make a problem report?', [make('p', { textContent:
-        'It saves one text file with your phone\'s details, the game logs, crash reports and what Android logged for OrreDROID. None of your saves are in it. Send that file with your problem.' })],
-        [{ text: 'Cancel', act() {} }, { text: 'Save report', main: true, act: () => ipcRenderer.invoke('orre:report').catch(failed) }], () => {}) });
+      const report = make('button', { type: 'button', className: 'nav-tab orre-extra', onclick: () => problem(() => ipcRenderer.invoke('orre:report').catch(failed)) });
       report.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8h7.2L15.5 6v11.2H5zM8 9h5M8 12h5M8 15h3"/></svg><span></span>';
       report.lastChild.textContent = 'Report';
       button.after(report);

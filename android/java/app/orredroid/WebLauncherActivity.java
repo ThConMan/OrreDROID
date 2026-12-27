@@ -323,6 +323,7 @@ public final class WebLauncherActivity extends Activity {
         if (message.has("play")) play(message.optString("play"), message.optJSONObject("env"));
         if (message.has("storage")) moveTo(message.optString("storage"));
         if (message.has("report")) chooseReport();
+        if (message.has("gather")) gatherReport();
         if (message.has("driver") && !playing) chooseDriver();
         if (message.has("install") && !playing) updater.start(message.optString("install"));
     }
@@ -385,6 +386,24 @@ public final class WebLauncherActivity extends Activity {
     private void sendDriver(String added, String failed) {
         try { send(new JSONObject().put("event", "driver").put("added", added).put("failed", failed).toString()); }
         catch (JSONException ignored) { }
+    }
+
+    /* a problem report for the launcher to send (ios/launcher/problem.js) */
+    private void gatherReport() {
+        File where = documents, file = new File(getCacheDir(), "problem-report.txt");
+        new Thread(() -> {
+            JSONObject answer = new JSONObject();
+            try {
+                answer.put("event", "reported");
+                try (java.io.OutputStream output = new FileOutputStream(file)) {
+                    Report.write(this, where, output);
+                    answer.put("file", file.getPath());
+                } catch (IOException | RuntimeException error) {
+                    answer.put("failed", "The report could not be made. " + error.getMessage());
+                }
+            } catch (JSONException ignored) { }
+            send(answer.toString());
+        }, "OrreDROID report").start();
     }
 
     private boolean reporting;

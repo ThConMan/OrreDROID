@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "version": "0.5.8",
+   "date": "2026-12-27",
+   "title": "Send a report from the app",
+   "app": [
+    "The Report button now sends your report straight to the developer. Say what went wrong and tap Send; the logs go with it.",
+    "You get a short code for each report, to mention if you ask about it. You can still save a file instead.",
+    "A report has your device's details, file names and logs, never your saves, and is deleted after 90 days."
+   ],
+   "games": []
+  },
+  {
    "version": "0.5.7",
    "date": "2026-12-26",
    "title": "Shadow Lugia and Ditto fixed in XD",
