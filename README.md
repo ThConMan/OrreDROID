@@ -64,4 +64,6 @@ MIT (see [LICENSE](LICENSE)). Folders with a license file of their own keep that
 
 The games' PC port and Orre Launcher are by the [Orre Launcher](https://github.com/chasem-dev/orre-launcher) developers: chasem-dev, Chrestopher, ikevik, Count-Sheep and everyone else in the history. OrreDROID is built on their work and on OrreiOS, and its source is published at their developer's request.
 
+**Thanks to jorenmartijn**, whose Orre Bug Tracker inspired the log search and statuses we use to sort through your bug reports.
+
 Not affiliated with Nintendo, Game Freak, Creatures or The Pokémon Company.
