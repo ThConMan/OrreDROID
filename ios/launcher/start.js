@@ -516,6 +516,14 @@ const talks = require('./talks')(process.env.ORRE_DATA, require('./problem'));
 const lookAtTalks = () => talks.refresh().then(() => require('./electron').send('orre:talks', [talks.list()])).catch(() => {});   // offline: next time
 setTimeout(lookAtTalks, 5000);
 ipcMain.handle('orre:talks', (_event, look) => { if (look) lookAtTalks(); return talks.list(); });
+// What was typed there and not sent yet
+const TYPED = path.join(process.env.ORRE_DATA, 'typed.json');
+ipcMain.handle('orre:typed', (_event, now) => {
+  if (!now) { try { return JSON.parse(fs.readFileSync(TYPED, 'utf8')); } catch (_) { return {}; } }
+  fs.writeFileSync(`${TYPED}.new`, JSON.stringify(Object.fromEntries(Object.entries(now).filter(([, text]) => text))), { mode: 0o600 });
+  fs.renameSync(`${TYPED}.new`, TYPED);
+  return true;
+});
 ipcMain.handle('orre:talk-read', (_event, id) => { talks.read(String(id)); return talks.list(); });
 ipcMain.handle('orre:talk-answer', async (_event, id, text) => { await talks.answer(String(id), String(text)); return talks.list(); });
 ipcMain.handle('orre:report-file', (_event, { id, key, bytes }) => require('./problem').sendFile({ app: 'OrreDROID', id: String(id), key: String(key || ''), bytes }));

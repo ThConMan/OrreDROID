@@ -126,7 +126,11 @@
     dialog.append(make('h2', { textContent: title }), make('div', { className: 'orre-sheet-body' }, ...content),
       make('div', { className: 'orre-sheet-buttons' }, ...buttons.map(({ text, act, main, stay }) =>
         make('button', { type: 'button', textContent: text, className: main ? 'primary' : 'secondary', onclick: () => stay ? act() : close(act) }))));
-    dialog.addEventListener('cancel', event => { event.preventDefault(); close(cancelled); });
+    dialog.addEventListener('cancel', event => {
+      if (event.target !== dialog) return;   // a file picker in it was backed out of, which says so here too
+      event.preventDefault();
+      close(cancelled);
+    });
     document.body.append(dialog);
     dialog.showModal();
     return { dialog, close };
@@ -162,13 +166,28 @@
     return new Uint8Array(await small.arrayBuffer());
   }
   // A problem report: sent to the developer, or saved as a text file to send some other way
+  // What was typed is kept until it is sent, however the sheet was closed, or the app
+  const typed = {};
+  const typedBefore = ipcRenderer.invoke('orre:typed').then(before => { for (const name in before) typed[name] ??= before[name]; }).catch(() => {});
+  let saving = 0;
+  const saveTyped = () => { clearTimeout(saving); saving = 0; ipcRenderer.invoke('orre:typed', typed).catch(() => {}); };
+  document.addEventListener('visibilitychange', () => { if (saving && document.visibilityState === 'hidden') saveTyped(); });
+  const keeping = (name, box) => {
+    box.value = typed[name] || '';
+    typedBefore.then(() => { box.value ||= typed[name] || ''; });
+    box.addEventListener('input', () => { typed[name] = box.value; saving ||= setTimeout(saveTyped, 300); });
+    return () => { typed[name] = box.value = ''; saveTyped(); };
+  };
+  let picked = [];   // (its pictures and clips, while the page is open)
   const problem = saveFile => {
     const said = make('textarea', { rows: 4, maxLength: 1000, placeholder: 'What went wrong, and what were you doing?' });
     const who = make('input', { type: 'text', maxLength: 40, placeholder: 'Your Discord name (optional)', autocapitalize: 'off', spellcheck: false });
     const about = "This sends what you write here, any pictures or clips you add, your device's details, the names of the files in the game folder, and the app and game logs with any crash reports to OrreiOS's developer. Your saves aren't sent. Reports are deleted after 90 days, pictures and clips after 14.";
     const note = make('p', { className: 'orre-note', textContent: about });
+    const saidSent = keeping('report', said);
+    keeping('who', who);
     let busy = false;
-    const files = [], MOST = 3, BIGGEST = 20 * 2 ** 20;
+    const files = picked, MOST = 3, BIGGEST = 20 * 2 ** 20;
     const list = make('div', { className: 'orre-files' });
     const choose = make('input', { type: 'file', accept: 'image/*,video/*', multiple: true, hidden: true });
     const add = make('button', { type: 'button', className: 'orre-file', onclick: () => { if (!busy) choose.click(); } },
@@ -205,6 +224,8 @@
             try { await ipcRenderer.invoke('orre:report-file', { id, key, bytes: await forReport(file) }); }
             catch (error) { missed.push(`${file.name || `Number ${at + 1}`} wasn't sent: ${String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`); }
           }
+          saidSent();
+          picked = [];
           ipcRenderer.invoke('orre:talks').then(gotReports).catch(() => {});
           shown.close(() => sheet('Report sent', [make('p', { textContent: `Thank you. Its code is ${id}.${key ? ' If the developer writes back, you will see it here, under Report.' : ''}` }), ...missed.map(textContent => make('p', { className: 'orre-note', textContent }))], [{ text: 'OK', main: true, act() {} }], () => {}));
         } catch (error) {
@@ -230,10 +251,20 @@
     const now = talkOpen && reports.find(each => each.id === talkOpen.id);
     if (now) talkOpen.show(now);
   };
+  // **Bold** and *italic* in a message, as Discord has them (report-server's pages.js has the same).
+  // Made as elements around text, so nothing else in a message can be more than text
+  const MARK = /\*\*(\S|\S[^]*?\S)\*\*(?!\*)|(^|[^\w*])\*([^\s*]|[^\s*][^*]*?[^\s*])\*(?!\w)/;
+  const formatted = text => {
+    const found = MARK.exec(text);
+    if (!found) return [text];
+    const [all, bold, before = '', italic] = found;
+    return [text.slice(0, found.index) + before, make(bold ? 'b' : 'i', {}, ...formatted(bold ?? italic)), ...formatted(text.slice(found.index + all.length))];
+  };
   const talk = id => {
     const said = make('div', { className: 'orre-talk' });
     said.setAttribute('role', 'log');
     const text = make('textarea', { rows: 2, maxLength: 1000, placeholder: 'Write to the developer' });
+    const textSent = keeping(id, text);
     const ABOUT = "Only you and OrreiOS's developer can read this. Don't send passwords. It is deleted with the report, 90 days after you sent it.";
     const note = make('p', { className: 'orre-note', textContent: ABOUT });
     let count = -1, busy = false;
@@ -242,7 +273,7 @@
       if (report.messages.length === count) return;
       count = report.messages.length;
       said.replaceChildren(make('div', { className: 'orre-mine' }, make('small', { textContent: 'Your report' }), make('p', { textContent: report.said })),
-        ...report.messages.map(({ ours, text, at }) => make('div', { className: ours ? 'orre-theirs' : 'orre-mine' }, make('small', { textContent: `${ours ? 'Developer' : 'You'} · ${when(at)}` }), make('p', { textContent: text }))));
+        ...report.messages.map(({ ours, text, at }) => make('div', { className: ours ? 'orre-theirs' : 'orre-mine' }, make('small', { textContent: `${ours ? 'Developer' : 'You'} · ${when(at)}` }), make('p', {}, ...formatted(text)))));
       said.lastChild.scrollIntoView({ block: 'end' });
       ipcRenderer.invoke('orre:talk-read', id).then(gotReports).catch(() => {});
     };
@@ -255,7 +286,7 @@
       note.textContent = 'Sending…';
       try {
         const list = await ipcRenderer.invoke('orre:talk-answer', id, text.value.trim());
-        text.value = '';
+        textSent();
         note.textContent = ABOUT;
         gotReports(list);
       } catch (error) { note.textContent = why(error); } finally { busy = false; }

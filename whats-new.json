@@ -1,6 +1,16 @@
 {
  "releases": [
   {
+   "version": "0.5.12",
+   "date": "2026-12-29",
+   "title": "Your report stays open",
+   "app": [
+    "Backing out of Photos or Files no longer closes your report. What you typed is kept until you send it.",
+    "Messages about your reports can have **bold** and *italic* words, typed as in Discord."
+   ],
+   "games": []
+  },
+  {
    "version": "0.5.11",
    "date": "2026-12-29",
    "title": "Answers to your reports",
