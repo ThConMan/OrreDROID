@@ -1,0 +1,18 @@
+# fightFloorGetFightTrainerFightOutPokemonPtrAry zeroes 8 Pokemon pointers before it fills them, but
+# fightTrainerAiWazaValueTedasuke (what Helping Hand is worth to a trainer's Pokemon) gives it 6. On the console the
+# extra zeros land in another local; on arm64 the last one lands on the caller's saved frame pointer, and
+# fightTrainerAiScoreWazaToTarget then reads its values from address 0xffffffc0 and the game closes. Difficulty's evolved
+# teams, a randomizer run or a Pokemon Pack give many more foes the move. Every other call already passes 8 or more, and
+# so do all of XD's. (The same mistake as 250-ai-heal-bell-party-buffer's.)
+diff --git a/src/game/fight_trainer_ai_waza_value_candidate_80241660.c b/src/game/fight_trainer_ai_waza_value_candidate_80241660.c
+--- a/src/game/fight_trainer_ai_waza_value_candidate_80241660.c
++++ b/src/game/fight_trainer_ai_waza_value_candidate_80241660.c
+@@ -105,7 +105,7 @@
+   extern s32 fightTrainerAiIsPokemonJoutai(void *, u32, u32);
+   extern u8 fn_8023943C(void *, u32, u32);
+   unsigned int new_var2;
+-  u32 enemy[6];
++  u32 enemy[8];   /* port: fightFloorGetFightTrainerFightOutPokemonPtrAry zeroes 8 */
+   u16 waza[10];
+   u32 handle;
+   u16 enemyCount;

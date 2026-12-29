@@ -151,6 +151,13 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
 /* Small buttons the launcher has for a mouse, as big as a thumb needs */
 .orre-phone :is(.pokedex-filter, .jukebox-filter) { min-height: 36px; padding: 6px 13px; font-size: 13px; }
 .orre-phone .online-mode-tab { min-height: 40px; padding: 8px 18px; font-size: 14px; }
+/* battles: the two columns share what width there is, and each scrolls (the parties were a sliver, the rooms cut off) */
+.orre-phone .online-body { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; padding: 12px 14px; }
+.orre-phone .online-column { overflow: hidden auto; }
+.orre-phone :is(.party-list, .online-room-list) { flex: none; overflow: visible; }
+.orre-phone :is(.online-create, .online-custom, .online-custom-checks) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.orre-phone .online-field select { width: 100%; min-width: 0; }
+.orre-phone :is(.online-heading, .online-rooms-tools, .online-code) { flex-wrap: wrap; }
 .orre-phone .se-room { min-height: 40px; font-size: 14px; }
 .orre-phone :is(#page-jukebox, #page-online, #page-story, #page-customize) button:not(.se-room, .modal-close) { min-height: 36px; }
 .orre-phone .more-toggle { margin: -6px 0 -4px; padding: 9px 22px 9px 0; font-size: 13px; }
@@ -209,6 +216,8 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
   .orre-phone .binding-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; }
   .orre-phone .binding-actions { grid-column: 1 / -1; }
   .orre-phone .pokedex-info, .orre-phone .pokedex-facts { grid-template-columns: minmax(0, 1fr); }
+  .orre-phone .online-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow: hidden auto; }
+  .orre-phone .online-column { overflow: visible; }
   /* pages with a list beside what is picked in it: the picked one above, the list under it and under the thumb */
   .orre-phone .pokedex-body { grid-template: minmax(0, 11fr) minmax(0, 9fr) / minmax(0, 1fr); }
   .orre-phone .pokedex-detail { order: -1; border-bottom: 1px solid var(--dex-line); }

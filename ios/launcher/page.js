@@ -268,7 +268,7 @@
     },
     save(about) {
       const name = make('input', { type: 'text', value: about.name, spellcheck: false, autocapitalize: 'off' });
-      const content = [make('p', { className: 'orre-note', textContent: 'Saved in the Files app, under OrreiOS, Exports.' }), name];
+      const content = [make('p', { className: 'orre-note', textContent: about.android ? 'Android asks where to keep it next.' : 'Saved in the Files app, under OrreiOS, Exports.' }), name];
       if (about.kinds.length > 1) {
         const kind = make('select', {}, ...about.kinds.map(each => make('option', { value: each.extension, textContent: each.name })));
         kind.onchange = () => { name.value = `${name.value.replace(/\.[^.]+$/, '')}.${kind.value}`; };

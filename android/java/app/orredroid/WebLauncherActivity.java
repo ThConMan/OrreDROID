@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
@@ -33,6 +35,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -48,16 +51,27 @@ public final class WebLauncherActivity extends Activity {
     private WebView web;
     private TextView note;
     private Uri origin;
-    private int orientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR;
     private ValueCallback<Uri[]> picker;
-    private FileOutputStream channel;
-    private File documents;
-    private File gameStatus;
-    private File exporting;
-    private boolean playing;
     private Storage storage;
     private Updater updater;
-    private volatile String moveNote;
+
+    // Android can close this window and open it again with the app still running (a change of text size or theme, memory
+    // running short during a game). Node can't start twice in a process (V8 aborts), so the launcher's program and what it
+    // is doing belong to the process, and a new window joins them.
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static WebLauncherActivity current;
+    private static boolean started;
+    private static String failure;
+    private static Uri page;
+    private static volatile FileOutputStream channel;
+    private static volatile File documents;
+    private static volatile String moveNote;
+    private static int orientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR;
+    private static boolean awake;
+    private static File gameStatus;
+    private static File exporting;
+    private static boolean reporting;
+    private static boolean playing;
 
     private static native int runLauncher(String script, int fd, String[] keys, String[] values);
 
@@ -68,8 +82,38 @@ public final class WebLauncherActivity extends Activity {
         note = new TextView(this);
         note.setPadding(32, 32, 32, 32);
         note.setText("Opening OrreDROID…");
+        current = this;
+        // (a new window over a game gets its result; one opened from the start has no game under it any more)
+        if (playing && state == null) gameEnded();
+        setRequestedOrientation(orientation);
+        keepAwake();
+        if (failure != null) showFailure(failure);
+        else if (page != null) openPage(page);
+        else start();
+    }
+
+    @Override protected void onDestroy() {
+        if (current == this) current = null;
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+
+    private void start() {
+        note.setText("Opening OrreDROID…");
         setContentView(note);
+        if (started) return;
+        started = true;
         new Thread(this::boot, "OrreDROID launcher").start();
+    }
+
+    /** On the main thread, with the window there is by then. */
+    private static void onScreen(Consumer<WebLauncherActivity> act) {
+        MAIN.post(() -> { if (current != null) act.accept(current); });
+    }
+
+    private void keepAwake() {
+        if (awake) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override protected void onResume() {
@@ -90,14 +134,14 @@ public final class WebLauncherActivity extends Activity {
     private void send(String line) {
         FileOutputStream out = channel;
         if (out == null) return;
-        synchronized (this) {
+        synchronized (out) {
             try { out.write((line + "\n").getBytes(StandardCharsets.UTF_8)); }
             catch (IOException ignored) { /* the launcher is gone */ }
         }
     }
 
-    private void say(String text) {
-        runOnUiThread(() -> { if (!isDestroyed()) note.setText(text); });
+    private static void say(String text) {
+        onScreen(window -> window.note.setText(text));
     }
 
     /** A planned move, then the player's folder where it is now; false if its card isn't in. */
@@ -126,7 +170,7 @@ public final class WebLauncherActivity extends Activity {
     }
 
     private void showCardMissing() {
-        if (isDestroyed()) return;
+        started = false;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(48, 96, 48, 48);
@@ -136,7 +180,7 @@ public final class WebLauncherActivity extends Activity {
         panel.addView(text);
         Button again = new Button(this);
         again.setText("Try again");
-        again.setOnClickListener(v -> { note.setText("Opening OrreDROID…"); setContentView(note); new Thread(this::boot, "OrreDROID launcher").start(); });
+        again.setOnClickListener(v -> start());
         panel.addView(again);
         Button phone = new Button(this);
         phone.setText("Use phone storage instead");
@@ -146,9 +190,7 @@ public final class WebLauncherActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Use phone storage", (d, w) -> {
                     storage.useHere(storage.phone());
-                    note.setText("Opening OrreDROID…");
-                    setContentView(note);
-                    new Thread(this::boot, "OrreDROID launcher").start();
+                    start();
                 }).show());
         panel.addView(phone);
         setContentView(panel);
@@ -157,7 +199,7 @@ public final class WebLauncherActivity extends Activity {
     private void boot() {
         try {
             if (!place()) {
-                runOnUiThread(this::showCardMissing);
+                onScreen(WebLauncherActivity::showCardMissing);
                 return;
             }
             System.loadLibrary("orre_launcher");
@@ -198,9 +240,9 @@ public final class WebLauncherActivity extends Activity {
             env.put("HOME", documents.getPath());
             int code = runLauncher(new File(assets, "phone/bootstrap.cjs").getPath(), pipe[1].detachFd(),
                     env.keySet().toArray(new String[0]), env.values().toArray(new String[0]));
-            showFailure("The launcher stopped (" + code + ").");
+            fail("The launcher stopped (" + code + ").");
         } catch (Exception | UnsatisfiedLinkError error) {
-            showFailure("The shared launcher could not start. " + error.getMessage());
+            fail("The shared launcher could not start. " + error.getMessage());
         }
     }
 
@@ -222,32 +264,40 @@ public final class WebLauncherActivity extends Activity {
         Files.createFile(ready);
     }
 
-    private void receive(ParcelFileDescriptor fd) {
+    private static void receive(ParcelFileDescriptor fd) {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                 new ParcelFileDescriptor.AutoCloseInputStream(fd), StandardCharsets.UTF_8))) {
             for (String line; (line = reader.readLine()) != null;) {
                 JSONObject message = new JSONObject(line);
-                runOnUiThread(() -> heard(message));
+                MAIN.post(() -> {
+                    if (message.has("ready")) page = Uri.parse(message.optString("ready"));
+                    if (message.has("awake")) awake = message.optBoolean("awake");
+                    if (current != null) current.heard(message);
+                });
             }
         } catch (IOException | JSONException error) {
-            showFailure("Lost the connection to the launcher. " + error.getMessage());
+            fail("Lost the connection to the launcher. " + error.getMessage());
         }
     }
 
-    private void showFailure(String message) {
-        runOnUiThread(() -> {
-            if (isDestroyed()) return;
-            LinearLayout panel = new LinearLayout(this);
-            panel.setOrientation(LinearLayout.VERTICAL);
-            TextView text = new TextView(this);
-            text.setText(message);
-            panel.addView(text);
-            Button fallback = new Button(this);
-            fallback.setText("Open basic launcher");
-            fallback.setOnClickListener(v -> startActivity(new Intent(this, LauncherActivity.class)));
-            panel.addView(fallback);
-            setContentView(panel);
+    private static void fail(String message) {
+        MAIN.post(() -> {
+            failure = message;
+            if (current != null) current.showFailure(message);
         });
+    }
+
+    private void showFailure(String message) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        TextView text = new TextView(this);
+        text.setText(message);
+        panel.addView(text);
+        Button fallback = new Button(this);
+        fallback.setText("Open basic launcher");
+        fallback.setOnClickListener(v -> startActivity(new Intent(this, LauncherActivity.class)));
+        panel.addView(fallback);
+        setContentView(panel);
     }
 
     private boolean sameOrigin(Uri uri) {
@@ -292,13 +342,9 @@ public final class WebLauncherActivity extends Activity {
     }
 
     private void heard(JSONObject message) {
-        if (isDestroyed()) return;
-        if (message.has("failed")) showFailure(message.optString("failed"));
-        if (message.has("ready")) openPage(Uri.parse(message.optString("ready")));
-        if (message.has("awake")) {
-            if (message.optBoolean("awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
+        if (message.has("failed")) fail(message.optString("failed"));
+        if (message.has("ready")) openPage(page);
+        if (message.has("awake")) keepAwake();
         if (message.has("screen")) {
             switch (message.optString("screen")) {
                 case "upright": orientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; break;
@@ -360,6 +406,12 @@ public final class WebLauncherActivity extends Activity {
         RestartActivity.restart(this);
     }
 
+    private void gameEnded() {
+        playing = false;
+        if (Driver.offered(this)) Driver.settle(this);
+        sendEnded(gameStatus != null && gameStatus.isFile() ? 0 : 1);
+    }
+
     private void sendEnded(int code) {
         // Android may have ended the launcher while the game was in front: a new one, with no game to end, may not be
         // listening yet
@@ -406,8 +458,6 @@ public final class WebLauncherActivity extends Activity {
         }, "OrreDROID report").start();
     }
 
-    private boolean reporting;
-
     /* a problem report (Report.java), to wherever the player saves it */
     private void chooseReport() {
         try {
@@ -452,9 +502,7 @@ public final class WebLauncherActivity extends Activity {
         } else if (request == DRIVER) {
             if (code == RESULT_OK && data != null && data.getData() != null) addDriver(data.getData());
         } else if (request == GAME) {
-            playing = false;
-            if (Driver.offered(this)) Driver.settle(this);
-            sendEnded(gameStatus != null && gameStatus.isFile() ? 0 : 1);
+            gameEnded();
         } else if (request == EXPORT && reporting) {
             reporting = false;
             if (code == RESULT_OK && data != null && data.getData() != null) {
@@ -476,9 +524,15 @@ public final class WebLauncherActivity extends Activity {
             exporting = null;
             if (code == RESULT_OK && data != null && data.getData() != null && file != null) {
                 new Thread(() -> {
+                    String said = "Saved " + file.getName() + ".";
                     try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
-                        if (output != null) Files.copy(file.toPath(), output);
-                    } catch (IOException | SecurityException ignored) { }
+                        if (output == null) throw new IOException("The file could not be opened.");
+                        Files.copy(file.toPath(), output);
+                    } catch (IOException | RuntimeException error) {
+                        said = "Could not save " + file.getName() + ". " + error.getMessage();
+                    }
+                    String shown = said;
+                    runOnUiThread(() -> android.widget.Toast.makeText(this, shown, android.widget.Toast.LENGTH_LONG).show());
                 }, "OrreDROID export").start();
             }
         }

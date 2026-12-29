@@ -1,6 +1,19 @@
 {
  "releases": [
   {
+   "version": "0.5.10",
+   "date": "2026-12-29",
+   "title": "Battle crash fixed",
+   "app": [
+    "Exporting a save now opens Android's own save window, so you can keep it in any folder. The same goes for models, hero colours and story edits.",
+    "Online battles fits the screen, held upright or sideways.",
+    "The launcher no longer closes when Android reopens it, as after a change of text size or theme."
+   ],
+   "games": [
+    "Pokemon Colosseum no longer closes in a battle when a trainer's Pokemon knows Helping Hand."
+   ]
+  },
+  {
    "version": "0.5.9",
    "date": "2026-12-27",
    "title": "Pictures and clips in reports",

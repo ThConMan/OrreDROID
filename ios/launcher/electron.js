@@ -2,6 +2,7 @@
 // What the launcher's main program uses of Electron, over a local web server: its pages are in the app's web view
 // (or a browser, on a computer), and page.js there is the other end.
 const { EventEmitter } = require('node:events');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const codec = require('./codec');
 const { fetch, Response } = require('./net');
@@ -10,6 +11,7 @@ const unlimited = require('./unlimited');
 
 const DATA = process.env.ORRE_DATA, FILES = process.env.ORRE_FILES, LAUNCHER = process.env.ORRE_LAUNCHER;
 const TOKEN = process.env.ORRE_TOKEN || crypto.randomBytes(24).toString('hex');
+const ANDROID = process.env.ORRE_ANDROID === '1';
 const APP_VERSION = JSON.parse(fs.readFileSync(path.join(LAUNCHER, 'package.json'), 'utf8')).version;
 
 // --- app
@@ -105,6 +107,8 @@ function ask(kind, options) {
     send('orre:ask', [about]);
   });
 }
+// What the page asked for that is being done now: its `saved` is the file the player chose to save
+const doing = new AsyncLocalStorage();
 const extensionsOf = filters => [...new Set((filters || []).flatMap(each => each.extensions || []).map(each => each.toLowerCase()))];
 
 // The files a player can choose: what is in the app's folder in Files.
@@ -143,10 +147,12 @@ const dialog = {
   async showSaveDialog(...args) {
     const options = given(args), name = path.basename(options.defaultPath || 'file');
     const kinds = (options.filters || []).filter(each => !each.extensions?.includes('*')).map(each => ({ name: each.name, extension: each.extensions[0] }));
-    const chosen = await ask('save', { title: options.title || 'Save', name, kinds });
+    const chosen = await ask('save', { title: options.title || 'Save', name, kinds, android: ANDROID });
     const clean = typeof chosen === 'string' ? path.basename(chosen).replace(/[\\/:*?"<>|]/g, '').trim() : '';
     if (!clean || clean.startsWith('.')) return { canceled: true, filePath: undefined };
-    return { canceled: false, filePath: path.join(app.getPath('downloads'), clean) };
+    const filePath = path.join(app.getPath('downloads'), clean), task = doing.getStore();
+    if (task) task.saved = filePath;
+    return { canceled: false, filePath };
   },
   async showMessageBox(...args) {
     const options = given(args), buttons = options.buttons?.length ? options.buttons : ['OK'];
@@ -168,14 +174,21 @@ const shell = {
   async openExternal(url) { if (/^(https?|mailto):/i.test(url)) host.say({ url: String(url) }); },
   async openPath(at) {
     // text shows here; a folder opens in Files, when Files can see it
+    let file;
     try {
-      if (fs.statSync(at).isFile() && /\.(txt|log|json|md)$/i.test(at)) { send('orre:text', [path.basename(at), fs.readFileSync(at, 'utf8').slice(0, 2_000_000)]); return ''; }
+      file = fs.statSync(at).isFile();
+      if (file && /\.(txt|log|json|md)$/i.test(at)) { send('orre:text', [path.basename(at), fs.readFileSync(at, 'utf8').slice(0, 2_000_000)]); return ''; }
     } catch (_) { return 'That file is not there.'; }
-    if (within(FILES, at)) host.say({ files: at });
+    if (ANDROID && !file) send('orre:text', [path.basename(at), "Android doesn't let other apps open OrreDROID's own folder. To get a save out, use Export .gci file on the Saves tab: Android then asks where to keep it."]);
+    else if (within(FILES, at)) host.say({ files: at });
     else send('orre:text', ['On this phone', `${path.basename(at)} is inside the app, where the Files app can't show it.`]);
     return '';
   },
-  showItemInFolder(at) { host.say({ files: within(FILES, at) ? path.dirname(at) : FILES }); },
+  showItemInFolder(at) {
+    if (!ANDROID) return host.say({ files: within(FILES, at) ? path.dirname(at) : FILES });
+    if (within(FILES, at) && fs.statSync(at, { throwIfNoEntry: false })?.isFile()) host.say({ files: at });
+    else shell.openPath(at);
+  },
   async trashItem(at) { await fs.promises.rm(at, { recursive: true, force: true }); }
 };
 const clipboard = {
@@ -244,7 +257,10 @@ async function serve(request, response) {
       const args = codec.decode(await body(request));
       if (!handler) throw new Error(`No handler registered for '${rest[0]}'`);
       const window = windows[0];
-      answer = codec.encode({ ok: await handler({ sender: window?.webContents }, ...args) });
+      const task = {};
+      answer = codec.encode({ ok: await doing.run(task, () => handler({ sender: window?.webContents }, ...args)) });
+      // the app's folder is hidden from the rest of an Android device: its own save window puts the file where the player wants
+      if (ANDROID && task.saved && fs.existsSync(task.saved)) host.say({ files: task.saved });
     } catch (error) { answer = codec.encode({ error: `Error invoking remote method '${rest[0]}': ${error?.name || 'Error'}: ${error?.message || error}` }); }
     finally { if (long) host.say({ awake: false }); }
     return response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(answer);
