@@ -230,6 +230,7 @@ public final class WebLauncherActivity extends Activity {
                 Driver.folder(this).mkdirs();
                 Driver.settle(this);
                 env.put("ORRE_DRIVER", Driver.folder(this).getPath());
+                env.put("ORRE_MAKER", android.os.Build.MANUFACTURER);
                 env.put("ORRE_DRIVER_USUAL", Driver.usual() ? "turnip" : "own");
             }
             File data = new File(getFilesDir(), "launcher-state");
@@ -371,6 +372,7 @@ public final class WebLauncherActivity extends Activity {
         if (message.has("report")) chooseReport();
         if (message.has("gather")) gatherReport();
         if (message.has("driver") && !playing) chooseDriver();
+        if (message.has("driverFile") && !playing) addDriver(Uri.fromFile(new File(message.optString("driverFile"))));
         if (message.has("install") && !playing) updater.start(message.optString("install"));
     }
 

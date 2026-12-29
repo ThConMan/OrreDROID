@@ -324,38 +324,124 @@ ipcMain.handle('orre:storage', () => {
   }) };
 });
 // --- Which graphics driver the games use, on an Android device with a Qualcomm chip (Driver.java has the files' meaning)
-ipcMain.handle('orre:driver', (_event, pick) => {
-  const { ORRE_DRIVER: folder, ORRE_DRIVER_USUAL: usual } = process.env;
-  if (!android || !folder) return null;
-  const read = name => { try { return fs.readFileSync(path.join(folder, name), 'utf8').trim(); } catch (_) { return ''; } };
+const drivers = require('./drivers');
+const MAKER = process.env.ORRE_MAKER || '';
+const driverFile = name => path.join(process.env.ORRE_DRIVER, name);
+const readDriver = name => { try { return fs.readFileSync(driverFile(name), 'utf8').trim(); } catch (_) { return ''; } };
+const gameOver = what => { if (gameChild && !gameChild.done) throw new Error(`End the game first, then ${what}.`); };
+let chip = 0;   // the Adreno's number, as the page's own drawing tells it
+function driverNow() {
   const added = [];
-  for (const id of fs.existsSync(path.join(folder, 'added')) ? fs.readdirSync(path.join(folder, 'added')) : []) {
-    try { added.push({ id, name: String(JSON.parse(read(path.join('added', id, 'meta.json'))).name) }); } catch (_) { /* not whole */ }
+  for (const id of fs.existsSync(driverFile('added')) ? fs.readdirSync(driverFile('added')) : []) {
+    try { added.push({ id, name: drivers.LIST.find(each => each.id === id)?.name || String(JSON.parse(readDriver(path.join('added', id, 'meta.json'))).name) }); } catch (_) { /* not whole */ }
   }
-  const known = way => ['auto', 'turnip', 'own'].includes(way) || added.some(({ id }) => way === `added:${id}`);
-  if (known(pick)) {
-    fs.writeFileSync(path.join(folder, 'choice'), pick);
-    if (!gameChild || gameChild.done) for (const name of ['state', 'closed']) fs.rmSync(path.join(folder, name), { force: true });   // picked again: try it again
+  const said = readDriver('choice'), usual = process.env.ORRE_DRIVER_USUAL;
+  const choice = ['turnip', 'own'].includes(said) || added.some(({ id }) => said === `added:${id}`) ? said : 'auto';
+  const name = way => way === 'auto' ? name(usual) : way === 'own' ? "your device's own" : way === 'turnip' ? 'Turnip' : added.find(({ id }) => way === `added:${id}`)?.name || 'That driver';
+  return { choice, usual, added, failed: readDriver('state').startsWith('failed'), name: name(choice), newest: chip >= 800, chip,
+    ready: drivers.forChip(chip, MAKER).filter(({ id }) => !added.some(each => each.id === id)).map(({ id, name, about, size }) => ({ id, name, about, size })) };
+}
+function useDriver(way) {
+  fs.writeFileSync(driverFile('choice'), way);
+  if (!gameChild || gameChild.done) for (const name of ['state', 'closed']) fs.rmSync(driverFile(name), { force: true });   // picked again: try it again
+}
+ipcMain.handle('orre:driver', (_event, pick, drawing) => {
+  if (!android || !process.env.ORRE_DRIVER) return null;
+  if (drawing) chip = drivers.chipOf(drawing);
+  const { added } = driverNow();
+  if (['auto', 'turnip', 'own'].includes(pick) || added.some(({ id }) => pick === `added:${id}`)) {
+    useDriver(pick);
+    fs.rmSync(driverFile('trial.json'), { force: true });
   }
-  const said = read('choice');
-  return { choice: known(said) ? said : 'auto', usual, added, failed: read('state').startsWith('failed') };
+  return driverNow();
 });
 ipcMain.handle('orre:driver-add', () => {
   if (!android || !process.env.ORRE_DRIVER) throw new Error('This device has no other driver to use.');
-  if (gameChild && !gameChild.done) throw new Error('End the game first, then add a driver.');
+  gameOver('add a driver');
   host.say({ driver: true });
   return true;
+});
+// One from the list: downloaded here, and unpacked by the app as one the player picks is (DriverPackage.java)
+let unpacked = null;
+async function getDriver(id) {
+  const one = drivers.LIST.find(each => each.id === id);
+  if (!one || !process.env.ORRE_DRIVER) throw new Error("That driver isn't there now.");
+  if (driverNow().added.some(each => each.id === id)) return;
+  if (unpacked) throw new Error('Another driver is on its way.');
+  unpacked = () => {};
+  try {
+    const file = await drivers.get(one.url, driverFile('download.zip'), one);
+    await new Promise((resolve, reject) => {
+      const late = setTimeout(() => reject(new Error('Unpacking the driver took too long.')), 30000);
+      unpacked = ({ failed }) => { clearTimeout(late); failed ? reject(new Error(failed)) : resolve(); };
+      host.say({ driverFile: file });
+    });
+  } finally { unpacked = null; fs.rmSync(driverFile('download.zip'), { force: true }); }
+}
+ipcMain.handle('orre:driver-get', async (_event, id) => {
+  gameOver('change the driver');
+  await getDriver(String(id));
+  useDriver(`added:${id}`);
+  fs.rmSync(driverFile('trial.json'), { force: true });
+  return true;
+});
+// Trying them one after another. trial.json: what is wrong, what was used before, what has been tried, and whether the
+// game has run since
+const readTrial = () => { try { return JSON.parse(readDriver('trial.json')); } catch (_) { return null; } };
+const keepTrial = trial => fs.writeFileSync(driverFile('trial.json'), JSON.stringify(trial));
+async function tryNext(trial) {
+  gameOver('try another driver');
+  const now = driverNow(), using = now.choice === 'auto' ? now.usual : now.choice;
+  const next = drivers.order(trial.wrong, chip, MAKER).find(way => way !== using && !trial.tried.includes(way));
+  if (!next) {
+    useDriver(trial.before);
+    fs.rmSync(driverFile('trial.json'), { force: true });
+    return null;
+  }
+  if (next.startsWith('added:')) await getDriver(next.slice(6));
+  useDriver(next);
+  keepTrial({ ...trial, tried: [...trial.tried, next], played: false });
+  return driverNow().name;
+}
+ipcMain.handle('orre:driver-try', (_event, wrong) => {
+  if (!process.env.ORRE_DRIVER) throw new Error('This device has no other driver to use.');
+  const now = driverNow();
+  return tryNext({ wrong: String(wrong), before: now.choice, tried: [now.choice === 'auto' ? now.usual : now.choice] });
+});
+// Is it time to ask whether it helped?
+ipcMain.handle('orre:driver-ask', () => {
+  const trial = process.env.ORRE_DRIVER ? readTrial() : null;
+  if (!trial || playing() || !(trial.played || readDriver('state'))) return null;
+  const { name, failed } = driverNow();
+  return { name, failed };
+});
+ipcMain.handle('orre:driver-answer', async (_event, how) => {
+  const trial = readTrial();
+  if (!trial) return null;
+  if (how === 'next') return tryNext(trial);
+  if (how === 'back') useDriver(trial.before);
+  fs.rmSync(driverFile('trial.json'), { force: true });
+  return null;
+});
+host.on('ended', () => {
+  const trial = process.env.ORRE_DRIVER ? readTrial() : null;
+  if (!trial) return;
+  keepTrial({ ...trial, played: true });
+  setTimeout(() => require('./electron').send('orre:driver-ask', []), 600);   // (the game's own end is dealt with first)
 });
 ipcMain.handle('orre:driver-remove', (_event, id) => {
   const folder = process.env.ORRE_DRIVER;
   if (!android || !folder || !/^[0-9a-f]{16}$/.test(String(id))) throw new Error("That driver isn't there now.");
   if (gameChild && !gameChild.done) throw new Error('End the game first, then remove it.');
   const choice = path.join(folder, 'choice');
-  if (fs.existsSync(choice) && fs.readFileSync(choice, 'utf8').trim() === `added:${id}`) for (const name of ['choice', 'state', 'closed']) fs.rmSync(path.join(folder, name), { force: true });
+  if (fs.existsSync(choice) && fs.readFileSync(choice, 'utf8').trim() === `added:${id}`) for (const name of ['choice', 'state', 'closed', 'trial.json']) fs.rmSync(path.join(folder, name), { force: true });
   fs.rmSync(path.join(folder, 'added', id), { recursive: true, force: true });
   return true;
 });
-host.on('driver', message => { try { require('./electron').send('orre:driver-added', [message]); } catch (_) { /* not started */ } });
+host.on('driver', message => {
+  if (unpacked) return unpacked(message);
+  try { require('./electron').send('orre:driver-added', [message]); } catch (_) { /* not started */ }
+});
 // --- A new version of the app on its GitHub releases page: a quiet Update tab on the page (page.js). On Android the
 // app downloads it and Android's installer asks to confirm (Updater.java); on an iPhone the page opens the release.
 const APP_VERSION = process.env.ORRE_APP_VERSION || '';
@@ -421,8 +507,17 @@ ipcMain.handle('orre:report-send', async (_event, about) => {
   if (!android) throw new Error('Reports are made on Android.');
   const said = String(about?.said || '').trim(), who = String(about?.who || '').trim();
   if (!said) throw new Error('Say what went wrong first.');
-  return require('./problem').send({ app: 'OrreDROID', version: APP_VERSION, said, who, files: Number(about?.files) || 0, text: await gather() });
+  const sent = await require('./problem').send({ app: 'OrreDROID', version: APP_VERSION, said, who, files: Number(about?.files) || 0, text: await gather() });
+  if (sent.key) talks.keep(sent.id, sent.key, said);
+  return sent;
 });
+// What was said about the reports sent from here (talks.js). Looked at when the launcher opens and when the page asks
+const talks = require('./talks')(process.env.ORRE_DATA, require('./problem'));
+const lookAtTalks = () => talks.refresh().then(() => require('./electron').send('orre:talks', [talks.list()])).catch(() => {});   // offline: next time
+setTimeout(lookAtTalks, 5000);
+ipcMain.handle('orre:talks', (_event, look) => { if (look) lookAtTalks(); return talks.list(); });
+ipcMain.handle('orre:talk-read', (_event, id) => { talks.read(String(id)); return talks.list(); });
+ipcMain.handle('orre:talk-answer', async (_event, id, text) => { await talks.answer(String(id), String(text)); return talks.list(); });
 ipcMain.handle('orre:report-file', (_event, { id, key, bytes }) => require('./problem').sendFile({ app: 'OrreDROID', id: String(id), key: String(key || ''), bytes }));
 ipcMain.handle('orre:report', () => {
   if (!android) throw new Error('Reports are made on Android.');

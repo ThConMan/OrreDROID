@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "version": "0.5.11",
+   "date": "2026-12-29",
+   "title": "Answers to your reports",
+   "app": [
+    "The developer can now write back about a problem you report from this version on. A dot on Report shows there is news, and you can answer there. Only you and the developer can read it.",
+    "The Driver tab asks what is wrong with the game and picks a graphics driver to try. After you play, it asks if that helped. Phones with a Snapdragon chip only.",
+    "More Turnip drivers can be downloaded with a tap, chosen for your phone's chip. You can still add your own."
+   ],
+   "games": []
+  },
+  {
    "version": "0.5.10",
    "date": "2026-12-29",
    "title": "Battle crash fixed",

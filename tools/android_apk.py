@@ -90,7 +90,7 @@ def main():
     aapt = executable(build_tools, "aapt2")
     run(aapt, "compile", "--dir", work / "res", "-o", resources)
     run(aapt, "link", "-I", android_jar, "--manifest", ROOT / "android/AndroidManifest.xml",
-        "--version-code", 28, "--version-name", "0.5.10", "-o", unsigned, "-R", resources)
+        "--version-code", 29, "--version-name", "0.5.11", "-o", unsigned, "-R", resources)
     launcher = work / "orre-launcher.zip"
     games = json.loads((args.launcher_assets / "games/games.json").read_text(encoding="utf-8"))
     for name, game in games["games"].items():
@@ -143,6 +143,9 @@ def main():
     zipalign = executable(build_tools, "zipalign")
     run(zipalign, "-f", "-P", 16, 4, unsigned, aligned)
     key = work / "orredroid-development.p12"
+    kept = Path.home() / ".orre-signing-keys" / key.name   # phones refuse an update signed with any other key
+    if not key.is_file() and kept.is_file():
+        shutil.copyfile(kept, key)
     if not key.is_file():
         run(java("keytool"), "-genkeypair", "-storetype", "PKCS12", "-keystore", key,
             "-storepass", "android", "-alias", "orredroid-development", "-dname", "CN=OrreDROID Development",

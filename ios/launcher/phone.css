@@ -288,3 +288,15 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
 /* The button prompts' preview: as wide as there is room for */
 .orre-phone .prompt-row span { width: auto; flex: 1 1 0; min-width: 0; }
 .orre-phone .prompt-row img { max-width: 50%; height: auto; flex: none; }
+
+/* Messages about a report, and that there are new ones */
+.orre-talk { display: grid; gap: 8px; }
+.orre-talk > div { padding: 8px 12px; border-radius: 12px; background: #ffffff14; }
+.orre-talk > .orre-mine { margin-left: 12%; }
+.orre-talk > .orre-theirs { margin-right: 12%; background: #ffc75a2b; }
+.orre-talk small { color: #e1bbd8; }
+.orre-talk p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.orre-unread { border-color: #ffc75a; }
+.orre-report-tab { position: relative; }
+.orre-news::after { content: ''; position: absolute; top: 6px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: #ffcf4a; box-shadow: 0 0 0 2px #2b0a1d; }
+.orre-news-note { position: fixed; z-index: 30; top: calc(var(--safe-t) + 10px); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); min-height: 44px; padding: 8px 18px; border-radius: 22px; background: #ffc75a; color: #4a1837; font-size: 15px; font-weight: 700; box-shadow: 0 4px 16px #0006; }

@@ -9,7 +9,7 @@ const whole = ({ said, who }, text) => `What went wrong: ${said}\nFrom: ${who ||
 
 function send({ app, version, said, who, text, files }) {
   const device = text.match(/^== (?:phone|iPhone) ==\r?\n(.+)$/m)?.[1].trim() || '';
-  const about = Buffer.from(JSON.stringify({ app, version, device: device.slice(0, 80), who: who.slice(0, 40), said: said.slice(0, 1000), files })).toString('base64');
+  const about = Buffer.from(JSON.stringify({ app, version, device: device.slice(0, 80), who: who.slice(0, 40), said: said.slice(0, 1000), files, talk: true })).toString('base64');
   const body = zlib.gzipSync(whole({ said, who }, text));
   return post('/report', body, { 'Content-Type': 'application/gzip', 'X-Orre-About': about, 'User-Agent': app }, ({ id, key }) => id && { id, key }, {
     429: 'Too many reports at once. Wait a minute and try again.', else: "The report server isn't taking reports right now." });
@@ -21,19 +21,25 @@ function sendFile({ app, id, key, bytes }) {
     413: 'It is over 20 MB.', 415: "It isn't a picture or video the server takes.", 429: 'Too many at once. Wait a minute.', else: 'There is no room for more pictures and clips today.' });
 }
 
+// Messages about reports sent before (talks.js)
+const JSON_TOO = { 'Content-Type': 'application/json', 'User-Agent': 'Orre' };
+const ask = reports => post('/talks', Buffer.from(JSON.stringify(reports)), JSON_TOO, answer => Array.isArray(answer) && answer, { else: 'No news could be had.' });
+const say = (id, key, text) => post(`/talk/${id}`, Buffer.from(JSON.stringify({ text })), { ...JSON_TOO, 'X-Orre-Key': key }, ({ ok }) => ok, {
+  404: 'That report was deleted.', 429: 'Too many messages at once. Wait a minute and try again.', 503: 'That is all the messages for today. Try tomorrow.', else: "The server isn't taking messages right now." });
+
 function post(where, body, headers, wanted, wrong) {
   const url = new URL(where, SERVER);
   return new Promise((resolve, reject) => {
-    const unreachable = () => reject(new Error("The report didn't go through. Check your internet and try again."));
+    const unreachable = () => reject(new Error("It didn't go through. Check your internet and try again."));
     const request = require(url.protocol === 'http:' ? 'node:http' : 'node:https').request(url, { method: 'POST', timeout: 30000,
       headers: { ...headers, 'Content-Length': body.length } }, response => {
       let answer = '';
       response.setEncoding('utf8');
-      response.on('data', part => { if (answer.length < 1e4) answer += part; });
+      response.on('data', part => { if (answer.length < 5e6) answer += part; });
       response.on('error', unreachable);
       response.on('end', () => {
         try {
-          const found = response.statusCode === 201 && wanted(JSON.parse(answer));
+          const found = [200, 201].includes(response.statusCode) && wanted(JSON.parse(answer));
           if (found) return resolve(found);
         } catch (_) { /* not the server's own answer */ }
         reject(new Error(wrong[response.statusCode] || wrong.else));
@@ -45,4 +51,4 @@ function post(where, body, headers, wanted, wrong) {
   });
 }
 
-module.exports = { send, sendFile };
+module.exports = { send, sendFile, ask, say };

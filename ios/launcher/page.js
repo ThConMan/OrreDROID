@@ -205,12 +205,87 @@
             try { await ipcRenderer.invoke('orre:report-file', { id, key, bytes: await forReport(file) }); }
             catch (error) { missed.push(`${file.name || `Number ${at + 1}`} wasn't sent: ${String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`); }
           }
-          shown.close(() => sheet('Report sent', [make('p', { textContent: `Thank you. Its code is ${id}, if you want to ask about it.` }), ...missed.map(textContent => make('p', { className: 'orre-note', textContent }))], [{ text: 'OK', main: true, act() {} }], () => {}));
+          ipcRenderer.invoke('orre:talks').then(gotReports).catch(() => {});
+          shown.close(() => sheet('Report sent', [make('p', { textContent: `Thank you. Its code is ${id}.${key ? ' If the developer writes back, you will see it here, under Report.' : ''}` }), ...missed.map(textContent => make('p', { className: 'orre-note', textContent }))], [{ text: 'OK', main: true, act() {} }], () => {}));
         } catch (error) {
           note.textContent = String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
         } finally { busy = false; }
       } }], () => {});
   };
+  // --- The reports sent from here, and what the developer and the player write to each other about them
+  const why = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const STATUS = { new: 'Received', working: 'Being looked at', waiting: 'Waiting for your answer', fixed: 'Fixed', closed: 'Closed' };
+  let reports = [], news = null, talkOpen = null;
+  const gotReports = list => {
+    reports = Array.isArray(list) ? list : [];
+    const fresh = reports.filter(each => each.news && each.id !== talkOpen?.id);
+    document.querySelector('.orre-report-tab')?.classList.toggle('orre-news', fresh.length > 0);
+    news?.remove();
+    news = null;
+    if (fresh.length && !document.querySelector('dialog[open]')) {
+      const [first] = fresh, text = fresh.length > 1 ? `News about ${fresh.length} of your reports` : first.status === 'fixed' ? 'Your report was marked as fixed' : first.status === 'closed' ? 'Your report was closed' : 'The developer wrote to you about your report';
+      news = make('button', { type: 'button', className: 'orre-news-note', textContent: text, onclick: () => fresh.length > 1 ? myReports() : talk(first.id) });
+      document.body.append(news);
+    }
+    const now = talkOpen && reports.find(each => each.id === talkOpen.id);
+    if (now) talkOpen.show(now);
+  };
+  const talk = id => {
+    const said = make('div', { className: 'orre-talk' });
+    said.setAttribute('role', 'log');
+    const text = make('textarea', { rows: 2, maxLength: 1000, placeholder: 'Write to the developer' });
+    const ABOUT = "Only you and OrreiOS's developer can read this. Don't send passwords. It is deleted with the report, 90 days after you sent it.";
+    const note = make('p', { className: 'orre-note', textContent: ABOUT });
+    let count = -1, busy = false;
+    const show = report => {
+      status.textContent = `${STATUS[report.status] || report.status} · sent ${when(report.at)}`;
+      if (report.messages.length === count) return;
+      count = report.messages.length;
+      said.replaceChildren(make('div', { className: 'orre-mine' }, make('small', { textContent: 'Your report' }), make('p', { textContent: report.said })),
+        ...report.messages.map(({ ours, text, at }) => make('div', { className: ours ? 'orre-theirs' : 'orre-mine' }, make('small', { textContent: `${ours ? 'Developer' : 'You'} · ${when(at)}` }), make('p', { textContent: text }))));
+      said.lastChild.scrollIntoView({ block: 'end' });
+      ipcRenderer.invoke('orre:talk-read', id).then(gotReports).catch(() => {});
+    };
+    const status = make('p', { className: 'orre-note' });
+    const over = () => { talkOpen = null; ipcRenderer.invoke('orre:talk-read', id).then(gotReports).catch(() => {}); };
+    sheet(`Report ${id}`, [status, said, text, note], [{ text: 'Close', act: over }, { text: 'Send', main: true, stay: true, async act() {
+      if (busy) return;
+      if (!text.value.trim()) return text.focus();
+      busy = true;
+      note.textContent = 'Sending…';
+      try {
+        const list = await ipcRenderer.invoke('orre:talk-answer', id, text.value.trim());
+        text.value = '';
+        note.textContent = ABOUT;
+        gotReports(list);
+      } catch (error) { note.textContent = why(error); } finally { busy = false; }
+    } }], over);
+    const report = reports.find(each => each.id === id);
+    talkOpen = { id, show };
+    news?.remove();
+    if (report) show(report);
+    ipcRenderer.invoke('orre:talks', true).catch(() => {});
+  };
+  let newReport = () => {};
+  const myReports = () => {
+    let shown;
+    const rows = reports.map(each => {
+      const row = make('button', { type: 'button', className: 'orre-file orre-choice', onclick: () => shown.close(() => talk(each.id)) },
+        make('span', { textContent: each.said }), make('small', { textContent: `${each.news ? 'New · ' : ''}${STATUS[each.status] || each.status} · ${each.id} · ${when(each.at)}` }));
+      if (each.news) row.classList.add('orre-unread');
+      return row;
+    });
+    shown = sheet('Your reports', [make('div', { className: 'orre-files' }, ...rows)], [{ text: 'Close', act() {} }, { text: 'Report a problem', main: true, act: () => newReport() }], () => {});
+    ipcRenderer.invoke('orre:talks', true).catch(() => {});
+  };
+  ipcRenderer.on('orre:talks', (_event, list) => gotReports(list));
+  let looked = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !reports.length || Date.now() - looked < 300000) return;
+    looked = Date.now();
+    ipcRenderer.invoke('orre:talks', true).catch(() => {});
+  });
+
   const reply = (id, value) => reach('/answer', { method: 'POST', body: encode({ id, value }) });
 
   // the app picks and keeps a file itself; a browser sends it
@@ -435,40 +510,92 @@
       button.lastChild.textContent = 'Storage';
       const screenTab = rail.querySelector('.orre-extra');   // (beside Screen)
       if (screenTab) screenTab.after(button); else rail.append(button);
-      const report = make('button', { type: 'button', className: 'nav-tab orre-extra', onclick: () => problem(() => ipcRenderer.invoke('orre:report').catch(failed)) });
+      const report = make('button', { type: 'button', className: 'nav-tab orre-extra orre-report-tab', onclick: () => reports.length ? myReports() : newReport() });
+      newReport = () => problem(() => ipcRenderer.invoke('orre:report').catch(failed));
       report.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8h7.2L15.5 6v11.2H5zM8 9h5M8 12h5M8 15h3"/></svg><span></span>';
       report.lastChild.textContent = 'Report';
       button.after(report);
-      // The graphics driver (Android, Qualcomm chips): Turnip, or the device's own
-      ipcRenderer.invoke('orre:driver').then(offered => {
+      ipcRenderer.invoke('orre:talks').then(gotReports).catch(() => {});
+      // The graphics driver (Android, Qualcomm chips): what is wrong, and then one driver after another until it isn't
+      const drawing = () => {
+        try {
+          const gl = document.createElement('canvas').getContext('webgl'), about = gl.getExtension('WEBGL_debug_renderer_info');
+          const name = gl.getParameter(about ? about.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return String(name);
+        } catch (_) { return ''; }
+      };
+      ipcRenderer.invoke('orre:driver', null, drawing()).then(offered => {
         if (!offered) return;
+        const text = (textContent, className = '') => make('p', { textContent, className });
+        const OK = [{ text: 'OK', main: true, act() {} }];
+        const failed = error => sheet("That didn't work", [text(why(error))], OK, () => {});
+        const choice = (name, about, onclick, on) => {
+          const row = make('button', { type: 'button', className: 'orre-file orre-choice', onclick }, make('span', { textContent: name }), make('small', { textContent: about }));
+          if (on !== undefined) row.setAttribute('aria-pressed', String(on));
+          return row;
+        };
+        const megabytes = size => `${(size / 1e6).toFixed(1)} MB`;
+        // Shows that something is on its way, and then what came of it
+        const during = async (title, words, work, then) => {
+          const wait = sheet(title, [text(words)], [], () => {});
+          let done;
+          try { const got = await work(); done = () => then(got); } catch (error) { done = () => failed(error); }
+          wait.close(done);
+        };
+        const CAREFUL = "Drivers for your phone's chip are still experimental. If other apps act up afterwards, restart your phone.";
+        let newest = offered.newest;
+        const trying = name => name
+          ? sheet(`Now using ${name}`, [text("Start the game and see if it's better. When you close the game, we'll ask if it helped."), text('Your saves are not affected.', 'orre-note'), newest && text(CAREFUL, 'orre-note')], OK, () => {})
+          : sheet("That's all of them", [text("There is no other driver to try for this device, so you are back on the one you had. Send a report, so the developer can look into it.")],
+            [{ text: 'Close', act() {} }, { text: 'Report a problem', main: true, act: () => newReport() }], () => {});
+        const next = work => during('One moment', 'Getting the next driver to try…', work, trying);
+        const start = async () => {
+          const now = await ipcRenderer.invoke('orre:driver');
+          newest = now.newest;
+          let shown;
+          const wrong = (name, about, what) => choice(name, about, () => shown.close(() => next(() => ipcRenderer.invoke('orre:driver-try', what))));
+          shown = sheet('Graphics driver', [text(now.failed ? `${now.name} couldn't start last time, so the games use your device's own driver.` : `A driver draws the game's picture. Now using: ${now.name}.`),
+            text("What's wrong with the game?"),
+            make('div', { className: 'orre-files' }, wrong('Something is missing or looks wrong', 'Text, characters, colours or whole pictures.', 'missing'),
+              wrong('It freezes or closes', 'Or it never starts.', 'closes'), wrong('It is slow', '', 'slow'))],
+            [{ text: 'All drivers', act: again }, { text: 'Close', act() {} }], () => {});
+        };
         const pick = async () => {
           const now = await ipcRenderer.invoke('orre:driver');
+          newest = now.newest;
           let shown;
-          const usual = now.usual === 'turnip' ? 'Turnip' : "your device's own";
-          const rows = [['auto', 'Automatic', `Best for this device: ${usual}.`], ['turnip', 'Turnip', 'Comes with OrreDROID. Try it if text or pictures are missing, or the game freezes.'],
-            ...now.added.map(({ id, name }) => [`added:${id}`, name, 'A driver you added.']),
-            ['own', "Your device's own", 'Try it if the game is slow or looks wrong with Turnip.']].map(([way, name, about]) => {
-            const row = make('button', { type: 'button', className: 'orre-file orre-choice', onclick: () => shown.close(() => ipcRenderer.invoke('orre:driver', way).catch(failed)) }, make('span', { textContent: name }), make('small', { textContent: about }));
-            row.setAttribute('aria-pressed', String(way === now.choice));
-            if (!way.startsWith('added:')) return row;
-            const remove = make('button', { type: 'button', className: 'orre-file orre-remove', textContent: 'Remove', onclick: () => shown.close(() => sheet(`Remove ${name}?`,
-              [make('p', { textContent: 'To use it again you would add its zip again.' })], [{ text: 'Cancel', act: again }, { text: 'Remove', main: true, act: () => ipcRenderer.invoke('orre:driver-remove', way.slice(6)).then(again, failed) }], again)) });
-            remove.setAttribute('aria-label', `Remove ${name}`);
-            return make('div', { className: 'orre-added' }, row, remove);
-          });
-          const chosen = now.choice === 'auto' || now.choice === 'turnip' ? 'Turnip' : (now.added.find(({ id }) => now.choice === `added:${id}`) || { name: 'That driver' }).name;
-          shown = sheet('Graphics driver', [make('div', { className: 'orre-files' }, ...rows), make('p', { className: 'orre-note', textContent: now.failed
-            ? `${chosen} couldn't start last time, so the games use your device's own driver. Pick another, or pick it again to retry.`
-            : 'A change counts from the next start of the game. Your saves are not affected. To add a Turnip driver of your own, pick its zip. Only add drivers from someone you trust.' })],
-            [{ text: 'Add a driver', act: () => ipcRenderer.invoke('orre:driver-add').catch(error => sheet("Couldn't add a driver", [make('p', { textContent: said(error) })], [{ text: 'OK', main: true, act() {} }], () => {})) }, { text: 'Close', act() {} }], () => {});
+          const row = (way, name, about) => choice(name, about, () => shown.close(() => ipcRenderer.invoke('orre:driver', way).catch(failed)), way === now.choice);
+          const rows = [row('auto', 'Automatic', `Uses ${now.usual === 'turnip' ? 'Turnip' : "your device's own"} here.`), row('own', "Your device's own", 'What the maker of your device put in it.'),
+            row('turnip', 'Turnip', now.newest ? "Comes with OrreDROID, but isn't made for your phone's chip." : 'Comes with OrreDROID.'),
+            ...now.added.map(({ id, name }) => {
+              const remove = make('button', { type: 'button', className: 'orre-file orre-remove', textContent: 'Remove', onclick: () => shown.close(() => sheet(`Remove ${name}?`,
+                [text('To use it again you would add it again.')], [{ text: 'Cancel', act: again }, { text: 'Remove', main: true, act: () => ipcRenderer.invoke('orre:driver-remove', id).then(again, failed) }], again)) });
+              remove.setAttribute('aria-label', `Remove ${name}`);
+              return make('div', { className: 'orre-added' }, row(`added:${id}`, name, 'On this device.'), remove);
+            }),
+            ...now.ready.map(({ id, name, about, size }) => choice(name, `${about} Download, ${megabytes(size)}.`, () => shown.close(() =>
+              during('One moment', `Getting ${name}…`, () => ipcRenderer.invoke('orre:driver-get', id), () => sheet(`Now using ${name}`, [text('It is used from the next start of the game.'), newest && text(CAREFUL, 'orre-note')], OK, () => {}))), false))];
+          shown = sheet('All drivers', [make('div', { className: 'orre-files' }, ...rows), text(now.failed ? `${now.name} couldn't start last time. Pick it again to retry, or pick another.`
+            : 'A change counts from the next start of the game. Your saves are not affected.', 'orre-note')],
+            [{ text: 'Back', act: () => start().catch(failed) }, { text: 'Add your own', act: () => ipcRenderer.invoke('orre:driver-add').catch(failed) }, { text: 'Close', main: true, act() {} }], () => {});
         };
         const again = () => pick().catch(failed);
-        const failed = error => sheet("That didn't work", [make('p', { textContent: said(error) })], [{ text: 'OK', main: true, act() {} }], () => {});
-        const said = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-        ipcRenderer.on('orre:driver-added', (_event, message) => message.added ? again()
-          : sheet("Couldn't add that driver", [make('p', { textContent: message.failed })], [{ text: 'OK', main: true, act: again }], again));
-        const driver = make('button', { type: 'button', className: 'nav-tab orre-extra', onclick: () => pick().catch(failed) });
+        ipcRenderer.on('orre:driver-added', (_event, message) => message.added ? again() : sheet("Couldn't add that driver", [text(message.failed)], [{ text: 'OK', main: true, act: again }], again));
+        // The game was played with a driver on trial
+        let asking = false;
+        const ask = async () => {
+          const trial = asking ? null : await ipcRenderer.invoke('orre:driver-ask');
+          if (!trial || asking) return;
+          asking = true;
+          const answer = how => () => { asking = false; return ipcRenderer.invoke('orre:driver-answer', how); };
+          const other = { text: 'Try the next one', act: () => next(answer('next')) }, back = { text: 'Go back', act: () => answer('back')().catch(failed) };
+          if (trial.failed) return sheet(`${trial.name} couldn't start`, [text("It doesn't work on this device, so the game used your device's own driver.")], [back, { ...other, main: true }], answer('back'));
+          sheet('Did that fix it?', [text(`You played with ${trial.name}.`)], [back, other, { text: 'Yes, keep it', main: true, act: () => answer('keep')().catch(failed) }], () => { asking = false; });
+        };
+        ipcRenderer.on('orre:driver-ask', () => ask().catch(() => {}));
+        ask().catch(() => {});
+        const driver = make('button', { type: 'button', className: 'nav-tab orre-extra', onclick: () => start().catch(failed) });
         driver.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5h9v9h-9zM8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/></svg><span></span>';
         driver.lastChild.textContent = 'Driver';
         button.after(driver);
