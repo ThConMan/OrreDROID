@@ -21,6 +21,8 @@ enum {
 void colo_quitmenu_open(void);
 int colo_quitmenu_is_open(void);
 int colo_quitmenu_result(void);
+/* a finger on it (panelkit.h, panel_finger); 1: it is the pop-up's */
+int colo_quitmenu_finger(int what, float x, float y);
 /* PADRead, controller 1, each read: while the pop-up is up (or its buttons are still held after it
  * closes) it takes the buttons and stick, and returns 1 so the game sees an idle controller. */
 int colo_quitmenu_pad(u16 buttons, int stick_x, int stick_y);

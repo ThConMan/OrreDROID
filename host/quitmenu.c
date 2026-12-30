@@ -50,6 +50,9 @@ static int dirty = 1;
 static int last_pw, last_ph;
 static const char* note;
 static u32 note_until;
+static PanelFinger finger;
+static float drawn_u = 1, drawn_w, drawn_h, back_x;   /* its scale and size and where "Back" starts, as last drawn */
+extern int colo_touch_on(void);
 
 /* palette matching host/settingsmenu.c */
 static const Rgba C_PANEL_TOP = {24, 33, 48, 246}, C_PANEL_BOTTOM = {12, 17, 26, 246}, C_BORDER = {62, 80, 108, 255};
@@ -136,13 +139,15 @@ static float badge(Canvas* c, float x, float baseline, float u, const char* labe
 static void draw(int pic_w, int pic_h)
 {
     static Canvas c;
-    const float u = pic_h / 720.0f;
+    /* on a phone as large as fits: its rows are tapped */
+    const float u = colo_touch_on() ? fminf(pic_h / 450.0f, pic_w / 550.0f) : pic_h / 720.0f;
     float pw = 520 * u;
     if (pw > pic_w * 0.92f) pw = pic_w * 0.92f;
     const float ph = (stage == STAGE_MENU ? 416.0f : 274.0f) * u;
     const float pad = 32 * u;
     const int w = (int)ceilf(pw), h = (int)ceilf(ph);
     if (w <= 0 || h <= 0) return;
+    drawn_u = u; drawn_w = pw; drawn_h = ph;
     if (c.w != w || c.h != h) {
         free(c.px);
         c.px = malloc((size_t)w * h * 4);
@@ -192,6 +197,7 @@ static void draw(int pic_w, int pic_h)
         x += badge(&c, x, foot, u, "A", C_BADGE_A) + 8 * u;
         text(&c, x, foot, 15.5f * u, C_HINT, 0, "Select");
         x += text_width("Select", 15.5f * u) + 22 * u;
+        back_x = x - 11 * u;
         x += badge(&c, x, foot, u, "B", C_BADGE_B) + 8 * u;
         text(&c, x, foot, 15.5f * u, C_HINT, 0, "Back");
     } else {
@@ -223,6 +229,7 @@ static void draw(int pic_w, int pic_h)
         x += badge(&c, x, foot, u, "A", C_BADGE_A) + 8 * u;
         text(&c, x, foot, 15.5f * u, C_HINT, 0, "Confirm");
         x += text_width("Confirm", 15.5f * u) + 22 * u;
+        back_x = x - 11 * u;
         x += badge(&c, x, foot, u, "B", C_BADGE_B) + 8 * u;
         text(&c, x, foot, 15.5f * u, C_HINT, 0, "Back");
     }
@@ -257,6 +264,7 @@ void colo_quitmenu_open(void)
     confirm_yes = 0;
     result_ = COLO_QUIT_NONE;
     note = NULL;
+    finger = (PanelFinger){0};
     dirty = 1;
     last_pw = last_ph = 0;
     GXPC_GamePanelLeft(-1);
@@ -267,6 +275,27 @@ void colo_quitmenu_open(void)
 
 int colo_quitmenu_is_open(void) { return open_; }
 int colo_quitmenu_result(void) { return result_; }
+
+int colo_quitmenu_finger(int what, float x, float y) { return panel_finger(&finger, open_, what, x, y, 46 * drawn_u); }
+
+/* a tap is A on what it is on: a row of the menu, or Cancel or the other button of "Are you sure?" (draw) */
+static u16 tap(void)
+{
+    if (!finger.tapped) return 0;
+    finger.tapped = 0;
+    const float u = drawn_u, x = finger.tap_x, y = finger.tap_y;
+    if (y > drawn_h - 56 * u) return x > back_x ? B_B : 0;
+    if (stage == STAGE_MENU) {
+        const int row = (int)floorf((y - 118 * u) / (46 * u));
+        if (row < 0 || row >= OPT_COUNT) return 0;
+        sel = row;
+    } else {
+        if (y < 146 * u || y > 206 * u) return 0;
+        confirm_yes = x > drawn_w / 2;
+    }
+    dirty = 1;
+    return B_A;
+}
 
 int colo_quitmenu_pad(u16 buttons, int sx, int sy)
 {
@@ -302,6 +331,7 @@ int colo_quitmenu_pad(u16 buttons, int sx, int sy)
     }
     last_held = held;
     if (fresh_open) act = 0;
+    act |= tap();
 
     if (stage == STAGE_MENU) {
         if (act & (B_B | B_START)) {

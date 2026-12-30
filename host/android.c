@@ -71,11 +71,11 @@ void colo_android_menu(int over)
     int choice = 0;
     if (!over) {
         const SDL_MessageBoxButtonData buttons[] = {
-            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Resume"},
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Resume"},
             {0, 1, "Close game"},
         };
         const SDL_MessageBoxData menu = {
-            .title = "OrreDROID", .message = GAME_NAME " is paused.",
+            .title = "Paused", .message = GAME_NAME,
             .numbuttons = 2, .buttons = buttons,
         };
         if (SDL_ShowMessageBox(&menu, &choice) < 0) return;

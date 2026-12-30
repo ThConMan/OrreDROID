@@ -40,6 +40,24 @@ int colo_settings_is_open(void) { return 0; }
 int colo_settings_finger(int what, float x, float y) { (void)what; (void)x; (void)y; return 0; }
 float colo_settings_behind(float x0, float y0, float x1, float y1) { (void)x0; (void)y0; (void)x1; (void)y1; return 0; }
 int GXPC_GameInputBlocked(void) { return menu_up; }
+/* the warp menu, and the panels of the port's own that take taps */
+static int warp_up, warp_how, warp_got[3], can_warp = 1, quit_up, saves_up, panel_got[2][3];
+static int panel_x, panel_y, panel_w, panel_h;
+int GXPC_WarpMenuOpen(void) { return warp_up; }
+void GXPC_WarpMenuTouch(int how) { warp_how = how; }
+int GXPC_WarpMenuFinger(int what, float x, float y) { (void)x; (void)y; if (what < 0 || !warp_up) return 0; warp_got[what]++; return 1; }
+int port_warp_ready(void) { return can_warp; }
+int GXPC_GamePanelAt(int* x, int* y, int* w, int* h) { *x = panel_x; *y = panel_y; *w = panel_w; *h = panel_h; return quit_up || saves_up; }
+static int on_panel(int which, int up, int what, float x, float y)
+{
+    if (what < 0 || !up || x * (float)tw < (float)panel_x || y * (float)th < (float)panel_y || x * (float)tw >= (float)(panel_x + panel_w) || y * (float)th >= (float)(panel_y + panel_h)) return 0;
+    panel_got[which][what]++;
+    return 1;
+}
+int colo_quitmenu_is_open(void) { return quit_up; }
+int colo_quitmenu_finger(int what, float x, float y) { return on_panel(0, quit_up, what, x, y); }
+int colo_saves_is_open(void) { return saves_up; }
+int colo_saves_finger(int what, float x, float y) { return on_panel(1, saves_up, what, x, y); }
 int colo_online_enabled(void) { return online_now; }
 static int quick_on;
 void colo_quick_moves_turn_on(void) { quick_on = 1; }
@@ -89,14 +107,27 @@ static void tool(int n)
 {
     float bx, by, x, y, w, h;
     if (picking >= 0 && n < PRESSES && (n >= PLAIN) != hot_page) tool(OTHER_PAGE);
-    if (picking < 0 && !tool_box(n, &x, &y, &w, &h)) {   /* a tool of the first toolbar, as the player gets to it */
+    if (picking < 0 && !tool_box(n, &x, &y, &w, &h)) {   /* a tool on another page, as the player gets to it */
         if (n == BACK) return;
-        tool(BACK);
+        if (!more) tool(MORE);
+        if (!tool_box(n, &x, &y, &w, &h)) tool(BACK);
+        if (!tool_box(n, &x, &y, &w, &h)) chosen = NOTHING;   /* (a tap beside the controls) */
+        if (!tool_box(n, &x, &y, &w, &h)) tool(MORE);
         if (!tool_box(n, &x, &y, &w, &h)) { failed++; printf("FAILED: tool %d isn't there\n", n); return; }
     }
     bar_box(&bx, &by); tool_box(n, &x, &y, &w, &h);
     at(TOUCH_DOWN, 50, bx + x + w / 2, by + y + h / 2);
     at(TOUCH_UP, 50, bx + x + w / 2, by + y + h / 2);
+}
+/* whether a tool is there for what is picked, on either page */
+static int has(int n)
+{
+    float x, y, w, h;
+    const int was = more;
+    more = 0; int found = tool_box(n, &x, &y, &w, &h);
+    more = 1; found |= tool_box(n, &x, &y, &w, &h);
+    more = was;
+    return found;
 }
 #define CHECK(x) do { if (!(x)) { failed++; printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
 
@@ -227,7 +258,7 @@ int main(int argc, char** argv)
     tool(FADE); CHECK(opacity == 60);
     tool(STICK_MODE); CHECK(floating);
     bar_x = bar_y = 0.5f;   /* (off EDIT) */
-    tap(1, EDIT); tool(HIDE); CHECK(places[EDIT].shown);   /* EDIT stays */
+    tap(1, EDIT); CHECK(!has(HIDE) && has(STRONG));   /* EDIT stays */
     tool(DONE); CHECK(!editing);
     pad(); CHECK(!panels[BUTTON_Z].w && !panels[SLOT_BAR].w);
     on(TOUCH_DOWN, 1, BUTTON_Z, 0, 0); t = pad(); CHECK(t.buttons == 0); on(TOUCH_UP, 1, BUTTON_Z, 0, 0);
@@ -259,20 +290,21 @@ int main(int argc, char** argv)
 
     /* buttons of the player's own: one that presses A, one that presses L and R, up to sixteen, kept in the file */
     opacity = 50; memset(places, 0, sizeof places); win_w = win_h = 0; pad();
-    tap(1, EDIT); pad(); tap(1, BUTTON_A); tool(CHOOSE); CHECK(picking == NOTHING);   /* (only an added one's) */
+    tap(1, EDIT); pad(); tap(1, BUTTON_A); { float bx, by, bw, bh; CHECK(!tool_box(CHOOSE, &bx, &by, &bw, &bh)); }   /* (only an added one's) */
     tool(ADD); CHECK(picking == ADDED);
-    pad(); tool(PICKED); CHECK(picking == ADDED);   /* nothing picked yet */
-    tool(0); CHECK(picks == 0x100);
     pad(); snprintf(name, sizeof name, "%s/picking.ppm", dir); picture(name);
-    tool(PICKED); CHECK(picking == NOTHING && chosen == ADDED && kinds[ADDED].bit == 0x100);
+    tool(0); CHECK(picking == NOTHING && chosen == ADDED && kinds[ADDED].bit == 0x100);
     pad(); snprintf(name, sizeof name, "%s/added.ppm", dir); picture(name);
-    tool(ADD); tool(8); tool(9); tool(PICKED); CHECK(kinds[ADDED + 1].bit == 0x60 && !strcmp(kinds[ADDED + 1].label, "L+R"));
-    tool(ADD); tool(1); tool(CANCEL); CHECK(!there(ADDED + 2) && chosen == NOTHING);
+    tool(ADD); tool(OTHER_PAGE); tool(SEVERAL); tool(PICKED); CHECK(picking == ADDED + 1);   /* nothing picked yet */
+    tool(8); tool(9); CHECK(picks == 0x60);
+    pad(); snprintf(name, sizeof name, "%s/several.ppm", dir); picture(name);
+    tool(PICKED); CHECK(kinds[ADDED + 1].bit == 0x60 && !strcmp(kinds[ADDED + 1].label, "L+R"));
+    tool(ADD); tool(CANCEL); tool(ADD); tool(OTHER_PAGE); tool(SEVERAL); tool(1); tool(CANCEL); CHECK(!there(ADDED + 2) && chosen == NOTHING);
     overlaps("with added buttons");
     tap(1, ADDED); tool(HOW); CHECK(places[ADDED].how == RAPID);
     bar_out_of_the_way(ADDED + 1);   /* (the player drags it) */
     tap(1, ADDED + 1); tool(HOW); tool(HOW); CHECK(places[ADDED + 1].how == STAYS);
-    tool(CHOOSE); CHECK(picks == 0x60); tool(10); tool(PICKED); CHECK(kinds[ADDED + 1].bit == 0x70 && places[ADDED + 1].how == STAYS);
+    tool(CHOOSE); CHECK(picks == 0x60 && several); tool(10); tool(PICKED); CHECK(kinds[ADDED + 1].bit == 0x70 && places[ADDED + 1].how == STAYS);
     tool(BUZZ); CHECK(!buzz);
     tool(DONE); pad();
     memset(places, 0, sizeof places); for (int c = ADDED; c < CONTROLS; c++) set_presses(c, 0);
@@ -291,7 +323,7 @@ int main(int argc, char** argv)
     tap(1, ADDED + 1); t = pad(); CHECK(t.buttons == 0);
     tap(1, ADDED + 1); colo_touch_release(); t = pad(); CHECK(t.buttons == 0);
     /* a copy: A as big again, rapid when it is; of a stick there is none */
-    tap(1, EDIT); bar_x = bar_y = 0.5f; chosen = STICK; tool(DUPLICATE); CHECK(!there(ADDED + 2));
+    tap(1, EDIT); bar_x = bar_y = 0.5f; chosen = STICK; CHECK(!has(DUPLICATE) && !has(WIDER) && !has(HOW) && !has(CHOOSE) && has(COLOUR));
     tap(1, BUTTON_A); places[BUTTON_A].how = RAPID; tool(DUPLICATE);
     CHECK(chosen == ADDED + 2 && kinds[chosen].bit == 0x100 && places[chosen].how == RAPID && fabsf(places[chosen].size - places[BUTTON_A].size) < 0.001f);
     tool(DUPLICATE); CHECK(chosen == ADDED + 3 && kinds[chosen].bit == 0x100);   /* and of the copy */
@@ -369,7 +401,7 @@ int main(int argc, char** argv)
     tap(1, EDIT); pad(); CHECK(editing);
     snprintf(name, sizeof name, "%s/upright-editing.ppm", dir); picture(name);
     on(TOUCH_DOWN, 1, BUTTON_B, 0, 0); at(TOUCH_MOVE, 1, 600, 2130); at(TOUCH_UP, 1, 600, 2130);
-    tool(ADD); tool(0); tool(PICKED); CHECK(there(ADDED)); overlaps("upright, with a button"); tool(DONE);
+    tool(ADD); tool(0); CHECK(there(ADDED)); overlaps("upright, with a button"); tool(DONE);
     const Place b_up = places[BUTTON_B];
     on(TOUCH_DOWN, 1, BUTTON_A, 0, 0);
     tw = 2556; th = 1179; t = pad();   /* turned, with a finger down */
@@ -409,9 +441,12 @@ int main(int argc, char** argv)
     /* ---- the game's picture */
     tap(1, EDIT); bar_x = 0.5f; bar_y = 0; pad();
     CHECK(!shown_set);
-    /* the first touch only picks it: no drag by accident */
+    /* a touch beside the controls picks nothing and moves nothing, and lets go of what was picked */
+    tap(1, BUTTON_A); CHECK(chosen == BUTTON_A);
     at(TOUCH_DOWN, 1, 1250, 1000); at(TOUCH_MOVE, 1, 1350, 1100); at(TOUCH_UP, 1, 1350, 1100);
-    CHECK(chosen == SCREEN && !screen.set && !shown_set);
+    CHECK(chosen == NOTHING && !screen.set && !shown_set);
+    pad(); tool(MORE); pad(); snprintf(name, sizeof name, "%s/more.ppm", dir); picture(name);
+    tool(THE_SCREEN); CHECK(chosen == SCREEN && !more);
     pad(); CHECK(panels[SLOT_EDGE].w); snprintf(name, sizeof name, "%s/screen-picked.ppm", dir); picture(name);
     for (int i = 0; i < 6; i++) tool(SMALLER);
     CHECK(shown_set && fabsf(shown_at.w / shown_at.h - (float)tw / (float)th) < 0.01f && shown_at.w < (float)tw * 0.75f);
@@ -461,7 +496,7 @@ int main(int argc, char** argv)
     CHECK(fabsf(half_w(BUTTON_A) / half_h(BUTTON_A) - 1.61f) < 0.01f);
     tool(COLOUR); tool(COLOUR); for (int i = 0; i < 6; i++) tool(STRONG);
     CHECK(places[BUTTON_A].colour == 2 && places[BUTTON_A].strong < 0);
-    tool(BACK); tap(1, STICK); tool(WIDER); CHECK(wide(STICK) == 1); tool(COLOUR);
+    tool(BACK); tap(1, STICK); tool(COLOUR);
     tool(BACK); tap(1, BUTTON_L); for (int i = 0; i < 9; i++) tool(NARROWER);
     pad(); snprintf(name, sizeof name, "%s/own-looks.ppm", dir); picture(name);
     tool(DONE);
@@ -476,7 +511,7 @@ int main(int argc, char** argv)
     tool(RESET); tool(RESET); tool(DONE); remove(layout_path());
 
     /* hot keys: each by its name, with what the game gets for it, kept in the file */
-    tap(1, EDIT); tool(ADD); CHECK(!hot_page); tool(OTHER_PAGE); CHECK(hot_page); pad(); snprintf(name, sizeof name, "%s/hot-keys.ppm", dir); picture(name);
+    tap(1, EDIT); tool(ADD); CHECK(hot_page); pad(); snprintf(name, sizeof name, "%s/hot-keys.ppm", dir); picture(name);
     tool(OTHER_PAGE); pad(); snprintf(name, sizeof name, "%s/hot-keys-other.ppm", dir); picture(name); tool(CANCEL);
     static const struct { u32 bit; u16 want; int cx, cy; } hot[] = {{PREV_TAB, 1, 0, 0}, {NEXT_TAB, 2, 0, 0}, {GAME_MENU, 0x1000, 0, 0}, {QUICK_MOVES, 0x10, 0, 0},
         {0x8000, 0x8000, 0, 0}, {TO_SETTINGS, 0, 0, 0}, {TO_CHEATS, 0, 0, 0}, {TO_WARP, 0, 0, 0}, {WALK, 0, 0, 0}, {RESET_GAME, 0x1600, 0, 0}, {0x4000, 0x4000, 0, 0}, {0x2000, 0x2000, 0, 0},
@@ -484,8 +519,9 @@ int main(int argc, char** argv)
     for (int k = PLAIN; k < PRESSES; k++) { int in = 0; for (int i = 0; i < (int)(sizeof hot / sizeof *hot); i++) in |= hot[i].bit == presses[k].bit; CHECK(in); }
     const int hots = sizeof hot / sizeof *hot;
     for (int i = 0; i < hots; i++) {
+        if (hot[i].bit == presses[OFFERED].bit) { set_presses(ADDED + i, hot[i].bit); place_new(chosen = ADDED + i, 0.14f, ONCE); settle(); continue; }   /* (from an older layout) */
         tool(ADD);
-        for (int k = 0; k < PRESSES; k++) if (presses[k].bit == hot[i].bit) tool(k);
+        for (int k = 0; k < OFFERED; k++) if (presses[k].bit == hot[i].bit) tool(k);
         if (picking >= 0) tool(PICKED);
         CHECK(picking < 0 && chosen == ADDED + i && kinds[ADDED + i].bit == hot[i].bit);
     }
@@ -520,6 +556,36 @@ int main(int argc, char** argv)
     t = pad(); CHECK(!t.buttons); t = pad(); CHECK(!t.buttons && !strcmp(keys_sent, "+B-B"));
     on(TOUCH_UP, 1, BUTTON_B, 0, 0); pad(); tap(1, BUTTON_B); t = pad(); CHECK(t.buttons == 0x200); pad();
     tap(1, EDIT); tool(RESET); tool(RESET); tool(DONE); remove(layout_path());
+
+    /* WARP while no warp can start says so instead of opening a window with nothing in it */
+    tap(1, EDIT); tool(ADD); for (int k = 0; k < PRESSES; k++) if (presses[k].bit == TO_WARP) tool(k); tool(DONE); pad();
+    can_warp = 0; keys_sent[0] = 0; note_left = 0; tap(1, ADDED); pad(); CHECK(!*keys_sent && note_left > 0); can_warp = 1; note_left = 0;
+    tap(1, ADDED); pad(); CHECK(!strcmp(keys_sent, "+W-W")); pad();
+    /* the warp menu has every finger and the whole screen: no control, no EDIT; what was held is let go */
+    on(TOUCH_DOWN, 1, STICK, 0, 0); on(TOUCH_MOVE, 1, STICK, 3, 0); t = pad(); CHECK(t.sx == 100 && warp_how == 2);
+    warp_up = menu_up = 1; t = pad(); CHECK(!t.sx);
+    for (int c = 0; c < CONTROLS; c++) if (c != STATS && c != SAVED) CHECK(!panels[c].w);
+    CHECK(!panels[SLOT_KNOB].w);
+    on(TOUCH_UP, 1, STICK, 3, 0);
+    tap(2, EDIT); CHECK(!editing && warp_got[0] == 1 && warp_got[2] == 1);
+    on(TOUCH_DOWN, 1, BUTTON_A, 0, 0); on(TOUCH_DOWN, 2, BUTTON_B, 0, 0); on(TOUCH_MOVE, 2, BUTTON_X, 0, 0); on(TOUCH_UP, 2, BUTTON_X, 0, 0); on(TOUCH_UP, 1, BUTTON_A, 0, 0);
+    CHECK(warp_got[0] == 2 && warp_got[1] == 0 && warp_got[2] == 2);   /* (one finger works it) */
+    t = pad(); CHECK(!t.buttons);
+    warp_up = menu_up = 0; pad(); t = pad(); CHECK(!t.buttons && panels[BUTTON_A].w && panels[EDIT].w);
+    tap(1, BUTTON_A); t = pad(); CHECK(t.buttons == 0x100); pad();
+    /* opened by a controller with the editor up, it is over the editor, which is there again after it */
+    tap(1, EDIT); tool(ADD); pad(); CHECK(panels[SLOT_BAR].w); warp_up = menu_up = 1; pad(); CHECK(!panels[SLOT_BAR].w);
+    tap(1, BUTTON_A); CHECK(warp_got[2] == 3 && picking >= 0); warp_up = menu_up = 0; pad(); CHECK(panels[SLOT_BAR].w); tool(CANCEL);
+    chosen = ADDED; tool(HIDE); tool(DONE); pad();
+    /* the Quit pop-up and the saves: taps on them are theirs, the controls beside them work, those under them are away */
+    for (int i = 0; i < 2; i++) {
+        *(i ? &saves_up : &quit_up) = 1;
+        panel_x = (int)mid_x(BUTTON_B) - 600; panel_y = 40; panel_w = 700; panel_h = th - 80;
+        pad(); CHECK(!panels[BUTTON_B].w && panels[STICK].w);
+        tap(1, BUTTON_B); t = pad(); CHECK(!t.buttons && panel_got[i][0] == 1 && panel_got[i][2] == 1);
+        on(TOUCH_DOWN, 1, STICK, 0, 0); on(TOUCH_MOVE, 1, STICK, 0, 3); t = pad(); CHECK(t.sy == -100); on(TOUCH_UP, 1, STICK, 0, 3);
+        quit_up = saves_up = 0; pad(); CHECK(panels[BUTTON_B].w);
+    }
 
     /* fewer buttons, and all again, each way the phone is held */
     for (int i = 0; i < 2; i++) {

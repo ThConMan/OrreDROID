@@ -34,6 +34,50 @@ public abstract class GameActivity extends SDLActivity {
         });
     }
 
+    /* SDL's pop-ups (the pause one: host/android.c) in the game menus' colours. Back does what the escape button does */
+    @Override protected void messageboxCreateAndShow(Bundle args) {
+        String[] words = args.getStringArray("buttonTexts");
+        int[] ids = args.getIntArray("buttonIds"), flags = args.getIntArray("buttonFlags");
+        android.widget.Button[] buttons = new android.widget.Button[words.length];
+        android.app.Dialog[] shown = new android.app.Dialog[1];
+        android.widget.Button first = null, escape = null;
+        for (int i = 0; i < words.length; i++) {
+            int id = ids[i];
+            boolean main = (flags[i] & 1) != 0 || words.length == 1;
+            android.widget.Button button = Look.button(this, words[i], main, v -> {
+                messageboxSelection[0] = id;
+                shown[0].dismiss();
+            });
+            buttons[words.length - 1 - i] = button;
+            if (main) first = button;
+            if ((flags[i] & 2) != 0 || words.length == 1) escape = button;
+        }
+        shown[0] = Look.popup(this, args.getString("title"), args.getString("message"), buttons);
+        android.widget.Button back = escape;
+        shown[0].setCanceledOnTouchOutside(false);
+        shown[0].setCancelable(back != null);
+        shown[0].setOnCancelListener(d -> messageboxSelection[0] = back == null ? -1 : ids[words.length - 1 - java.util.Arrays.asList(buttons).indexOf(back)]);
+        shown[0].setOnDismissListener(d -> {
+            synchronized (messageboxSelection) { messageboxSelection.notify(); }
+        });
+        // A controller: A presses the button it is on, or the main one before it has moved, and B is Back. Only a press begun here
+        // counts, not the end of the one that opened this
+        android.widget.Button main = first;
+        shown[0].setOnKeyListener((d, key, event) -> {
+            boolean a = key == android.view.KeyEvent.KEYCODE_BUTTON_A, b = key == android.view.KeyEvent.KEYCODE_BUTTON_B;
+            if (!a && !b) return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                android.view.View on = shown[0].getCurrentFocus();
+                if (b) { if (back != null) shown[0].cancel(); }
+                else if (on instanceof android.widget.Button) on.performClick();
+                else if (main != null) main.performClick();
+            }
+            return true;
+        });
+        shown[0].show();
+        if (first != null) first.requestFocus();
+    }
+
     static native void cutout(int top, int bottom);
     static native void background(boolean on);
 

@@ -47,6 +47,10 @@ static int open_, draining, fresh, dirty, mode, sel, first, chosen;
 static u16 last_held;
 static u32 repeat_at, opened_at;
 static u32 drawn_w, drawn_h;
+static PanelFinger finger;
+static float drawn_u = 1, back_x;   /* its scale and where "Back" starts, as last drawn */
+static int armed;                   /* the save a tap picked, that the next would write over */
+enum { LIST_Y = 112, ROW_H = 74 };
 
 /* the rows: in New Game, row 0 is a new save (slot `fresh_slot`) */
 static ColoCardSlot rows[COLO_CARD_SLOTS_MAX + 1];
@@ -208,9 +212,10 @@ static void draw(int pw, int ph)
 {
     const int phone = colo_touch_on();
     const float u = phone ? fminf(ph / 510.0f, pw < ph * 1.5f ? pw / 630.0f : pw / 1060.0f) : fminf(ph / 720.0f, pw / 1100.0f);
-    const float W = (phone ? 600 : 760) * u, row_h = 74 * u, pad = 30 * u;
+    const float W = (phone ? 600 : 760) * u, row_h = ROW_H * u, pad = 30 * u;
     const int shown = nrows < VISIBLE ? nrows : VISIBLE;
-    const float list_y = 112 * u, H = list_y + shown * row_h + (nrows > VISIBLE ? 10 * u : 0) + 70 * u;
+    drawn_u = u;
+    const float list_y = LIST_Y * u, H = list_y + shown * row_h + (nrows > VISIBLE ? 10 * u : 0) + 70 * u;
     Canvas c = canvas((int)ceilf(W), (int)ceilf(H));
     if (!c.px) return;
     round_rect(&c, 0, 0, W, H, 20 * u, C_BORDER, NULL);
@@ -271,6 +276,7 @@ static void draw(int pw, int ph)
     float x = pad;
     const char* a_label = mode == MODE_CONTINUE ? "Play this save" : is_new(sel) ? "Start a new save" : "Start over on this save";
     x = key_hint(&c, x, fy, u, "A", C_BADGE_A, a_label);
+    back_x = x - 11 * u;
     key_hint(&c, x, fy, u, "B", C_BADGE_B, "Back");
     GXPC_GamePanelLeft(-1);
     GXPC_GamePanelTop(-1);
@@ -302,6 +308,34 @@ static int test_pick(void)
     return *e == 'b' ? -1 : atoi(e);
 }
 
+int colo_saves_is_open(void) { return open_; }
+int colo_saves_finger(int what, float x, float y) { return panel_finger(&finger, open_, what, x, y, ROW_H * drawn_u); }
+
+/* a tap takes the row it is on, but a save that a new game would be written over is only picked by the first one */
+static u16 tap(void)
+{
+    const int by = finger.by, most = nrows > VISIBLE ? nrows - VISIBLE : 0;
+    if (by) {
+        finger.by = 0;
+        first += by;
+        if (first > most) first = most;
+        if (first < 0) first = 0;
+        if (sel < first) sel = first;
+        if (sel >= first + VISIBLE) sel = first + VISIBLE - 1;
+        dirty = 1;
+    }
+    if (!finger.tapped) return 0;
+    finger.tapped = 0;
+    const float y = finger.tap_y / drawn_u - LIST_Y;
+    const int shown = nrows < VISIBLE ? nrows : VISIBLE, k = (int)floorf(y / ROW_H);
+    if (y >= shown * ROW_H + 24) return finger.tap_x > back_x ? B_B : B_A;   /* what is said under the list */
+    if (k < 0 || k >= shown) return 0;
+    sel = first + k;
+    dirty = 1;
+    if (mode == MODE_NEW && !is_new(sel) && armed != sel) { armed = sel; sound(0); return 0; }
+    return B_A;
+}
+
 /* PADRead, controller 1 (host/pad.cpp): 1 while the list has the controller (the game sees it idle) */
 int colo_saves_pad(u16 buttons, int sx, int sy)
 {
@@ -323,6 +357,7 @@ int colo_saves_pad(u16 buttons, int sx, int sy)
     else if (pressed & dirs) repeat_at = now + REPEAT_DELAY;
     last_held = held;
     if (fresh) act = 0;
+    if (now - opened_at >= LOCK) act |= tap();
     const int test = test_pick();
     if (test != -2 && now - opened_at >= LOCK + 60) { if (test >= 0 && test < nrows) { sel = test; act = B_A; } else act = B_B; }
     if (act & B_UP && nrows > 1) { sel = (sel + nrows - 1) % nrows; keep_visible(); dirty = 1; sound(0); }
@@ -352,6 +387,8 @@ static int ask(int m, int start)
     keep_visible();
     chosen = -1;
     fresh = 1;
+    finger = (PanelFinger){0};
+    armed = -1;
     dirty = 1;
     drawn_w = drawn_h = 0;
     last_held = 0;

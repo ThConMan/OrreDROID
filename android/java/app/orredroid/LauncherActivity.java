@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -53,30 +52,22 @@ public final class LauncherActivity extends Activity {
             selecting = Game.valueOf(state.getString("selection"));
         }
         LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int margin = dp(24);
-        content.setPadding(margin, margin, margin, margin);
-        TextView name = new TextView(this);
-        name.setText("OrreDROID");
-        name.setTextSize(32);
+        TextView name = Look.title(this, "OrreDROID");
+        name.setTextSize(30);
         content.addView(name);
         for (Game game : Game.values()) {
-            TextView title = new TextView(this);
-            title.setText(game.title);
-            title.setTextSize(20);
-            title.setPadding(0, dp(24), 0, dp(4));
+            TextView title = Look.text(this, game.title, 18, Look.TITLE);
+            title.setPadding(0, Look.dp(this, 24), 0, 0);
             content.addView(title);
-            play[game.ordinal()] = button(content, "Play", v -> startActivity(new Intent(this, game.activity)));
-            pick[game.ordinal()] = button(content, "Choose US disc image", v -> choose(game));
-            logs[game.ordinal()] = button(content, "Export game log", v -> exportLog(game));
+            play[game.ordinal()] = button(content, "Play", true, v -> startActivity(new Intent(this, game.activity)));
+            pick[game.ordinal()] = button(content, "Choose US disc image", false, v -> choose(game));
+            logs[game.ordinal()] = button(content, "Export game log", false, v -> exportLog(game));
         }
-        status = new TextView(this);
-        status.setPadding(0, dp(14), 0, 0);
+        status = Look.text(this, "", 14, Look.HINT);
+        status.setPadding(0, Look.dp(this, 14), 0, 0);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         content.addView(status);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        setContentView(scroll);
+        Look.screen(this, content);
         refresh();
     }
 
@@ -90,17 +81,10 @@ public final class LauncherActivity extends Activity {
         super.onSaveInstanceState(state);
     }
 
-    private Button button(LinearLayout parent, String label, View.OnClickListener action) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setOnClickListener(action);
-        parent.addView(button);
+    private Button button(LinearLayout parent, String label, boolean main, View.OnClickListener action) {
+        Button button = Look.button(this, label, main, action);
+        parent.addView(button, Look.under(this, 10));
         return button;
-    }
-
-    private int dp(int px) {
-        return Math.round(getResources().getDisplayMetrics().density * px);
     }
 
     private File disc(Game game) {

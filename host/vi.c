@@ -125,7 +125,9 @@ static int frame_between;
 int colo_vi_whole_frame(void) { return !frame_between; }
 float colo_vi_frame_share(void) { return half_step != 0 && half_step < 1 ? half_step : 1.0f; }
 /* Colosseum's hero moves in a script, which waits for the retrace: whether it takes another step before that, on a frame
- * between (heroMoveMain), having taken so many. At 120 fps one more. Unlimited, the frames before a retrace are not known
+ * between (heroMoveMain), having taken so many. At 120 fps it does on a frame that began on a retrace, whatever that
+ * frame's own length: going by the length, the hero missed the frame between after a late one, stood still for it and
+ * went twice as far on the next (COLO_POSE_FIX=0 brings that back). Unlimited, the frames before a retrace are not known
  * ahead, and a hero back with the script misses those that still come, so it stays HELD retraces, then goes back from
  * what looks like the last frame before one. A missed frame costs no distance: a step counts the time since the last */
 static float frame_ticks_lately;
@@ -134,8 +136,10 @@ int colo_vi_frame_between_next(int taken)
     enum { HELD = 8 };
     static u32 since;
     const int ticks = colo_vi_ticks();
-    if (colo_vi_frame_share() >= 1.0f && ticks <= 2) return 0;
-    if (ticks <= 2) return taken == 1;
+    static int fix = -1;
+    if (fix < 0) { const char* e = getenv("COLO_POSE_FIX"); fix = !e || atoi(e); }
+    if (ticks < 2) return 0;
+    if (ticks == 2) return fix ? half_step != 0 && taken < HELD && (frame_half_ticks & 1) : colo_vi_frame_share() < 1.0f && taken == 1;
     if (taken == 1) since = retrace_count;
     const u32 held = retrace_count - since, at = (frame_half_ticks - 1) & (u32)(ticks - 1);
     return held < HELD || (held < HELD + 4 && (float)at + frame_ticks_lately * 1.2f < (float)ticks);
@@ -374,6 +378,22 @@ void colo_vi_fps_changed(void)
     frame_waiting = 0;
     frame_retrace = retrace_count - 1;
     memset(step_sites, 0, sizeof step_sites);
+}
+/* A frame that finds no frame buffer free waits for one here (HSD_VIWaitXFBDrawEnable, patches/series/946): at 120 fps
+ * they turn over on every tick. Waiting for the retrace, one late frame left the next to begin on a retrace, find none
+ * free again and wait for the one after: the game stayed at 60 fps, in and out of it, long after what was slow.
+ * COLO_BUFFER_WAIT=0 brings that back. */
+void VIWaitForRetrace(void);
+void colo_vi_buffer_wait(void)
+{
+    static int fix = -1;
+    if (fix < 0) fix = pose_env("COLO_BUFFER_WAIT", 1);
+    if (!fix || colo_fps() < 120) { VIWaitForRetrace(); return; }
+    extern void colo_poll(void);
+    const u32 h = half_ticks;
+    colo_poll();
+    VIInit();
+    while (half_ticks == h) OSSleepThread(vi_waitq);
 }
 void VIWaitForRetrace(void)
 {

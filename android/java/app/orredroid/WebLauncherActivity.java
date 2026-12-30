@@ -16,7 +16,6 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -79,7 +78,9 @@ public final class WebLauncherActivity extends Activity {
         super.onCreate(state);
         storage = new Storage(this);
         updater = new Updater(this, this::sendUpdate);
-        note = new TextView(this);
+        note = Look.text(this, "", 16, Look.TEXT);
+        note.setGravity(android.view.Gravity.CENTER);
+        note.setBackground(Look.background());
         note.setPadding(32, 32, 32, 32);
         note.setText("Opening OrreDROID…");
         current = this;
@@ -172,28 +173,16 @@ public final class WebLauncherActivity extends Activity {
     private void showCardMissing() {
         started = false;
         LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(48, 96, 48, 48);
-        TextView text = new TextView(this);
-        text.setTextSize(18);
-        text.setText("Your games are on your SD card, and the card isn't in.\n\nPut it back, then tap Try again.");
-        panel.addView(text);
-        Button again = new Button(this);
-        again.setText("Try again");
-        again.setOnClickListener(v -> start());
-        panel.addView(again);
-        Button phone = new Button(this);
-        phone.setText("Use phone storage instead");
-        phone.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Start over on the phone?")
-                .setMessage("Your games and saves stay on the card. You can move back to it from Storage when it's in, and nothing on either is replaced.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Use phone storage", (d, w) -> {
+        panel.addView(Look.title(this, "Your SD card isn't in"));
+        panel.addView(Look.text(this, "Your games are on it. Put it back, then tap Try again.", 16, Look.TEXT), Look.under(this, 10));
+        panel.addView(Look.button(this, "Try again", true, v -> start()), Look.under(this, 24));
+        panel.addView(Look.button(this, "Use phone storage instead", false, v -> Look.ask(this, "Start over on the phone?",
+                "Your games and saves stay on the card. You can move back to it from Storage when it's in, and nothing on either is replaced.",
+                "Cancel", "Use phone", () -> {
                     storage.useHere(storage.phone());
                     start();
-                }).show());
-        panel.addView(phone);
-        setContentView(panel);
+                })), Look.under(this, 12));
+        Look.screen(this, panel);
     }
 
     private void boot() {
@@ -290,15 +279,10 @@ public final class WebLauncherActivity extends Activity {
 
     private void showFailure(String message) {
         LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        TextView text = new TextView(this);
-        text.setText(message);
-        panel.addView(text);
-        Button fallback = new Button(this);
-        fallback.setText("Open basic launcher");
-        fallback.setOnClickListener(v -> startActivity(new Intent(this, LauncherActivity.class)));
-        panel.addView(fallback);
-        setContentView(panel);
+        panel.addView(Look.title(this, "OrreDROID couldn't open"));
+        panel.addView(Look.text(this, message, 16, Look.TEXT), Look.under(this, 10));
+        panel.addView(Look.button(this, "Open basic launcher", true, v -> startActivity(new Intent(this, LauncherActivity.class))), Look.under(this, 24));
+        Look.screen(this, panel);
     }
 
     private boolean sameOrigin(Uri uri) {
@@ -339,7 +323,7 @@ public final class WebLauncherActivity extends Activity {
         web.loadUrl(url.toString());
         String told = moveNote;
         moveNote = null;
-        if (told != null) new android.app.AlertDialog.Builder(this).setTitle("Storage").setMessage(told).setPositiveButton("OK", null).show();
+        if (told != null) Look.ask(this, "Storage", told, null, "OK", null);
     }
 
     private void heard(JSONObject message) {

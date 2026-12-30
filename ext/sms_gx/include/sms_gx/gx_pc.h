@@ -67,6 +67,11 @@ const char* GXPC_WindowTitle(void);
 int GXPC_MouseCaptured(void);
 /* 1 while the cheat menu (F9) is open: the PAD layer reports an idle controller. */
 int GXPC_GameInputBlocked(void);
+/* The warp menu by touch: whether it is up; how it is worked (0: not on a phone, 1: on a phone, by a controller, 2: by
+ * touch); and a finger on it (what: 0 down, 1 moved, 2 up, below 0 forget it; across the window, 0 to 1). 1: it was the menu's. */
+int GXPC_WarpMenuOpen(void);
+void GXPC_WarpMenuTouch(int how);
+int GXPC_WarpMenuFinger(int what, float x, float y);
 // The game's settings menu is open (it has the pad, so the save state keys wait until it closes).
 int GXPC_SettingsMenuIsOpen(void);
 /* The quit key: opens the "are you sure" prompt, whose Quit button exits.

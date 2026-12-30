@@ -197,4 +197,41 @@ static PANEL_UNUSED int wrap(const char* str, float size, float width, char line
     return n;
 }
 
+/* ---- a finger on the panel (host/touch.c) ---- */
+int GXPC_GamePanelAt(int* x, int* y, int* w, int* h);
+void GXPC_WindowSize(int* w, int* h);
+
+typedef struct {
+    int down, moved;
+    float x, y;            /* where it went down, on the panel */
+    volatile int by;       /* rows slid since it was last looked at, down the list above 0 */
+    float row_y;
+    volatile int tapped;   /* a tap ended at tap_x, tap_y */
+    float tap_x, tap_y;
+} PanelFinger;
+
+/* what: 0 down, 1 moved, 2 up, below 0 forget it; across the window, 0 to 1. row_h: a slide this long is a row.
+ * 1: it is on the panel. */
+static inline int panel_finger(PanelFinger* f, int open, int what, float x, float y, float row_h)
+{
+    int px, py, pw, ph, ww = 0, wh = 0;
+    if (what < 0 || !open || !GXPC_GamePanelAt(&px, &py, &pw, &ph)) { f->down = 0; return 0; }
+    GXPC_WindowSize(&ww, &wh);
+    x = x * (float)ww - (float)px; y = y * (float)wh - (float)py;
+    if (what == 0) {
+        if (f->down || x < 0 || y < 0 || x >= (float)pw || y >= (float)ph) return 0;
+        f->down = 1; f->moved = 0;
+        f->x = x; f->y = f->row_y = y;
+        return 1;
+    }
+    if (!f->down) return 0;
+    if (row_h < 1) row_h = 1;
+    if (fabsf(y - f->y) > row_h * 0.5f || fabsf(x - f->x) > row_h) f->moved = 1;
+    while (f->moved && fabsf(y - f->row_y) >= row_h) { const int up = y < f->row_y; f->row_y += up ? -row_h : row_h; f->by += up ? 1 : -1; }
+    if (what == 1) return 1;
+    f->down = 0;
+    if (!f->moved) { f->tap_x = f->x; f->tap_y = f->y; f->tapped = 1; }
+    return 1;
+}
+
 #endif

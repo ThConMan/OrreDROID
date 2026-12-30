@@ -1,0 +1,15 @@
+# At 120 fps a frame that finds no frame buffer free waits for the next tick, not the next retrace: one late frame no longer leaves the game at 60 fps for seconds (host/vi.c).
+diff --git a/src/hsd/video.c b/src/hsd/video.c
+index 7bcbca4..4032920 100644
+--- a/src/hsd/video.c
++++ b/src/hsd/video.c
+@@ -251,7 +251,8 @@ int HSD_VIWaitXFBDrawEnable(void)
+     }
+ 
+     while ((idx = HSD_VIGetXFBDrawEnable()) == -1) {
+-        VIWaitForRetrace();
++        extern void colo_vi_buffer_wait(void);
++        colo_vi_buffer_wait();   /* port: host/vi.c */
+     }
+ 
+ ret:

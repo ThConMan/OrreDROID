@@ -1,6 +1,21 @@
 {
  "releases": [
   {
+   "version": "0.5.16",
+   "date": "2026-12-30",
+   "title": "Simpler touch controls, and steadier 120 fps",
+   "app": [
+    "The pause pop-up and Android's other messages now match the game's own menus."
+   ],
+   "games": [
+    "The touch controls' Edit menu is much simpler: one short row, plain names, and a line under each choice that says what it does.",
+    "Warp, Quit and Save slots now work by touch, and the buttons move out of the way while Warp is open.",
+    "A save that would be written over now needs a second tap.",
+    "At 120 fps, Wes and Rui no longer jerk back and forth while running after a slow moment.",
+    "At 120 fps, one slow moment no longer drops the game to 60 fps for seconds."
+   ]
+  },
+  {
    "version": "0.5.15",
    "date": "2026-12-30",
    "title": "Fold your phone while you play",
