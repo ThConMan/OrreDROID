@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The changes a game stays open through (the manifest's configChanges): colorMode|density|fontScale|fontWeightAdjustment|keyboard|
+     keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode, 0x50007ffc, and
+     0x80000000, the system's own look (the navigation style, colours from the wallpaper), which has no name to write there. -->
+<resources>
+    <integer name="game_changes">0xd0007ffc</integer>
+</resources>

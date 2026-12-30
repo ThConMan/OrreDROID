@@ -11,6 +11,7 @@
 #include <string.h>
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <chrono>
 #include <deque>
 #include <string>
@@ -440,6 +441,34 @@ std::atomic<bool> s_saveSoon{false};
 
 std::mutex s_cacheSaveMu;
 
+// (never destroyed, as the compile threads' own: glvk_shader.cpp)
+std::mutex& s_turnMu = *new std::mutex;
+std::condition_variable& s_turnCv = *new std::condition_variable;
+bool s_turnTaken = false;
+int s_turnDraws = 0;  // draws waiting for theirs
+
+void savePipelineCache(bool force);
+}  // namespace
+
+PipelineTurn::PipelineTurn(bool draw) : on(D.onePipeline) {
+    if (!on) return;
+    std::unique_lock<std::mutex> lk(s_turnMu);
+    if (draw) s_turnDraws++;
+    s_turnCv.wait(lk, [&] { return !s_turnTaken && (draw || !s_turnDraws); });
+    if (draw) s_turnDraws--;
+    s_turnTaken = true;
+}
+
+PipelineTurn::~PipelineTurn() {
+    if (!on) return;
+    {
+        std::lock_guard<std::mutex> lk(s_turnMu);
+        s_turnTaken = false;
+    }
+    s_turnCv.notify_all();
+}
+
+namespace {
 void savePipelineCache(bool force) {
     std::lock_guard<std::mutex> lk(s_cacheSaveMu);
     gx::glt::Spent spent(gx::glt::SPENT_CACHE);
@@ -448,10 +477,14 @@ void savePipelineCache(bool force) {
     if (!force && built == s_pipelinesSaved) return;
     s_pipelinesSaved = built;
     size_t size = 0;
-    if (vkGetPipelineCacheData(D.dev, D.pipelineCache, &size, nullptr) != VK_SUCCESS) return;
-    if (size <= D.pipelineCacheSavedSize) return;
-    std::vector<uint8_t> data(size);
-    if (vkGetPipelineCacheData(D.dev, D.pipelineCache, &size, data.data()) != VK_SUCCESS) return;
+    std::vector<uint8_t> data;
+    {
+        PipelineTurn turn(false);
+        if (vkGetPipelineCacheData(D.dev, D.pipelineCache, &size, nullptr) != VK_SUCCESS) return;
+        if (size <= D.pipelineCacheSavedSize) return;
+        data.resize(size);
+        if (vkGetPipelineCacheData(D.dev, D.pipelineCache, &size, data.data()) != VK_SUCCESS) return;
+    }
     const std::string tmp = D.pipelineCachePath + ".tmp";
     if (FILE* f = fopen(tmp.c_str(), "wb")) {
         const bool ok = fwrite(data.data(), 1, size, f) == size;
@@ -1791,6 +1824,12 @@ static bool initOnce(const InitInfo& info) {
             fgpl.graphicsPipelineLibrary = VK_FALSE;
             feds.extendedDynamicState = VK_FALSE;
         }
+        // Adreno 8xx on it: menu cursors and text went missing with no error, and it crashed on a null pointer inside
+        // vkCreateGraphicsPipelines (Galaxy S26 Ultra, driver 0842.19.13). Both are what PPSSPP found older ones to do
+        // when several threads make pipelines at once (its PR 23690). SMS_VK_ONE_PIPELINE=0 or 1 decides.
+        const char* one = getenv("SMS_VK_ONE_PIPELINE");
+        D.onePipeline = one && *one ? strcmp(one, "0") != 0 : qualcomm && strstr(D.props.deviceName, "Adreno (TM) 8") != nullptr;
+        if (D.onePipeline) logmsg("Vulkan: one pipeline is made at a time");
     }
     D.depthClipControl = clipCtl && fcc.depthClipControl;
     if (faultExt && ffault.deviceFault) D.deviceFault = add(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);

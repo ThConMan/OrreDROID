@@ -75,6 +75,10 @@ void OSResetSystem(int reset, u32 code, int force)
     colo_quit = 1;
     fflush(NULL);
     GXPC_Shutdown();
+#ifdef __ANDROID__
+    extern void colo_audio_end(void);
+    colo_audio_end();
+#endif
     exit(restart ? COLO_EXIT_SOFT_RESET : 0);
 }
 void OSProtectRange(u32 ch, gptr a, u32 n, u32 c) { (void)ch; (void)a; (void)n; (void)c; }

@@ -36,7 +36,7 @@
 
 static gptr ai_cb, ai_addr;
 static u32 ai_len;
-static volatile int ai_running, cb_pending;
+static volatile int ai_running, ai_ended, cb_pending;
 static int ai_owed, dsp_owed;         /* AI and DSP resume interrupts raised and not yet taken */
 static int ai_queued, dsp_queued;     /* their deliveries queued (colo_defer) and not yet run */
 static u64 held_at;                   /* when colo_audio_window_held last ran, in ns; 0 never */
@@ -249,6 +249,7 @@ static void* ai_main(void* arg)
         if (!ai_running) break;
         ai_block(buf);
     }
+    ai_ended = 1;
     return NULL;
 }
 
@@ -334,6 +335,15 @@ u32 AIGetStreamPlayState(void) { return 0; }
 void AIResetStreamSampleCount(void) {}
 int AICheckInit(void) { return 1; }
 
+/* Before exit on Android: exit ends the system's sound library under its own thread, which then stops the app with an
+ * abort as it closes (Redmi Note 13 Pro 5G). Not a join: this may be on a thread the sound's waits for */
+void colo_audio_end(void)
+{
+    if (!ai_running || colo_det) return;
+    ai_running = 0;
+    for (int i = 0; i < 200 && !ai_ended; i++) usleep(1000);
+    if (ai_ended && dev) SDL_CloseAudioDevice(dev);
+}
 void colo_audio_shutdown(void)
 {
     if (!ai_running) return;

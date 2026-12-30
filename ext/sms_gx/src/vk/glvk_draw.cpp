@@ -571,7 +571,11 @@ VkPipeline createPipeline(Program* p, const VertexLayout* vl, const PipeKey& k) 
     gx::glt::Spent spent(gx::glt::SPENT_PIPELINES);
     const double t0 = now();
     VkResult r;
-    VkPipeline pipe = buildPipeline(p->modules, vl, k, &r);
+    VkPipeline pipe;
+    {
+        PipelineTurn turn(true);
+        pipe = buildPipeline(p->modules, vl, k, &r);
+    }
     g_stats.pipelineSeconds += now() - t0;
     s_framePipelines++;
     s_framePipelineSeconds += now() - t0;
@@ -866,7 +870,10 @@ struct PipeJob {
     PipeKey key;
     VkPipeline pipe = VK_NULL_HANDLE;
 
-    void run() {
+    // `draw`: on the GL thread, which waits for it
+    void run(bool draw) {
+        if (state.load() != 0) return;
+        PipelineTurn turn(draw);  // (first: one that waits for its turn is still free for a draw to take)
         int waiting = 0;
         if (!state.compare_exchange_strong(waiting, 1)) return;
         VkResult r;
@@ -913,7 +920,7 @@ void queueRecipes(Program* p, bool first) {
             for (int s = 0; s < 3; s++) j->modules[s] = p->modules[s];
         }
         s_pipeJobsQueued++;
-        if (!postCompileTask([j] { j->run(); s_pipeJobsQueued--; }, first)) {
+        if (!postCompileTask([j] { j->run(false); s_pipeJobsQueued--; }, first)) {
             s_pipeJobsQueued--;
             return;  // no compile threads: left to the draws
         }
@@ -941,7 +948,7 @@ bool takeMadePipeline(Program* p, uint64_t h, VkPipeline* pipe) {
     if (j->state.load() != 2) {
         gx::glt::Spent spent(gx::glt::SPENT_PIPELINES);
         const double t0 = now();
-        j->run();
+        j->run(true);
         j->wait();
         s_framePipelines++;
         s_framePipelineSeconds += now() - t0;
@@ -1284,7 +1291,10 @@ VkPipeline clearPipeline(VkFormat color, VkFormat depth, VkSampleCountFlagBits s
     ci.pDynamicState = &dy;
     ci.layout = s_clearLayout;
     VkPipeline pipe = VK_NULL_HANDLE;
-    vkCreateGraphicsPipelines(D.dev, D.pipelineCache, 1, &ci, nullptr, &pipe);
+    {
+        PipelineTurn turn(true);
+        vkCreateGraphicsPipelines(D.dev, D.pipelineCache, 1, &ci, nullptr, &pipe);
+    }
     pipelineBuilt();
     s_clearPipes[key] = pipe;
     return pipe;
@@ -1555,7 +1565,7 @@ void preparePipelines(const uint64_t* tags, size_t n, double ms) {
     size_t left = 0;
     for (auto& j : jobs) {  // this thread helps, then waits for the ones under way
         if (now() >= until) break;
-        j->run();
+        j->run(true);
     }
     for (auto& j : jobs) {
         std::unique_lock<std::mutex> lk(j->m);

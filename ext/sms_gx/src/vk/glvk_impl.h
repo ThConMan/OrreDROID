@@ -87,6 +87,7 @@ struct Device {
     bool noLodBias = false;        // samplers cannot bias the LOD (Metal): the shaders do (texture's bias argument)
     bool gpl = false;              // graphics pipeline libraries with fast linking: shaders built once per program
     bool displayTiming = false;    // VK_GOOGLE_display_timing: which presents the compositor has shown (MoltenVK)
+    bool onePipeline = false;      // the driver mixes up pipelines made on several threads at once: PipelineTurn
     bool deviceFault = false;      // VK_EXT_device_fault: what the driver knows of a lost device's fault
     bool hostQueryReset = true;
     // What a Vulkan 1.1 driver may lack (Android phones with an older one: Mali-G57 on a Helio G99), done the old way:
@@ -126,6 +127,14 @@ struct Device {
 };
 extern Device D;
 VmaAllocationCreateInfo hostBufferAllocInfo(bool readback);
+// Held around each vkCreateGraphicsPipelines, and reading the pipeline cache: with D.onePipeline, one thread at a time.
+// `draw`: a draw waits for it, so it goes before the ones made ahead of need.
+struct PipelineTurn {
+    explicit PipelineTurn(bool draw);
+    ~PipelineTurn();
+    PipelineTurn(const PipelineTurn&) = delete;
+    const bool on;
+};
 // After each vkCreateGraphicsPipelines (any thread): the pipeline cache is
 // saved only when something was built since it was last (savePipelineCache).
 void pipelineBuilt();

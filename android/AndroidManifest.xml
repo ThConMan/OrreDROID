@@ -10,7 +10,7 @@
         android:networkSecurityConfig="@xml/network_security"
         android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".WebLauncherActivity" android:exported="true" android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|locale|layoutDirection|density|fontScale|fontWeightAdjustment|colorMode|touchscreen">
+            android:configChanges="@integer/game_changes">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -23,9 +23,9 @@
             android:configChanges="orientation|screenSize" />
         <activity android:name=".ColosseumActivity" android:process=":colosseum"
             android:exported="false" android:screenOrientation="fullSensor"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|locale|layoutDirection|density|fontScale|fontWeightAdjustment|colorMode|touchscreen" />
+            android:configChanges="@integer/game_changes" />
         <activity android:name=".XdActivity" android:process=":xd"
             android:exported="false" android:screenOrientation="fullSensor"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|locale|layoutDirection|density|fontScale|fontWeightAdjustment|colorMode|touchscreen" />
+            android:configChanges="@integer/game_changes" />
     </application>
 </manifest>

@@ -387,5 +387,9 @@ void colo_quitmenu_close_game(void)
     colo_quit = 1;
     fflush(NULL);
     GXPC_Shutdown();
+#ifdef __ANDROID__
+    extern void colo_audio_end(void);
+    colo_audio_end();
+#endif
     exit(0);
 }

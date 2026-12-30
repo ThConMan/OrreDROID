@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "version": "0.5.15",
+   "date": "2026-12-30",
+   "title": "Fold your phone while you play",
+   "app": [],
+   "games": [
+    "Folding or unfolding your phone no longer closes the game. Neither does changing its navigation buttons while you play.",
+    "On the newest Snapdragon phones, such as the Galaxy S26, the game prepares its graphics in a safer way. This is meant for menu cursors and text that vanish, and crashes. If you still see that, please send a report.",
+    "Closing the game from its Quit menu no longer ends in a crash on some phones."
+   ]
+  },
+  {
    "version": "0.5.14",
    "date": "2026-12-30",
    "title": "Floors as bright as they should be",
