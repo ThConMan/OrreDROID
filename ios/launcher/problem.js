@@ -26,6 +26,8 @@ const JSON_TOO = { 'Content-Type': 'application/json', 'User-Agent': 'Orre' };
 const ask = reports => post('/talks', Buffer.from(JSON.stringify(reports)), JSON_TOO, answer => Array.isArray(answer) && answer, { else: 'No news could be had.' });
 const say = (id, key, text) => post(`/talk/${id}`, Buffer.from(JSON.stringify({ text })), { ...JSON_TOO, 'X-Orre-Key': key }, ({ ok }) => ok, {
   404: 'That report was deleted.', 429: 'Too many messages at once. Wait a minute and try again.', 503: 'That is all the messages for today. Try tomorrow.', else: "The server isn't taking messages right now." });
+// An open conversation: what is new after a message, and whether the developer is typing
+const live = (id, key, asked) => post(`/live/${id}`, Buffer.from(JSON.stringify(asked)), { ...JSON_TOO, 'X-Orre-Key': key }, now => now.status && now, { else: 'No news could be had.' });
 
 function post(where, body, headers, wanted, wrong) {
   const url = new URL(where, SERVER);
@@ -42,7 +44,7 @@ function post(where, body, headers, wanted, wrong) {
           const found = [200, 201].includes(response.statusCode) && wanted(JSON.parse(answer));
           if (found) return resolve(found);
         } catch (_) { /* not the server's own answer */ }
-        reject(new Error(wrong[response.statusCode] || wrong.else));
+        reject(Object.assign(new Error(wrong[response.statusCode] || wrong.else), { status: response.statusCode }));
       });
     });
     request.on('timeout', () => request.destroy(new Error('timeout')));
@@ -51,4 +53,4 @@ function post(where, body, headers, wanted, wrong) {
   });
 }
 
-module.exports = { send, sendFile, ask, say };
+module.exports = { send, sendFile, ask, say, live };

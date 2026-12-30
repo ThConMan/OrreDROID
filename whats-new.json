@@ -1,6 +1,16 @@
 {
  "releases": [
   {
+   "version": "0.5.13",
+   "date": "2026-12-29",
+   "title": "Messages as they happen",
+   "app": [
+    "Messages with the developer show up by themselves while the conversation is open, and three moving dots show when the developer is typing.",
+    "The dot on Report comes by itself, and Report moves to the front of the tabs while there is news."
+   ],
+   "games": []
+  },
+  {
    "version": "0.5.12",
    "date": "2026-12-29",
    "title": "Your report stays open",

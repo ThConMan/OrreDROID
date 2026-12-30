@@ -7,7 +7,7 @@ const path = require('node:path');
 const MOST = 30;
 const DONE = ['waiting', 'fixed', 'closed'];   // statuses worth telling the player of
 
-module.exports = function talks(folder, { ask, say }) {
+module.exports = function talks(folder, { ask, say, live }) {
   const file = path.join(folder, 'my-reports.json');
   let mine = [];
   try { mine = JSON.parse(fs.readFileSync(file, 'utf8')).filter(each => each.id && each.key); } catch (_) { /* none yet */ }
@@ -37,6 +37,23 @@ module.exports = function talks(folder, { ask, say }) {
       }
       save();
       return mine.some(isNew);
+    },
+    // The same for one that is open. Answers whether the developer is typing, and whether anything changed
+    async live(id, typing) {
+      const each = mine.find(one => one.id === id);
+      if (!each) return { gone: true };
+      let now;
+      try { now = await live(id, each.key, { typing, after: last(each) }); } catch (error) {
+        if (error.status !== 404) throw error;
+        await this.refresh();
+        return { gone: !mine.some(one => one.id === id), changed: true };
+      }
+      // (an answer sent meanwhile may have brought newer ones already)
+      const newer = (now.messages?.at(-1)?.number || 0) > last(each), changed = newer || now.status !== each.status;
+      if (newer) each.messages = now.messages;
+      each.status = String(now.status);
+      if (changed) save();
+      return { typing: now.typing === true, changed };
     },
     read(id) {
       const each = mine.find(one => one.id === id);

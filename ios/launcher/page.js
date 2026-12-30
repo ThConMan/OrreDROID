@@ -267,6 +267,37 @@
     const textSent = keeping(id, text);
     const ABOUT = "Only you and OrreiOS's developer can read this. Don't send passwords. It is deleted with the report, 90 days after you sent it.";
     const note = make('p', { className: 'orre-note', textContent: ABOUT });
+    const typing = make('div', { className: 'orre-typing', hidden: true }, make('i', {}), make('i', {}), make('i', {}));
+    typing.setAttribute('role', 'status');
+    typing.setAttribute('aria-label', 'The developer is typing');
+    const inView = () => (document.activeElement === text ? text : typing.hidden ? said.lastChild : typing)?.scrollIntoView({ block: 'nearest' });
+    // While it is open it asks every few seconds what is new, and says whether the player is typing
+    let typedAt = 0, busyAt = Date.now(), timer = 0, asking = false, again = false, closed = false;
+    const typingNow = () => Boolean(text.value.trim()) && Date.now() - typedAt < 5000;
+    const live = async () => {
+      clearTimeout(timer);
+      if (closed || document.visibilityState !== 'visible') return;   // (goes on when it is looked at again)
+      if (asking) { again = true; return; }
+      asking = true;
+      let wait = 3000;
+      try {
+        const now = await ipcRenderer.invoke('orre:talk-live', id, typingNow());
+        if (closed) return;
+        if (typing.hidden === Boolean(now.typing)) { typing.hidden = !now.typing; if (now.typing) inView(); }
+        if (now.typing || now.changed) busyAt = Date.now();
+        if (now.list) gotReports(now.list);
+        if (now.gone) { closed = true; note.textContent = 'This report was deleted.'; return; }
+        if (Date.now() - Math.max(busyAt, typedAt) > 300000) wait = 15000;
+      } catch (_) { wait = 10000; typing.hidden = true; } finally { asking = false; }
+      if (again) { again = false; wait = 0; }
+      timer = setTimeout(live, wait);
+    };
+    document.addEventListener('visibilitychange', live);
+    text.addEventListener('input', () => {
+      const before = typingNow();
+      typedAt = Date.now();
+      if (typingNow() !== before) live();
+    });
     let count = -1, busy = false;
     const show = report => {
       status.textContent = `${STATUS[report.status] || report.status} · sent ${when(report.at)}`;
@@ -274,12 +305,12 @@
       count = report.messages.length;
       said.replaceChildren(make('div', { className: 'orre-mine' }, make('small', { textContent: 'Your report' }), make('p', { textContent: report.said })),
         ...report.messages.map(({ ours, text, at }) => make('div', { className: ours ? 'orre-theirs' : 'orre-mine' }, make('small', { textContent: `${ours ? 'Developer' : 'You'} · ${when(at)}` }), make('p', {}, ...formatted(text)))));
-      said.lastChild.scrollIntoView({ block: 'end' });
+      inView();
       ipcRenderer.invoke('orre:talk-read', id).then(gotReports).catch(() => {});
     };
     const status = make('p', { className: 'orre-note' });
-    const over = () => { talkOpen = null; ipcRenderer.invoke('orre:talk-read', id).then(gotReports).catch(() => {}); };
-    sheet(`Report ${id}`, [status, said, text, note], [{ text: 'Close', act: over }, { text: 'Send', main: true, stay: true, async act() {
+    const over = () => { closed = true; clearTimeout(timer); document.removeEventListener('visibilitychange', live); talkOpen = null; ipcRenderer.invoke('orre:talk-read', id).then(gotReports).catch(() => {}); };
+    sheet(`Report ${id}`, [status, said, typing, text, note], [{ text: 'Close', act: over }, { text: 'Send', main: true, stay: true, async act() {
       if (busy) return;
       if (!text.value.trim()) return text.focus();
       busy = true;
@@ -289,13 +320,14 @@
         textSent();
         note.textContent = ABOUT;
         gotReports(list);
+        live();
       } catch (error) { note.textContent = why(error); } finally { busy = false; }
     } }], over);
     const report = reports.find(each => each.id === id);
     talkOpen = { id, show };
     news?.remove();
     if (report) show(report);
-    ipcRenderer.invoke('orre:talks', true).catch(() => {});
+    live();
   };
   let newReport = () => {};
   const myReports = () => {
@@ -310,12 +342,15 @@
     ipcRenderer.invoke('orre:talks', true).catch(() => {});
   };
   ipcRenderer.on('orre:talks', (_event, list) => gotReports(list));
+  // Looked for once a minute, so that the dot comes by itself
   let looked = Date.now();
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !reports.length || Date.now() - looked < 300000) return;
+  const lookAgain = () => {
+    if (document.visibilityState !== 'visible' || !reports.length || talkOpen || Date.now() - looked < 15000) return;
     looked = Date.now();
     ipcRenderer.invoke('orre:talks', true).catch(() => {});
-  });
+  };
+  document.addEventListener('visibilitychange', lookAgain);
+  setInterval(lookAgain, 60000);
 
   const reply = (id, value) => reach('/answer', { method: 'POST', body: encode({ id, value }) });
 
