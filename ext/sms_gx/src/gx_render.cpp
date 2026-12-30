@@ -3633,11 +3633,18 @@ static bool nativeCopy(const void* dest, int tw, int th) {
 // drawn: black, in the character shadows Colosseum multiplies its floors by. Their edge texels
 // repeat over the whole floor, so all of it was black (2007 pixels high with FSR 1 Quality or
 // Balanced). n: the copy's texels across the rectangle.
-static void keepToPainted(float& at, float& size, int n, int lo, int hi) {
+// first and last become the centres of the outermost pixels painted: what a copy that blends pixels
+// (a soft shadow's) may read between. Kept to the rectangle alone, it blended in part of the row
+// past them, and the floors were greyed (12% of it with FSR 1 Performance, 2007 pixels high).
+static void keepToPainted(float& at, float& size, int n, int lo, int hi, float& first, float& last) {
     const float slack = 0.0625f;  // GPUs place a quad's edges on a grid as coarse as this
     lo = std::max(lo, int(ceilf(at - 0.5f + slack)));
     hi = std::min(hi, int(ceilf(at + size - 0.5f - slack)));
+    first = at + 0.5f;
+    last = at + size - 0.5f;
     if (hi <= lo) return;
+    first = std::max(first, float(lo) + 0.5f);
+    last = std::min(last, float(hi) - 0.5f);
     const float margin = 0.01f, texel = 0.5f / float(n);  // (texel: half of one)
     float end = at + size;
     if (end - size * texel > float(hi) - margin) end = float(hi);
@@ -3782,14 +3789,15 @@ static void copyEfb(uint32_t ctrl) {
         const float pxX = float(scaled(s_efbW)) / float(s_efbW), pxY = float(scaled(EFB_H)) / EFB_H;
         const float left = fx * pxX, top = fy * pxY, across = fw * pxX, down = fh * pxY;
         float rl = left, rt = top, rw = across, rh = down;  // what the copy reads
+        float softIn[4] = {rl + 0.5f, rt + 0.5f, rl + rw - 0.5f, rt + rh - 0.5f};
         if (!s_split.on) {
-            keepToPainted(rt, rh, oh, scaled(y), scaled(y + h));
+            keepToPainted(rt, rh, oh, scaled(y), scaled(y + h), softIn[1], softIn[3]);
             if (!stretched) {
                 int l = gx, lw = gw;
                 XMap m;
                 m.b = pixelAligned(float(s_ox));  // where a centred draw lands (drawXMap)
                 scissorColumns(l, lw, m);
-                keepToPainted(rl, rw, ow, scaled(l), scaled(l + lw));
+                keepToPainted(rl, rw, ow, scaled(l), scaled(l + lw), softIn[0], softIn[2]);
             }
         }
         const float efbW = float(scaled(s_efbW)), efbH = float(scaled(EFB_H));
@@ -3799,7 +3807,7 @@ static void copyEfb(uint32_t ctrl) {
         glUniform4fv(s_copyUSrc, 1, src);
         const CopyMap map{left - floorf(left), top - floorf(top), across / float(tw), down / float(th),
                           across / float(ow), down / float(oh)};
-        const float softIn[4] = {rl + 0.5f, rt + 0.5f, rl + rw - 0.5f, rt + rh - 0.5f}, none[4] = {0, 0, 0, 0};
+        const float none[4] = {0, 0, 0, 0};
         glUniform4fv(s_copyUSoft, 1, soft ? softIn : none);
         glUniform1f(s_copyUSoftBy, softShadowReach(pxY));
         glUniform1i(s_copyUMode, GLint(mode & 63u));

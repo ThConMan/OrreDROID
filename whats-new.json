@@ -1,6 +1,15 @@
 {
  "releases": [
   {
+   "version": "0.5.14",
+   "date": "2026-12-30",
+   "title": "Floors as bright as they should be",
+   "app": [],
+   "games": [
+    "Colosseum's floors no longer turn dark or black with FSR or NIS. It happened in some quality modes, depending on the screen's size."
+   ]
+  },
+  {
    "version": "0.5.13",
    "date": "2026-12-29",
    "title": "Messages as they happen",
