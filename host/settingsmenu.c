@@ -472,6 +472,8 @@ static void close_screen(void)
     GXPC_GamePanelLeft(-1);
     GXPC_GamePanelTop(-1);
     GXPC_SettingsMenuOpen(0);
+    extern void colo_vi_try_again(void);
+    colo_vi_try_again();   /* (120 fps may fit now: vi.c) */
     colo_log("settings: closed\n");
 }
 

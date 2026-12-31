@@ -115,13 +115,18 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
 .orre-phone .guide-card { min-height: 62px; }
 .orre-phone .guide-rules label { min-height: 50px; }
 .orre-phone .guide-rules input { width: 20px; height: 20px; }
-.orre-sheet { display: flex; flex-direction: column; inset: auto 0 0 0; width: min(640px, calc(100vw - var(--safe-l) - var(--safe-r))); max-width: none; max-height: calc(100dvh - 10px); margin: 0 auto; padding: 0 0 var(--safe-b); border: 1px solid #ffffff24; border-bottom: 0; border-radius: 24px 24px 0 0; background: #35102a; color: #fbeff8; box-shadow: 0 24px 70px #000a; }
+.orre-sheet { display: flex; flex-direction: column; inset: auto 0 var(--keyboard, 0px) 0; transition: bottom .25s; touch-action: pan-y; width: min(640px, calc(100vw - var(--safe-l) - var(--safe-r))); max-width: none; max-height: calc(100dvh - var(--keyboard, 0px) - 10px); margin: 0 auto; padding: 0 0 var(--safe-b); border: 1px solid #ffffff24; border-bottom: 0; border-radius: 24px 24px 0 0; background: #35102a; color: #fbeff8; box-shadow: 0 24px 70px #000a; }
+/* over the keyboard, and with little room left all of it scrolls (page.js) */
+.orre-keyboard .orre-sheet { padding-bottom: 0; }
+.orre-low .orre-sheet { display: block; overflow: hidden auto; overscroll-behavior: contain; }
+.orre-low .orre-sheet-body { overflow: visible; }
 .orre-sheet::backdrop { background: #16020fa8; backdrop-filter: blur(6px); }
 .orre-sheet h2 { padding: 18px 20px 8px; font-size: 21px; }
 .orre-sheet-body { display: grid; gap: 10px; min-height: 0; padding: 4px 18px 12px; overflow: auto; overscroll-behavior: contain; font-size: 16px; line-height: 1.4; }
 .orre-sheet-body p { white-space: pre-line; }
 .orre-sheet-body pre { margin: 0; font-size: 12px; white-space: pre-wrap; }
 .orre-sheet-body :is(input[type="text"], select, textarea) { width: 100%; padding: 10px 12px; border: 1px solid #ffffff2e; border-radius: 10px; background: #220718; color: #fff; font-family: inherit; }
+.orre-sheet-body textarea { min-height: 4.5em; }   /* (on a phone on its side the sheet scrolls, and the box keeps its size) */
 .orre-note { color: #e1bbd8; }
 .orre-files { display: grid; gap: 6px; }
 .orre-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 14px; border: 1px solid #ffffff1c; border-radius: 12px; background: #ffffff12; color: #fff; font-size: 16px; text-align: left; }
@@ -195,7 +200,7 @@ input, textarea, pre, #console-body { -webkit-user-select: text; user-select: te
   .orre-phone .shell > .jukebox-dock { padding: 6px var(--safe-r) 6px var(--safe-l); }
   .orre-phone dialog.launcher-modal { width: 100vw; max-height: calc(100dvh - var(--safe-t) - 10px); }
   .orre-phone dialog.launcher-modal:is(.setup-guide, .party-editor) { height: calc(100dvh - var(--safe-t) - 10px); }
-  .orre-sheet { width: 100vw; max-height: calc(100dvh - var(--safe-t) - 10px); }
+  .orre-sheet { width: 100vw; max-height: calc(100dvh - var(--keyboard, 0px) - var(--safe-t) - 10px); }
   /* settings: their sections in a row that slides, over the one that is open */
   .orre-phone .settings-layout { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .orre-phone .settings-nav { display: flex; flex-direction: row; align-items: center; border-bottom: 1px solid #0000001a; gap: 4px; padding: 6px 8px; overflow: auto hidden; border-right: 0; scrollbar-width: none; }

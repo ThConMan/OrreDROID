@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "version": "0.5.18",
+   "date": "2026-12-30",
+   "title": "Smoother running on high graphics, and easier reports",
+   "app": [
+    "Reports and messages now sit above the keyboard and scroll up and down, so you can always see what you're typing."
+   ],
+   "games": [
+    "At 120 fps, Wes and Rui no longer jump back and forth when the graphics are set higher than your device can keep up with. The game holds an even 60 fps, and goes back to 120 when it can."
+   ]
+  },
+  {
    "version": "0.5.17",
    "date": "2026-12-30",
    "title": "Add Pokémon packs, and use every page with buttons",

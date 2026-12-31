@@ -9,7 +9,7 @@
         android:appCategory="game" android:isGame="true"
         android:networkSecurityConfig="@xml/network_security"
         android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name=".WebLauncherActivity" android:exported="true" android:launchMode="singleTask"
+        <activity android:name=".WebLauncherActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
             android:configChanges="@integer/game_changes">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

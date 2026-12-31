@@ -135,6 +135,27 @@
     dialog.showModal();
     return { dialog, close };
   }
+  // The keyboard covers the bottom of the page: a sheet stands on it, and what is typed in stays in sight. Where little
+  // room is left (a phone on its side) all of the sheet scrolls, its title and buttons too. The iPhone app says how much
+  // of its height the keyboard takes, and hears whether a sheet is open; Android makes the page smaller instead
+  const LOW = 320;
+  let keyboard = 0;
+  const typedInView = () => { const at = document.activeElement; if (at?.closest?.('.orre-sheet') && at.matches('input, textarea')) at.scrollIntoView({ block: 'nearest' }); };
+  const fitSheets = () => {
+    const root = document.documentElement;
+    root.style.setProperty('--keyboard', `${keyboard}px`);
+    root.classList.toggle('orre-keyboard', keyboard > 0);
+    root.classList.toggle('orre-low', root.clientHeight - keyboard < LOW);
+    requestAnimationFrame(typedInView);
+    setTimeout(typedInView, 300);   // (once it has moved there)
+  };
+  window.orreKeyboard = (covered, height) => {
+    keyboard = Math.round(covered / height * document.documentElement.clientHeight) || 0;
+    fitSheets();
+    return keyboard > 0 && Boolean(document.querySelector('.orre-sheet[open]'));
+  };
+  addEventListener('resize', fitSheets);
+  addEventListener('focusin', () => requestAnimationFrame(typedInView));
   // An Android web view once failed to open a picture it opened every time after: two ways, and again after a moment
   async function opened(file) {
     let wrong;

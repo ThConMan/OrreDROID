@@ -353,10 +353,48 @@ static int hw_long_next(void)
     static u32 n;
     return hw_on > 0 && ++n % 4 == 0;
 }
+/* 120 fps on a phone that can't keep to it (8x anti-aliasing, a hot phone): some frames take one tick and some two, at
+ * random. The camera goes to where the hero was a frame before, so the hero and the partner were thrown about on the
+ * screen by the difference, however right each step was. Once LATE of the last SEEN frames ran past their tick, every frame
+ * takes a whole retrace, as at 60 fps. After a while 120 is tried again: 2 seconds, then twice as long each time it
+ * fails at once, up to 32. COLO_STEADY=0 never holds. Fast-forward is left alone. */
+static int steady_held;
+static u32 steady_until, steady_freed, steady_wait;
+static u64 steady_late;   /* the last frames, a bit each */
+static int steady_heavy;  /* held: frames in a row whose own work ran past a tick (120 isn't worth a try) */
+void colo_vi_try_again(void) { steady_held = steady_heavy = 0; steady_wait = 0; steady_late = 0; }
+static void steady_frame(u32 took)
+{
+    enum { SEEN = 60, LATE = 8, FIRST = 120, MOST = 1920 };   /* frames, and retraces */
+    extern volatile int colo_fast_forward;
+    static int on = -1;
+    if (on < 0) on = pose_env("COLO_STEADY", 1);
+    if (!on || colo_fps() != 120 || colo_det || colo_fast_forward) { steady_held = 0; steady_late = 0; return; }
+    if (steady_held) {
+        if ((s32)(retrace_count - steady_until) < 0 || steady_heavy > 6) return;
+        steady_held = 0; steady_late = 0; steady_freed = retrace_count;
+        return;
+    }
+    steady_late = (steady_late << 1 | (took > 1)) & ((1ull << SEEN) - 1);
+    if (__builtin_popcountll(steady_late) < LATE) return;
+    steady_wait = steady_wait && retrace_count - steady_freed < 600 ? steady_wait * 2 : FIRST;
+    if (steady_wait > MOST) steady_wait = MOST;
+    steady_until = retrace_count + steady_wait;
+    steady_held = 1; steady_heavy = 0;
+    static int told;
+    if (told++ < 40) colo_log("120 fps: too much for now, 60 for %u s\n", steady_wait / 60);
+}
+/* whether the frame that began at frame_half_ticks has to wait for another tick */
+static int frame_must_wait(void)
+{
+    const u32 gone = half_ticks - frame_half_ticks;
+    return !gone || (steady_held && (gone < 2 || !(half_ticks & 1)));   /* (odd: a retrace) */
+}
 /* a frame of the game's begins: its step in retraces (half_step), and whether it began between retraces */
 static void frame_begins(void)
 {
     const u32 took = half_ticks - frame_half_ticks;
+    steady_frame(took);
     half_step = (float)took / (float)colo_vi_ticks(); frame_half_ticks = half_ticks;
     frame_ticks_lately += ((float)(took < UNLIMITED_TICKS ? took : UNLIMITED_TICKS) - frame_ticks_lately) * 0.2f;
     frame_between = retrace_count == frame_retrace && half_step != 0;
@@ -371,6 +409,7 @@ static void frame_begins(void)
 void colo_vi_fps_changed(void)
 {
     half_ticks &= ~(UNLIMITED_TICKS - 1u);
+    colo_vi_try_again();
     frame_ticks_lately = 0.0f;
     frame_half_ticks = half_ticks;
     half_step = 0.0f;
@@ -425,8 +464,9 @@ void VIWaitForRetrace(void)
      * the display held) starts the next at once, as Super Mario Sunshine's port keeps its frames to a schedule: waiting
      * for a tick after the late one lost a frame each time, and a PC a little short of 120 drew 60, unevenly */
     if (frame) h = frame_half_ticks;
+    if (frame && steady_held) steady_heavy = half_ticks - h > 1 ? steady_heavy + 1 : 0;
     if (frame && hw_long_next()) while (colo_fps() >= 120 && half_ticks - frame_half_ticks < 2) OSSleepThread(vi_waitq);   /* (COLO_HALF_WRITES) */
-    while (frame && colo_fps() >= 120 ? half_ticks == h : retrace_count == c) OSSleepThread(vi_waitq);
+    while (frame && colo_fps() >= 120 ? frame_must_wait() : retrace_count == c) OSSleepThread(vi_waitq);
     if (frame && colo_fps() >= 120) frame_begins();
 }
 
@@ -437,5 +477,9 @@ void colo_vi_xd_frame(void)
 {
     if (colo_fps() < 120) return;
     hw_frame_end();
+    if (steady_held) steady_heavy = half_ticks - frame_half_ticks > 1 ? steady_heavy + 1 : 0;
+    VIInit();
+    while (steady_held && frame_must_wait()) OSSleepThread(vi_waitq);
     frame_begins();
+    colo_test_hitch();
 }
