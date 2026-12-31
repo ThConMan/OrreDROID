@@ -35,6 +35,7 @@ Module._resolveFilename = function (request, ...rest) { return request === 'elec
 const autosaves = require('./autosaves'), unlimited = require('./unlimited');
 autosaves.teach(Module, path.join(SRC, 'saves.js'));   // (before anything of the launcher's is loaded)
 unlimited.teach(Module, SRC);
+require('./quick.js').teach(Module, SRC, path.join(DATA, 'names.json'));   // (the first page sooner)
 
 // --- Other programs. A phone runs none: the game is part of the app, and the texture installer is textures.js.
 const children = require('node:child_process');
@@ -150,15 +151,21 @@ for (const id of games.ids()) {
 }
 
 // Folders the player adds files to are in the app's folder in Files, under the launcher's names for them
-const SHARED = { 'custom-textures': 'Custom Textures', 'pokemon-packs': 'Pokemon Packs', languages: 'Languages', soundtrack: 'Soundtrack', replays: 'Replays', ecards: 'e-Reader Cards' };
+const SHARED = { 'custom-textures': 'Custom Textures', 'mods/pokemon': 'Pokemon Packs', languages: 'Languages', 'languages-xd': 'Languages XD', 'mods/music': 'Soundtrack', replays: 'Replays', ecards: 'e-Reader Cards' };
 for (const [inside, name] of Object.entries(SHARED)) {
   const at = path.join(DATA, inside), shown = path.join(FILES, name);
   fs.mkdirSync(shown, { recursive: true });
+  fs.mkdirSync(path.dirname(at), { recursive: true });
   let stat = null;
   try { stat = fs.lstatSync(at); } catch (_) { /* not yet */ }
   if (stat && !stat.isSymbolicLink()) { fs.cpSync(at, shown, { recursive: true, force: false }); fs.rmSync(at, { recursive: true, force: true }); }
   else if (stat) fs.unlinkSync(at);
   fs.symlinkSync(shown, at, process.env.ORRE_FD ? 'dir' : 'junction');
+}
+
+for (const id of games.ids()) fs.mkdirSync(path.join(FILES, 'Soundtrack', id), { recursive: true });   // (a game's songs are in a folder of its own)
+for (const old of ['pokemon-packs', 'soundtrack']) {   // the links of before, which nothing read
+  try { if (fs.lstatSync(path.join(DATA, old)).isSymbolicLink()) fs.unlinkSync(path.join(DATA, old)); } catch (_) { /* a new install */ }
 }
 
 // --- Preferences: this phone's defaults the first time, and file paths moved with the app's folders
@@ -568,6 +575,8 @@ electron.ipcMain.handle('orre:bring-models', async () => {
     return models.state(DATA);
   } finally { bringing = false; openKept(); }
 });
+require('./addons').setup({ electron, files: FILES, android: android, roots: { textures: path.join(FILES, 'Custom Textures'), languages: path.join(FILES, 'Languages'), languagesXd: path.join(FILES, 'Languages XD') } });
+require('./packs').setup({ electron, host, root: path.join(FILES, 'Pokemon Packs'), files: FILES, android });
 // The walks of the Pokemon that follows the player are made here, once each: by a thread or two, not one a core, and by
 // one while a game plays, which has the phone's speed first
 const walkPool = require(path.join(SRC, 'walk-pool.js')), { keepParallel } = walkPool;

@@ -382,7 +382,7 @@
         };
         list.append(row);
       }
-      note.textContent = about.folders ? 'Folders in OrreiOS, in the Files app.' : about.files.length ? 'In OrreiOS already, or choose another from this phone.' : 'Nothing suitable is in OrreiOS yet. Choose one from this phone.';
+      note.textContent = about.folders ? 'Folders in OrreiOS, in the Files app.' : about.files.length ? 'In OrreiOS already, or choose another from this device.' : 'Nothing suitable is in OrreiOS yet. Choose one from this device.';
       if (!about.folders) {
         const input = make('input', { type: 'file', multiple: about.many, hidden: true });
         input.onchange = async () => {
@@ -396,7 +396,7 @@
           } catch (error) { note.textContent = error.message; input.value = ''; }
         };
         list.append(input);
-        buttons.push({ text: 'From this phone…', stay: true, main: !about.files.length, act: async () => {
+        buttons.push({ text: 'From this device…', stay: true, main: !about.files.length, act: async () => {
           if (!native) return input.click();
           note.textContent = 'Copying the file into OrreiOS…';
           const picked = await pick(about).catch(error => ({ error: error.message }));
@@ -406,6 +406,7 @@
       }
       if (about.many) buttons.push({ text: 'Choose', main: true, act: () => done(chosen.size ? [...chosen] : null) });
       shown = sheet(about.title, [note, list], buttons, () => done(null));
+      if (!about.files.length) shown.dialog.querySelector('.primary')?.focus();   // (where a controller starts)
     },
     save(about) {
       const name = make('input', { type: 'text', value: about.name, spellcheck: false, autocapitalize: 'off' });
@@ -432,8 +433,9 @@
   const whenBody = act => document.body ? act() : addEventListener('DOMContentLoaded', act, { once: true });
   ipcRenderer.on('orre:ask', (_event, about) => whenBody(() => questions[about.kind](about)));
   ipcRenderer.on('orre:text', (_event, title, text) => whenBody(() => sheet(title, [make('pre', { textContent: text })], [{ text: 'Close', main: true, act() {} }], () => {})));
+  window.OrrePage = { make, sheet, whenBody, ipcRenderer, android: true };   // (handheld.js)
   const root = document.documentElement;
-  root.classList.add('orre-phone');
+  root.classList.add('orre-phone', 'orre-android');
   // Settings' "Text and UI size" (electron.js says the same for a page that opens with it)
   ipcRenderer.on('orre:zoom', (_event, zoom) => {
     document.querySelector('meta[name="viewport"]')?.setAttribute('content', zoom === 1 ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
@@ -481,7 +483,7 @@
   async function holdScreen() {
     const now = await ipcRenderer.invoke('orre:screen');
     let shown;
-    const rows = [['auto', 'Follow the phone', 'Turns as you turn it. Rotation lock in Control Center counts.'], ['upright', 'Vertical', 'The game at the top, the buttons under it.'],
+    const rows = [['auto', 'Follow the device', 'Turns as you turn it, when auto-rotate is on in Android.'], ['upright', 'Vertical', 'The game at the top, the buttons under it.'],
       ['sideways', 'Sideways', 'The game fills the screen, the buttons over it.']].map(([way, name, about]) => {
       const row = make('button', { type: 'button', className: 'orre-file orre-choice', onclick: () => shown.close(() => ipcRenderer.invoke('orre:screen', way)) }, make('span', { textContent: name }), make('small', { textContent: about }));
       row.setAttribute('aria-pressed', String(way === now));
@@ -786,6 +788,42 @@
     }
     ipcRenderer.on('orre:models-part', (_event, part) => say(`Unpacking: ${Math.round(part * 100)}%. Keep OrreiOS open.`, true));
     if (rows.length) ipcRenderer.invoke('orre:models').then(showModels, () => {});
+    // Pokemon packs, brought as a zip and removed here (packs.js), beside the Pokédex's own buttons for them
+    const packButtons = document.querySelector('.pokedex-pack-actions');
+    if (packButtons) {
+      const said = error => sheet("That didn't work", [make('p', { textContent: String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })], [{ text: 'OK', main: true, act() {} }], () => {});
+      const readAgain = () => document.getElementById('pokedex-reload')?.click();
+      const bringPack = make('button', { type: 'button', className: 'subtle', textContent: 'Import pack', title: 'Add Pokémon made by you or others, from a zip file' });
+      const removePack = make('button', { type: 'button', className: 'subtle', textContent: 'Remove pack', hidden: true });
+      packButtons.prepend(bringPack, removePack);
+      const showPacks = packs => { removePack.hidden = !packs.length; };
+      const lookAtPacks = () => ipcRenderer.invoke('orre:packs').then(showPacks, () => {});
+      bringPack.onclick = async () => {
+        bringPack.disabled = true;
+        try {
+          const brought = await ipcRenderer.invoke('orre:pack-bring');
+          if (!brought) return;
+          readAgain();
+          const names = brought.flatMap(pack => pack.pokemon), some = names.slice(0, 12).join(', ');
+          sheet(brought.length === 1 ? `${brought[0].name} is in` : `${brought.length} packs are in`, [make('p', { textContent: `${names.length} Pokémon: ${some}${names.length > 12 ? ' and more' : ''}.` }),
+            make('p', { textContent: 'To meet them, turn on the randomizer with Pokémon packs on. In Colosseum you can also start a New Game, answer No to beginning with Espeon and Umbreon, and pick one.' }),
+            make('p', { className: 'orre-note', textContent: "If one can't be used, the Pokédex says why at its top." })], [{ text: 'OK', main: true, act() {} }], () => {});
+        } catch (error) { said(error); } finally { bringPack.disabled = false; lookAtPacks(); }
+      };
+      removePack.onclick = async () => {
+        const packs = await ipcRenderer.invoke('orre:packs').catch(() => []);
+        let open = null;
+        const rows = packs.map(pack => make('button', { type: 'button', className: 'secondary', textContent: `${pack.name} (${pack.pokemon.length} Pokémon)`, onclick: () => open.close(() =>
+          sheet(`Remove ${pack.name}?`, [make('p', { textContent: "Its Pokémon in your saves are hidden until you import it again, and the game may save over them. If your whole party is from this pack, you'd have no Pokémon to battle with." })],
+            [{ text: 'Cancel', act() {} }, { text: 'Remove', main: true, act: () => ipcRenderer.invoke('orre:pack-remove', pack.folder).then(left => { showPacks(left); readAgain(); }, said) }], () => {})) }));
+        open = sheet('Which pack?', [make('div', { className: 'orre-packs' }, ...rows)], [{ text: 'Cancel', act() {} }], () => {});
+      };
+      const packsPage = document.getElementById('page-pokedex');
+      if (packsPage) new MutationObserver(() => { if (!packsPage.hidden) lookAtPacks(); }).observe(packsPage, { attributes: true, attributeFilter: ['hidden'] });
+      lookAtPacks();
+    }
+    // No other app sees this one's folder on Android: a song is replaced with the button beside it, and a pack with Import
+    for (const id of ['pokedex-open-packs', 'jukebox-soundtrack']) document.getElementById(id)?.style.setProperty('display', 'none', 'important');
     // The keyboard's page over the game is the live stats here (host/touch.c)
     const stats = document.getElementById('overlay')?.closest('label');
     if (stats) {

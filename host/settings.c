@@ -291,7 +291,7 @@ static const struct {
      "The display's resolution in exclusive fullscreen. Desktop leaves it as it is.", COLO_ROW_LIST},
     {COLO_SETTINGS_DISPLAY, "display", "Monitor", "Moves the game to another monitor.", COLO_ROW_LIST},
     {COLO_SETTINGS_DISPLAY, "aspect", "Aspect ratio",
-     "Keep the picture's shape, stretch it to fill the window, or scale it in whole steps.", COLO_ROW_LIST},
+     "Keep the picture's shape, stretch it to fill the screen, or scale it in whole steps.", COLO_ROW_LIST},
     {COLO_SETTINGS_DISPLAY, "brightness", "Brightness", "100 shows the picture as the game draws it.", COLO_ROW_LIST},
     {COLO_SETTINGS_DISPLAY, "frameRate", "Frame rate",
      "30 is the GameCube's own, 60 the default, 120 smoother on a fast display. Unlimited draws all it can, and runs hot.", COLO_ROW_LIST},
@@ -306,9 +306,9 @@ static const struct {
     {COLO_SETTINGS_GRAPHICS, "fxaa", "FXAA", "Smooths the jagged edges anti-aliasing leaves, at a small cost.", COLO_ROW_SWITCH},
     {COLO_SETTINGS_GRAPHICS, "anisotropic", "Anisotropic filtering", "Keeps the ground and walls sharp when seen at a slant.",
      COLO_ROW_LIST},
-    {COLO_SETTINGS_GRAPHICS, "sharpen", "Sharpening", "Sharpens the picture as it is scaled to the window.", COLO_ROW_LIST},
+    {COLO_SETTINGS_GRAPHICS, "sharpen", "Sharpening", "Sharpens the picture as it is scaled to the screen.", COLO_ROW_LIST},
     {COLO_SETTINGS_GRAPHICS, "presentFilter", "Upscaler",
-     "How the picture is scaled to the window. FSR 1 and NIS draw at a lower resolution and scale it up.", COLO_ROW_LIST},
+     "How the picture is scaled to the screen. FSR 1 and NIS draw at a lower resolution and scale it up.", COLO_ROW_LIST},
     {COLO_SETTINGS_GRAPHICS, "fsrMode", "Upscaling quality",
      "The resolution FSR 1 or NIS draws at. Performance is the fastest, Quality the sharpest.", COLO_ROW_LIST},
     {COLO_SETTINGS_GRAPHICS, "textures", "HD textures", "The HD texture pack in place of the game's own textures.",
@@ -385,6 +385,10 @@ static void build(void)
 static int shown(int i)
 {
     const PortSetting* s = rows[i].s;
+#if COLO_AOT   /* a phone's game always has the whole screen, one screen, and stops when another app is in front */
+    static const char* const window[] = {"fullscreen", "fullscreenMode", "exclusiveResolution", "display", "muteUnfocused"};
+    for (int k = 0; k < (int)(sizeof window / sizeof window[0]); k++) if (!strcmp(defs[i].id, window[k])) return 0;
+#endif
     return s && (!s->available || s->available()) && s->count() > 0;
 }
 

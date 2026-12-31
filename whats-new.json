@@ -1,6 +1,24 @@
 {
  "releases": [
   {
+   "version": "0.5.17",
+   "date": "2026-12-30",
+   "title": "Add Pokémon packs, and use every page with buttons",
+   "app": [
+    "Pokémon packs: open the Pokédex and choose Import pack, then pick the pack's zip file. Remove pack takes one out again.",
+    "Texture packs and fan translations are added the same way, from a zip file, on their own Settings pages.",
+    "Every page works with a controller's buttons alone. A small note shows which button does what.",
+    "Party Pokémon can be moved with Move up and Move down.",
+    "Text about keyboards, mice, windows and computers is gone, or now talks about your device.",
+    "The app is ready to use sooner after you open it.",
+    "Pressing Play too early no longer leaves it stuck."
+   ],
+   "games": [
+    "Button hints no longer show keyboard keys before your first press.",
+    "Settings that only do something on a computer, such as Fullscreen and Monitor, are gone from the game's Settings."
+   ]
+  },
+  {
    "version": "0.5.16",
    "date": "2026-12-30",
    "title": "Simpler touch controls, and steadier 120 fps",

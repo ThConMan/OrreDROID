@@ -7,7 +7,7 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const codec = require('./codec');
 const { fetch, Response } = require('./net');
 const host = require('./host');
-const unlimited = require('./unlimited');
+const unlimited = require('./unlimited'), words = require('./words');
 
 const DATA = process.env.ORRE_DATA, FILES = process.env.ORRE_FILES, LAUNCHER = process.env.ORRE_LAUNCHER;
 const TOKEN = process.env.ORRE_TOKEN || crypto.randomBytes(24).toString('hex');
@@ -164,6 +164,12 @@ const dialog = {
   showErrorBox(title, content) { ask('message', { title, message: content, detail: '', buttons: ['OK'], defaultId: 0, cancelId: 0, checkbox: '' }); }
 };
 
+// Where Files has it: some of the launcher's folders are links to ones there (start.js SHARED)
+function shown(at) {
+  if (within(FILES, at)) return at;
+  const real = fs.realpathSync(at), base = fs.realpathSync(FILES);
+  return within(base, real) ? path.join(FILES, path.relative(base, real)) : null;
+}
 function within(base, file) {
   const relative = path.relative(path.resolve(base), path.resolve(file));
   return relative === '' || (!path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..');
@@ -180,7 +186,7 @@ const shell = {
       if (file && /\.(txt|log|json|md)$/i.test(at)) { send('orre:text', [path.basename(at), fs.readFileSync(at, 'utf8').slice(0, 2_000_000)]); return ''; }
     } catch (_) { return 'That file is not there.'; }
     if (ANDROID && !file) send('orre:text', [path.basename(at), "Android doesn't let other apps open OrreDROID's own folder. To get a save out, use Export .gci file on the Saves tab: Android then asks where to keep it."]);
-    else if (within(FILES, at)) host.say({ files: at });
+    else if (shown(at)) host.say({ files: shown(at) });
     else send('orre:text', ['On this phone', `${path.basename(at)} is inside the app, where the Files app can't show it.`]);
     return '';
   },
@@ -206,7 +212,7 @@ const nativeImage = require('./image');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.ico': 'image/x-icon' };
 const STATIC = { src: path.join(LAUNCHER, 'src'), node_modules: path.join(LAUNCHER, 'node_modules'), assets: path.join(LAUNCHER, 'assets'), build: path.join(LAUNCHER, 'build'), phone: __dirname };
-const PAGE_FILES = new Set(['codec.js', 'page.js', 'phone.css', 'preload.js']);
+const PAGE_FILES = new Set(['codec.js', 'page.js', 'handheld.js', 'phone.css', 'preload.js']);
 
 async function body(request, limit = 512 << 20) {
   const chunks = [];
@@ -225,15 +231,15 @@ function page() {
   let html = fs.readFileSync(path.join(STATIC.src, 'index.html'), 'utf8');
   html = html.replace(/img-src 'self' data: colo-texture:/, "img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:");
   html = html.replace(/<meta name="viewport"[^>]*>/, `<meta name="viewport" content="${viewport(zoom)}">`);
-  html = unlimited.page(html, STATIC.src);
+  html = words.reword('index.html', unlimited.page(html, STATIC.src), ANDROID);
   const first = html.indexOf('<script');
-  return html.slice(0, first) + '<script src="/phone/codec.js"></script>\n  <script src="/phone/page.js"></script>\n  <script src="/phone/preload.js"></script>\n  ' + html.slice(first).replace('</head>', '  <link rel="stylesheet" href="/phone/phone.css">\n</head>');
+  return html.slice(0, first) + '<script src="/phone/codec.js"></script>\n  <script src="/phone/page.js"></script>\n  <script src="/phone/handheld.js"></script>\n  <script src="/phone/preload.js"></script>\n  ' + html.slice(first).replace('</head>', '  <link rel="stylesheet" href="/phone/phone.css">\n</head>');
 }
 // The preload script sees `require('electron')`: a function around it gives it page.js's
 const preload = () => `(function (require, module, exports, process) {${fs.readFileSync(path.join(STATIC.src, 'preload.js'), 'utf8')}\n})(window.OrreRequire, { exports: {} }, {}, { platform: 'darwin' });`;
 
 // What can take a minute: the phone's screen stays on meanwhile, as an app stops when the phone locks itself
-const LONG = new Set(['launch-game', 'orre:bring-models', 'install-textures', 'install-model-textures']);   // (the HD packs are 2 to 4 GB)
+const LONG = new Set(['launch-game', 'orre:pack-bring', 'orre:addon-bring', 'orre:bring-models', 'install-textures', 'install-model-textures']);   // (the HD packs are 2 to 4 GB)
 
 async function serve(request, response) {
   const url = new URL(request.url, 'http://localhost');
@@ -306,6 +312,8 @@ async function serve(request, response) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end();
   if (top === 'phone' && rest[0] === 'preload.js') return response.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-cache' }).end(preload());
   if (top === 'src' && rest.join('/') === 'index.html') return response.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }).end(page());
+  if (top === 'src' && words.has(rest.join('/'))) return response.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-cache' })
+    .end(words.reword(rest.join('/'), fs.readFileSync(path.join(STATIC.src, rest[0]), 'utf8'), ANDROID));
   const base = STATIC[top], file = base && path.join(base, ...rest);
   if (!file || !within(base, file) || (top === 'phone' && !PAGE_FILES.has(rest.join('/')))) return response.writeHead(404).end();
   let stat;

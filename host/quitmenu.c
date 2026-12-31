@@ -100,7 +100,7 @@ static const char* option_hint(int opt)
     const char* why = NULL;
     if (!option_enabled(opt, &why) && why) return why;
     switch (opt) {
-    case OPT_CLOSE:     return COLO_IOS ? "End the game and go to the launcher." : "Exit the game and close the window.";
+    case OPT_CLOSE:     return COLO_AOT ? "End the game and go to the launcher." : "Exit the game and close the window.";
     case OPT_MAIN_MENU: return "Return to the title screen and main menu.";
     case OPT_RELOAD:    return "Reload your last saved game from the memory card.";
     case OPT_CANCEL:    return "Return to the pause menu.";

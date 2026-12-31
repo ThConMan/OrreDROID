@@ -299,7 +299,11 @@ void rasterize(const Layout& l) {
     std::string position;
     if (n > s_rows && !s_worlds.empty() && !byTouch) position = std::to_string(selected() + 1) + "/" + std::to_string(n);
     if (!position.empty()) text(w - l.at(kPad) - textWidth(position), footerY + l.at(4), position, kTextDim);
+#if defined(__ANDROID__) || defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+    const char* hint = s_level == 0 ? "A  Open     B  Close" : "A  Warp     B  Back";
+#else
     const char* hint = s_level == 0 ? "A/Enter Open   B/Esc Close" : "A/Enter Warp   B/Esc Back";
+#endif
     if (byTouch && s_worlds.empty()) hint = "";
     else if (byTouch) hint = n > s_rows ? s_level == 0 ? "Tap a place, or slide for more" : "Tap where to go, or slide for more"
                              : s_level == 0 ? "Tap a place" : "Tap where to go";

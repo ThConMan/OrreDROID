@@ -499,7 +499,7 @@ void fill(int port, Status& st)
         l = std::max(l, t.l); r = std::max(r, t.r);
         if (t.sx || t.sy) { sx = t.sx; sy = t.sy; }
         if (t.cx || t.cy) { pcx = t.cx; pcy = t.cy; }
-        if (t.active) GXPC_NoteInputDevice(2, 0, "GameCube");
+        if (t.active) GXPC_NoteInputDevice(COLO_AOT ? 0 : 2, 0, "GameCube");   // (0 on a phone is the touch controls)
     }
     st.b = b; st.l = l; st.r = r;
     st.sx = x ? x : sx; st.sy = y ? y : sy;

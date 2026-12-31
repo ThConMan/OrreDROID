@@ -62,6 +62,12 @@ std::string s_dir;
 Atlas s_atlas[S_COUNT];
 // the last device used, for auto: keyboard/mouse, or a controller's style
 int s_device = S_KEYBOARD;
+// A phone has no keyboard: S_KEYBOARD there is the touch controls, whose buttons are named as the GameCube's are
+#if defined(__ANDROID__) || defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+constexpr int kKeysShown = S_GAMECUBE;
+#else
+constexpr int kKeysShown = S_KEYBOARD;
+#endif
 
 void init() {
     if (s_inited) return;
@@ -71,7 +77,7 @@ void init() {
     if (!e || !*e) return;
     if (!strcmp(e, "auto")) s_auto = true;
     for (int i = 0; i < S_COUNT; i++)
-        if (!strcmp(e, kStyleNames[i])) { s_fixed = i; s_explicit = true; }
+        if (!strcmp(e, kStyleNames[i])) { s_fixed = i == S_KEYBOARD ? kKeysShown : i; s_explicit = true; }
     if (const char* p = getenv("SMS_BUTTON_PROMPT_PAD"))
         for (int i = S_GAMECUBE; i <= S_NINTENDO; i++)
             if (!strcmp(p, kStyleNames[i])) s_pad = i;
@@ -152,7 +158,8 @@ int glyphIndex(int chr) {
 int currentStyle() {
     init();
     if (!s_auto) return s_fixed;
-    return s_device != S_KEYBOARD && s_pad >= 0 ? s_pad : s_device;
+    if (s_device == S_KEYBOARD) return kKeysShown;
+    return s_pad >= 0 ? s_pad : s_device;
 }
 
 // The save state hint's style: the one chosen, or with Original or Automatic
@@ -161,7 +168,7 @@ int currentStyle() {
 int hintStyle() {
     init();
     if (!s_auto && s_fixed != S_GAMECUBE) return s_fixed;
-    if (s_device == S_KEYBOARD) return S_KEYBOARD;
+    if (s_device == S_KEYBOARD) return kKeysShown;
     return s_pad > S_GAMECUBE ? s_pad : s_device;
 }
 
@@ -251,7 +258,7 @@ void GXPC_NoteInputDevice(int controller, int sdlType, const char* name) {
 int GXPC_PromptStyle(void) {
     init();
     if (!s_auto && s_explicit) return s_fixed;
-    if (s_device == S_KEYBOARD) return S_KEYBOARD;
+    if (s_device == S_KEYBOARD) return kKeysShown;
     return s_pad >= 0 ? s_pad : s_device;
 }
 

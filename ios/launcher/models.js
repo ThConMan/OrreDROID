@@ -15,7 +15,7 @@ async function unpackAll(file, data, say) {
     const jobs = entries(fd, 'models file').filter(entry => !entry.name.endsWith('/') && PLACE.test(entry.name));
     if (!jobs.some(entry => /\/models\/\d+\/(?:.*\/)?model\.pkx$/.test(entry.name))) throw new Error('This zip has no Pokémon models in it. Make it on your computer with OrreiOS\'s models tool.');
     const size = jobs.reduce((sum, entry) => sum + entry.size, 0), room = fs.statfsSync(data);
-    if (room.bavail * room.bsize < size + (200 << 20)) throw new Error(`There isn't enough room on this phone: the models need ${(size / 1e9).toFixed(1)} GB.`);
+    if (room.bavail * room.bsize < size + (200 << 20)) throw new Error(`There isn't enough room for them: the models need ${(size / 1e9).toFixed(1)} GB.`);
     fs.rmSync(incoming, { recursive: true, force: true });
     const made = new Set();
     let done = 0, last = 0;
