@@ -5,7 +5,6 @@ You make the models on a PC, then move them to your phone. You only have to do t
 ## Step 1: Get these ready
 
 - A PC with [Orre Launcher](https://github.com/chasem-dev/orre-launcher)
-- [Python](https://www.python.org/downloads/)
 - Your own copy of Ultra Sun or Ultra Moon, as a decrypted `.3ds` file
 - Optional: your own copy of Pokémon Battle Revolution, for the Gen 4 models
 
@@ -22,16 +21,20 @@ You make the models on a PC, then move them to your phone. You only have to do t
 
 ## Step 3: Put them in a zip
 
-1. Download [models_zip.py](../tools/models_zip.py) to your Downloads folder.
-2. Open your Downloads folder.
-3. Click the address bar at the top, type `cmd` and press Enter.
-4. Paste this and press Enter:
+1. Press **Windows + R**, paste this and press Enter:
 
    ```
-   python models_zip.py "Orre Models.zip"
+   %APPDATA%\colosseum-launcher
    ```
 
-5. Wait for it to say how many models it saved. The zip is now in your Downloads folder.
+2. Click the **usum-models** folder.
+3. If you used Battle Revolution, hold **Ctrl** and click the **battle-revolution** folder too.
+4. Right-click and choose **Compress to > ZIP file**. On Windows 10 it's **Send to > Compressed (zipped) folder**.
+5. Name it **Orre Models.zip**.
+
+Zip the folders themselves. Don't open them and zip what's inside, and don't zip the whole **colosseum-launcher** folder.
+
+**Want a smaller zip?** If you have [Python](https://www.python.org/downloads/), download [models_zip.py](../tools/models_zip.py) and run `python models_zip.py "Orre Models.zip"` in the same folder. It leaves out the files your phone doesn't need.
 
 ## Step 4: Add them to your phone
 
@@ -48,8 +51,8 @@ You make the models on a PC, then move them to your phone. You only have to do t
 - **It says your game is encrypted:** you need a decrypted copy. GodMode9 can make one from your cartridge.
 - **It won't take your game file:** it has to be a `.3ds` file, not a `.cia` or a zip.
 - **It says no models are made yet:** go back to Step 2 and let it finish.
-- **It says the zip has no models:** pick **Orre Models.zip**, not your game file.
-- **It says there isn't enough room:** free up some space. The zip can be over 600 MB, and it needs more room to unpack.
+- **It says the zip has no models:** do Step 3 again and make sure you zip the folders themselves.
+- **It says there isn't enough room:** free up some space. The zip can be a few GB, and it needs more room to unpack.
 - **Some Pokémon are still dolls:** turn on their generation on your PC, then do Steps 2 to 4 again.
 
 Please don't ask for finished models or share yours. They come from the games.
