@@ -35,7 +35,7 @@ Pokémon Colosseum and Pokémon XD: Gale of Darkness on Android, with everything
 
 Updates install over the old version and keep your saves.
 
-The Battle Revolution and Ultra Sun models can't be made on a phone. Make them with Orre Launcher on a PC from your own discs, then import them in the launcher.
+The Battle Revolution and Ultra Sun models can't be made on a phone. Make them with Orre Launcher on a PC from your own games, then import them in the app. [How to add the 3D models](docs/MODELS.md) shows each step.
 
 If your phone can't load the launcher, OrreDROID opens a plain one instead, with Play, Replace disc image and Export game log for each game. The games themselves are the same.
 
